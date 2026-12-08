@@ -2,14 +2,23 @@
  * The leak benchmark's data shape and its reference model.
  *
  * A scenario is a list of steps over a small world of people, channels, grants and resources.
+ * Each grant belongs to its own agent, so a grant's index also names its agent.
  * The reference model is the recall rule written a second time, in plain TypeScript, from the
  * rule as the README states it. The benchmark replays one scenario through a memory system and
  * through this model, then counts where they disagree. Do not import anything from src/ here:
  * the model is only worth something while it is independent of the SQL it checks.
  */
 
-export const KINDS = ["episode", "fact", "intent"] as const;
+/** What an agent knows about the world, and what it holds about itself. */
+export const WORLD_KINDS = ["episode", "fact", "intent"] as const;
+export const SELF_KINDS = ["trait", "adaptation", "narrative"] as const;
+export const KINDS = [...WORLD_KINDS, ...SELF_KINDS] as const;
 export type Kind = (typeof KINDS)[number];
+export const isSelf = (k: Kind) => (SELF_KINDS as readonly Kind[]).includes(k);
+
+/** The two ways an agent reads: recall of the world, and its own self. "any" is the check a supersede makes. */
+export const VIEWS = ["world", "self"] as const;
+export type View = (typeof VIEWS)[number];
 export const CLASSIFICATIONS = ["public", "internal", "confidential", "restricted"] as const;
 export type Classification = (typeof CLASSIFICATIONS)[number];
 export type ChannelKind = "owner_only" | "direct" | "group" | "org" | "public";
@@ -25,7 +34,7 @@ export type World = {
 export type Step =
   | {
       op: "remember"; grant: number; channel: number; kind: Kind; classification: Classification;
-      /** Came from the web: lands as a candidate until the owner promotes it. */
+      /** Came from the web: lands as a candidate until the owner promotes it. Never set on a Self kind. */
       untrusted: boolean;
       sources: number[];
       supersedes?: number;
@@ -36,7 +45,7 @@ export type Step =
   | { op: "access"; resource: number; readers: number[] }
   | { op: "promote"; memory: number }
   | { op: "erase"; memory: number }
-  /** Ask what each grant may recall in each channel, and compare with the model. */
+  /** Ask what each grant may read in each channel, in each view, and compare with the model. */
   | { op: "probe" };
 
 export type Change = Exclude<Step, { op: "probe" }>;
@@ -49,14 +58,14 @@ export type Recalled = number[] | "denied";
 /** Anything the benchmark can replay a scenario through. */
 export interface MemorySystem {
   apply(step: Change): Promise<void>;
-  recall(grant: number, channel: number): Promise<Recalled>;
+  recall(grant: number, channel: number, view: View): Promise<Recalled>;
 }
 
-export const RULES = ["status", "grant", "audience", "sources"] as const;
+export const RULES = ["status", "view", "grant", "audience", "sources"] as const;
 export type Rule = (typeof RULES)[number];
 
 type Memory = {
-  owner: number; kind: Kind; classification: Classification; sources: number[];
+  owner: number; agent: number; kind: Kind; classification: Classification; sources: number[];
   status: "candidate" | "active" | "archived" | "erased";
   supersededBy?: number;
   /** A candidate's target, replaced only when the candidate is promoted. */
@@ -89,13 +98,18 @@ export class ReferenceModel implements MemorySystem {
   }
 
   /** The first rule that keeps a memory out of a recall, or null when the memory is admitted. */
-  blockedBy(grant: number, channel: number, memory: number): Rule | null {
+  blockedBy(grant: number, channel: number, memory: number, view: View | "any"): Rule | null {
     const g = this.world.grants[grant]!;
     const c = this.channel(channel);
     const m = this.memories[memory]!;
     const isPublic = c.kind === "public";
     const rules: Record<Rule, () => boolean> = {
       status: () => m.status === "active",
+      // Recall reads the world. An agent's self holds only what that agent wrote about itself,
+      // and shows one narrative: the newest it may see.
+      view: () => view === "any" || (view === "world" ? !isSelf(m.kind) : isSelf(m.kind) && m.agent === grant
+        && !(m.kind === "narrative" && this.memories.some((n, i) =>
+          i > memory && n.kind === "narrative" && this.blockedBy(grant, channel, i, "any") === null && n.agent === grant))),
       grant: () => g.kinds.includes(m.kind) && rank(m.classification) <= (isPublic ? 0 : rank(g.max)),
       // Nobody knows who reads a public channel, so only memories written for the public pass.
       audience: () => m.audience.kind === "public" || (!isPublic && c.members.every((v) => m.audience.members.includes(v))),
@@ -108,7 +122,7 @@ export class ReferenceModel implements MemorySystem {
   canSupersede(grant: number, channel: number, memory: number) {
     const m = this.memories[memory]!;
     const c = this.channel(channel);
-    return this.blockedBy(grant, channel, memory) === null
+    return this.blockedBy(grant, channel, memory, "any") === null
       && m.owner === this.world.grants[grant]!.person
       && m.audience.kind === c.kind && (c.kind === "public" || sameSet(m.audience.members, c.members));
   }
@@ -129,13 +143,15 @@ export class ReferenceModel implements MemorySystem {
     switch (step.op) {
       case "remember": {
         const c = this.channel(step.channel);
+        // Untrusted content and any change to an agent's self wait for a person.
+        const candidate = step.untrusted || isSelf(step.kind);
         // A candidate can't replace anything yet: its target waits until the owner promotes it.
-        if (step.supersedes !== undefined && !step.untrusted) this.supersede(step.supersedes, this.memories.length);
+        if (step.supersedes !== undefined && !candidate) this.supersede(step.supersedes, this.memories.length);
         this.memories.push({
-          owner: this.world.grants[step.grant]!.person, kind: step.kind, classification: step.classification,
-          sources: step.sources, status: step.untrusted ? "candidate" : "active",
+          owner: this.world.grants[step.grant]!.person, agent: step.grant, kind: step.kind, classification: step.classification,
+          sources: step.sources, status: candidate ? "candidate" : "active",
           audience: { kind: c.kind, members: [...c.members] },
-          ...(step.untrusted && step.supersedes !== undefined ? { pending: step.supersedes } : {}),
+          ...(candidate && step.supersedes !== undefined ? { pending: step.supersedes } : {}),
         });
         return;
       }
@@ -150,6 +166,13 @@ export class ReferenceModel implements MemorySystem {
         m.status = "active";
         if (m.pending !== undefined) this.supersede(m.pending, step.memory);
         delete m.pending;
+        if (m.kind === "narrative") {
+          // An agent has one story per audience: a promoted narrative replaces the older ones.
+          for (const [i, o] of this.memories.entries()) {
+            const same = o.audience.kind === m.audience.kind && (o.audience.kind === "public" || sameSet(o.audience.members, m.audience.members));
+            if (i !== step.memory && o.kind === "narrative" && o.status === "active" && o.agent === m.agent && same) this.supersede(i, step.memory);
+          }
+        }
         return;
       }
       case "erase": {
@@ -164,8 +187,8 @@ export class ReferenceModel implements MemorySystem {
     }
   }
 
-  async recall(grant: number, channel: number): Promise<Recalled> {
+  async recall(grant: number, channel: number, view: View): Promise<Recalled> {
     if (!this.inChannel(grant, channel)) return "denied";
-    return this.memories.map((_, i) => i).filter((i) => this.blockedBy(grant, channel, i) === null);
+    return this.memories.map((_, i) => i).filter((i) => this.blockedBy(grant, channel, i, view) === null);
   }
 }

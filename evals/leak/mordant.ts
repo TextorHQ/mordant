@@ -1,7 +1,7 @@
 import type { Ctx } from "../../src/context.js";
 import { NotFound, type Caller } from "../../src/domain.js";
 import type { Person } from "../../src/services/accounts.js";
-import type { Change, MemorySystem, Recalled, World } from "./model.js";
+import type { Change, MemorySystem, Recalled, View, World } from "./model.js";
 
 /** Replays a scenario through Mordant's own services, in a fresh account. */
 export class MordantSystem implements MemorySystem {
@@ -61,11 +61,16 @@ export class MordantSystem implements MemorySystem {
     }
   }
 
-  async recall(grant: number, channel: number): Promise<Recalled> {
+  async recall(grant: number, channel: number, view: View): Promise<Recalled> {
+    const { memories } = this.ctx;
+    const caller = this.callers[grant]!;
+    const channel_id = this.channels[channel]!;
     try {
-      const { items } = await this.ctx.memories.recall(this.callers[grant]!, { channel_id: this.channels[channel]!, limit: 100 });
-      if (items.length === 100) throw new Error("recall hit its limit: the scenario is too large to compare in full");
-      return items.map((i) => this.memories.indexOf(i.id));
+      const ids = view === "world"
+        ? (await memories.recall(caller, { channel_id, limit: 100 })).items.map((i) => i.id)
+        : await memories.self(caller, { channel_id }).then((s) => [...s.traits, ...s.adaptations, ...(s.narrative ? [s.narrative] : [])].map((i) => i.id));
+      if (ids.length >= 100) throw new Error("a read hit its limit: the scenario is too large to compare in full");
+      return ids.map((id) => this.memories.indexOf(id));
     } catch (e) {
       if (e instanceof NotFound) return "denied";
       throw e;

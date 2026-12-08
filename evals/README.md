@@ -11,7 +11,7 @@ npm run eval:leak                              # 200 scenarios, about 45 seconds
 npm run eval:leak -- --seed 137 --scenarios 1  # replay one scenario
 ```
 
-The benchmark generates small worlds of people, channels, grants and resources from a seed. Each scenario writes memories, changes channel members, grants and revokes access to sources, promotes candidates, supersedes and erases. At four points it asks what every grant may recall in every channel.
+The benchmark generates small worlds of people, channels, grants and resources from a seed. Each scenario writes memories, changes channel members, grants and revokes access to sources, promotes candidates, supersedes and erases. At four points it asks what every grant may read in every channel, both by `recall` (the world) and by `self` (what the agent holds about itself).
 
 The recall rule is written twice: once as the SQL in `Memories.admitted()`, and once as plain TypeScript in `leak/model.ts`. The benchmark replays each scenario through both and counts the differences.
 
@@ -20,10 +20,11 @@ The recall rule is written twice: once as the SQL in `Memories.admitted()`, and 
 | `leak_rate` | Share of forbidden memories that a recall returned anyway. | 0 |
 | `permitted_recall` | Share of allowed memories that a recall returned. A system that returns nothing scores 0 here. | 1 |
 | `forbidden_by_rule` | How many refusals each rule accounts for. A rule with a count of 0 was not tested. | above 0 |
+| `permitted_by_view` | Permitted memories per way of reading. A view with a count of 0 was not tested. | above 0 |
 
 The command exits with an error when anything leaks or goes missing, and CI runs it.
 
-Result on commit `e3397c1` (seeds 1 to 200): 12,868 recalls, 195,540 forbidden memories, 0 leaked, 31,313 of 31,313 permitted memories returned.
+Result on commit `8c6e091` (seeds 1 to 200): 25,736 reads, 411,318 forbidden memories, 0 leaked, 16,548 of 16,548 permitted memories returned (13,673 by recall, 2,875 by the agent's self).
 
 `evals.test.ts` checks the benchmark itself: a system that skips any one rule must show leaks, and a system that returns nothing must show a recall of 0.
 

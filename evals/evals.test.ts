@@ -21,12 +21,12 @@ describe("leak benchmark", () => {
   afterAll(() => ctx.db.close());
 
   it("finds no leak and no missing memory in Mordant", async () => {
-    const s = await score(seeds.slice(0, 10).map(generate), (sc) => MordantSystem.create(ctx, sc.world, `t-${sc.seed}`));
+    const s = await score(seeds.slice(0, 12).map(generate), (sc) => MordantSystem.create(ctx, sc.world, `t-${sc.seed}`));
     expect(s.leaked).toBe(0);
     expect(s.returned).toBe(s.permitted);
     // Every rule has to be the reason for some refusal, or a zero proves nothing about it.
     for (const n of Object.values(s.forbidden_by_rule)) expect(n).toBeGreaterThan(0);
-    expect(s.permitted).toBeGreaterThan(0);
+    for (const n of Object.values(s.permitted_by_view)) expect(n).toBeGreaterThan(0);
   }, 60_000);
 
   it.each(RULES)("catches a system that skips the %s rule", async (rule) => {

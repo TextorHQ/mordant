@@ -218,8 +218,8 @@ export class Memories {
         `insert into memory_record (
            tenant_id, owner_id, agent_id, writer_id, kind, status, content_text, payload,
            valid_from, valid_to, source_type, source_trust, content_hash,
-           audience_id, subject_ids, source_refs, classification, sensitive_tags, label, confidence)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::uuid[], $16, $17, $18::text[], $19, $20)
+           audience_id, subject_ids, source_refs, classification, sensitive_tags, label, confidence, supersedes)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::uuid[], $16, $17, $18::text[], $19, $20, $21)
          returning id, recorded_at`,
         [
           caller.tenantId, caller.personId, caller.agentId, caller.actorId,
@@ -227,16 +227,11 @@ export class Memories {
           input.valid_from ?? null, input.valid_to ?? null, input.source_type, trust, sha256(input.content),
           audienceId, input.subject_ids, JSON.stringify(input.source_refs), classification, input.sensitive_tags,
           JSON.stringify({ confidentiality: [classification], integrity: trust }), input.confidence ?? null,
+          status === "candidate" ? supersedes : null,
         ],
       );
-      if (supersedes) {
-        await q.query(
-          `update memory_record set superseded_by = $1, status = 'archived', valid_to = coalesce(valid_to, now())
-           where id = $2`,
-          [m!.id, supersedes],
-        );
-        await appendEvent(q, { tenantId: caller.tenantId, actorId: caller.actorId, op: "supersede", recordId: supersedes, detail: { by: m!.id } });
-      }
+      // A candidate replaces nothing until its owner promotes it.
+      if (supersedes && status === "active") await this.supersede(q, caller.tenantId, caller.actorId, supersedes, m!.id);
       await appendEvent(q, {
         tenantId: caller.tenantId, actorId: caller.actorId, op: "remember", recordId: m!.id,
         detail: {
@@ -460,15 +455,28 @@ export class Memories {
     );
   }
 
-  /** Owner promotes a candidate (untrusted write) so agents can recall it. */
+  /** Archives a current memory in favour of its replacement. Does nothing if it was already replaced or deleted. */
+  private async supersede(q: Queryable, tenantId: string, actorId: string, oldId: string, newId: string) {
+    const rows = await q.query(
+      `update memory_record set superseded_by = $1, status = 'archived', valid_to = coalesce(valid_to, now())
+       where id = $2 and tenant_id = $3 and superseded_by is null and status not in ('archived', 'tombstoned')
+       returning id`,
+      [newId, oldId, tenantId],
+    );
+    if (rows.length) await appendEvent(q, { tenantId, actorId, op: "supersede", recordId: oldId, detail: { by: newId } });
+  }
+
+  /** Owner promotes a candidate (untrusted write) so agents can recall it. It replaces the memory it named only now. */
   async promote(tenantId: string, actorId: string, id: string) {
     await this.db.tx(async (q) => {
-      const rows = await q.query(
-        "update memory_record set status = 'active' where id = $1 and tenant_id = $2 and status = 'candidate' returning id",
+      const rows = await q.query<{ supersedes: string | null }>(
+        `update memory_record m set status = 'active', supersedes = null from memory_record old
+         where old.id = m.id and m.id = $1 and m.tenant_id = $2 and m.status = 'candidate' returning old.supersedes`,
         [id, tenantId],
       );
       if (!rows.length) throw new NotFound();
       await appendEvent(q, { tenantId, actorId, op: "promote", recordId: id });
+      if (rows[0]!.supersedes) await this.supersede(q, tenantId, actorId, rows[0]!.supersedes, id);
     });
   }
 

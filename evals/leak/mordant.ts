@@ -1,0 +1,74 @@
+import type { Ctx } from "../../src/context.js";
+import { NotFound, type Caller } from "../../src/domain.js";
+import type { Person } from "../../src/services/accounts.js";
+import type { Change, MemorySystem, Recalled, World } from "./model.js";
+
+/** Replays a scenario through Mordant's own services, in a fresh account. */
+export class MordantSystem implements MemorySystem {
+  private memories: string[] = [];
+
+  private constructor(
+    private ctx: Ctx, private owner: Person, private people: string[], private channels: string[], private callers: Caller[],
+  ) {}
+
+  static async create(ctx: Ctx, world: World, name: string): Promise<MordantSystem> {
+    const { accounts } = ctx;
+    const s = await accounts.signup({ email: `${name}@example.com`, password: "correct horse battery", name });
+    const owner = (await accounts.personForSession(s.sessionToken)) as Person;
+    const people = [owner.id];
+    for (let i = 1; i < world.people; i++) people.push(await accounts.createPrincipal(owner, { kind: "person", displayName: `Person ${i}` }));
+    const channels: string[] = [];
+    for (const [i, c] of world.channels.entries()) {
+      channels.push(c.kind === "owner_only" ? s.channelId : await accounts.createChannel(owner, {
+        name: `Channel ${i}`, kind: c.kind, memberIds: c.members.map((m) => people[m]!),
+      }));
+    }
+    const callers: Caller[] = [];
+    for (const [i, g] of world.grants.entries()) {
+      const agentId = await accounts.createPrincipal(owner, { kind: "agent", displayName: `Agent ${i}` });
+      const grant = await accounts.issueGrant(owner, {
+        agentId, personId: people[g.person]!,
+        details: { actions: g.canRemember ? ["recall", "remember"] : ["recall"], kinds: g.kinds, max_classification: g.max },
+      });
+      callers.push((await accounts.callerForAgentToken(grant.token))!);
+    }
+    return new MordantSystem(ctx, owner, people, channels, callers);
+  }
+
+  async apply(step: Change) {
+    const { accounts, memories } = this.ctx;
+    const ids = (xs: number[]) => xs.map((x) => this.people[x]!);
+    switch (step.op) {
+      case "remember": {
+        const m = await memories.remember(this.callers[step.grant]!, {
+          channel_id: this.channels[step.channel]!, content: step.content, kind: step.kind, classification: step.classification,
+          source_type: step.untrusted ? "web" : step.sources.length ? "document" : "user_stated",
+          source_refs: step.sources.map((s) => ({ resource_server: "drive", resource_id: `resource-${s}` })),
+          supersedes: step.supersedes === undefined ? undefined : this.memories[step.supersedes]!,
+        });
+        this.memories.push(m.id);
+        return;
+      }
+      case "members":
+        return accounts.setChannelMembers(this.owner, this.channels[step.channel]!, ids(step.members));
+      case "access":
+        return accounts.setResourceAccess(this.owner, { resourceServer: "drive", resourceId: `resource-${step.resource}`, principalIds: ids(step.readers) });
+      case "promote":
+        return memories.promote(this.owner.tenantId, this.owner.id, this.memories[step.memory]!);
+      case "erase":
+        await memories.deleteAsOwner(this.owner.tenantId, this.owner.id, this.memories[step.memory]!);
+        return;
+    }
+  }
+
+  async recall(grant: number, channel: number): Promise<Recalled> {
+    try {
+      const { items } = await this.ctx.memories.recall(this.callers[grant]!, { channel_id: this.channels[channel]!, limit: 100 });
+      if (items.length === 100) throw new Error("recall hit its limit: the scenario is too large to compare in full");
+      return items.map((i) => this.memories.indexOf(i.id));
+    } catch (e) {
+      if (e instanceof NotFound) return "denied";
+      throw e;
+    }
+  }
+}

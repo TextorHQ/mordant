@@ -4,6 +4,7 @@ data/
 .env
 *.log
 coverage/
+evals/results/
 
 # The vendored design skills keep their own data folders.
 !.claude/skills/**/data/

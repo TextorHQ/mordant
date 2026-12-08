@@ -18,6 +18,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "cli": "tsx src/cli.ts",
+    "eval:leak": "tsx evals/leak/cli.ts",
+    "eval:longmemeval": "tsx evals/longmemeval/cli.ts",
     "design": "node scripts/design-tokens.mjs"
   },
   "dependencies": {

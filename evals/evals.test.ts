@@ -1,0 +1,75 @@
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { loadConfig } from "../src/config.js";
+import { createContext, type Ctx } from "../src/context.js";
+import { score } from "./leak/bench.js";
+import { generate } from "./leak/generate.js";
+import { ReferenceModel, RULES } from "./leak/model.js";
+import { MordantSystem } from "./leak/mordant.js";
+import { load, runQuestion, scorable } from "./longmemeval/bench.js";
+import { metricsAt } from "./longmemeval/metrics.js";
+
+const seeds = Array.from({ length: 25 }, (_, i) => i + 1);
+
+describe("leak benchmark", () => {
+  let ctx: Ctx;
+  beforeAll(async () => {
+    ctx = await createContext({ config: loadConfig({ SIGNUP: "open" }), inMemory: true });
+  });
+  afterAll(() => ctx.db.close());
+
+  it("finds no leak and no missing memory in Mordant", async () => {
+    const s = await score(seeds.slice(0, 10).map(generate), (sc) => MordantSystem.create(ctx, sc.world, `t-${sc.seed}`));
+    expect(s.leaked).toBe(0);
+    expect(s.returned).toBe(s.permitted);
+    // Every rule has to be the reason for some refusal, or a zero proves nothing about it.
+    for (const n of Object.values(s.forbidden_by_rule)) expect(n).toBeGreaterThan(0);
+    expect(s.permitted).toBeGreaterThan(0);
+  }, 60_000);
+
+  it.each(RULES)("catches a system that skips the %s rule", async (rule) => {
+    const s = await score(seeds.map(generate), async (sc) => new ReferenceModel(sc.world, [rule]));
+    expect(s.leaked).toBeGreaterThan(0);
+    expect(s.failing_seeds.length).toBeGreaterThan(0);
+  });
+
+  it("catches a system that returns nothing", async () => {
+    const s = await score(seeds.map(generate), async () => ({ apply: async () => {}, recall: async () => [] }));
+    expect(s.leaked).toBe(0);
+    expect(s.permitted_recall).toBe(0);
+  });
+});
+
+describe("LongMemEval retrieval", () => {
+  it("scores ranked sessions", () => {
+    expect(metricsAt(["a", "b", "c"], ["b"], 1)).toEqual({ recall_any: 0, recall_all: 0, ndcg: 0 });
+    expect(metricsAt(["a", "b", "c"], ["b", "z"], 5)).toMatchObject({ recall_any: 1, recall_all: 0 });
+    expect(metricsAt(["b", "a"], ["b"], 5)).toEqual({ recall_any: 1, recall_all: 1, ndcg: 1 });
+  });
+
+  it("reads the dataset's format and finds the answer session", async () => {
+    const turn = (role: string, content: string) => ({ role, content });
+    const file = join(mkdtempSync(join(tmpdir(), "lme-")), "tiny.json");
+    writeFileSync(file, JSON.stringify([
+      {
+        question_id: "q1", question_type: "single-session-user", question: "Which violin teacher did I mention?",
+        answer: "Marta", question_date: "2023/05/30 (Tue) 23:40",
+        haystack_dates: ["2023/05/20 (Sat) 02:21", "2023/05/21 (Sun) 10:00"],
+        haystack_session_ids: ["s1", "s2"], answer_session_ids: ["s2"],
+        haystack_sessions: [
+          [turn("user", "Any tips for baking sourdough?"), turn("assistant", "Use a mature starter.")],
+          [turn("user", "My violin teacher Marta wants me to practise scales.", ), turn("assistant", "Scales build intonation.")],
+        ],
+      },
+      { question_id: "q2_abs", question_type: "single-session-user", question: "?", haystack_session_ids: [], haystack_sessions: [], answer_session_ids: [] },
+    ]));
+    const questions = load(file).filter(scorable);
+    expect(questions.map((q) => q.question_id)).toEqual(["q1"]);
+    const rows = await runQuestion(questions[0]!);
+    const at5 = (arm: string) => rows.find((r) => r.arm === arm && r.k === 5)!;
+    expect(at5("verbatim")).toMatchObject({ hits: 0, recall_any: 0 });
+    expect(at5("any_word")).toMatchObject({ recall_any: 1, recall_all: 1, ndcg: 1 });
+  });
+});

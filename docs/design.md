@@ -181,7 +181,7 @@ When a memory is kept, its stitch changes from `line` to its dye over 220ms. Wit
 - Kinds, families and states use the same words on every platform. They are in the tables above.
 - Sentence case everywhere, section labels included. No exclamation marks. No emoji.
 - Name an action by what it does: "Keep it", "Replace with this", "Forget this memory". Follow Textor's rule to [say it plainly](https://github.com/TextorHQ/values/blob/main/VALUES.md#7-say-it-plainly).
-- The name is Mordant, set in serif at regular weight. There is no logo yet.
+- The name is Mordant, set in serif at regular weight. The logo is five stitches set as an M, with the name beside it. Its rule and files are in [ICONS.md](../ICONS.md).
 
 ## Web
 
@@ -242,6 +242,5 @@ The design skills in [`.claude/skills`](../.claude/skills/README.md) check layou
 
 - The weave is not built on any platform.
 - The cut-offs between the four depths of strength are not set.
-- There is no logo and no app icon.
 - A field's border is `line`, which is 1.29:1 on paper. The field is told apart by its `raised` fill and its label. If that is too faint in use, the border moves to `muted`.
-- No Xcode or Android build has read the generated colour files yet.
+- No Xcode or Android build has read the generated colour files or the app icon yet.

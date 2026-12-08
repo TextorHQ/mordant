@@ -17,3 +17,8 @@ All notable changes are listed here, built from Conventional Commit messages. Th
 - mind view: people can see every memory they may see, in any state, with its versions and ledger events
 - web app with Ramble mode, the mind view and settings, replacing the single-page dashboard
 - docs site on GitHub Pages, built from the Markdown in this repository
+
+### Bug Fixes
+
+- a candidate no longer archives the memory it supersedes until its owner promotes it
+

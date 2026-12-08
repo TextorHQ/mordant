@@ -87,4 +87,4 @@ curl -X POST $URL/v1/grants -H "Authorization: Bearer $SESSION" -H 'content-type
 
 ## Telling memories where they came from
 
-Set `source_type` honestly. `web` and `other_agent` content lands as a candidate that the owner must promote. Add `source_refs` for memories drawn from documents or records, and register who can read them with `PUT /v1/resource-access`, so the memory follows the document's permissions.
+Set `source_type` honestly. `web` and `other_agent` content lands as a candidate that the owner must promote. A candidate that names `supersedes` replaces nothing until then: the older memory stays in recall. Add `source_refs` for memories drawn from documents or records, and register who can read them with `PUT /v1/resource-access`, so the memory follows the document's permissions.

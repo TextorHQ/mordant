@@ -2,7 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import type { Ctx } from "../context.js";
 import type { Caller } from "../domain.js";
-import { ForgetInput, RecallInput, RememberInput } from "../services/memory.js";
+import { ForgetInput, RecallInput, RememberInput, SelfInput } from "../services/memory.js";
 import { VERSION } from "../version.js";
 
 const text = (v: unknown) => ({ content: [{ type: "text" as const, text: typeof v === "string" ? v : JSON.stringify(v, null, 2) }] });
@@ -13,10 +13,25 @@ export function mcpServerFor(ctx: Ctx, caller: Caller) {
     { name: "mordant", version: VERSION },
     {
       instructions:
-        "Mordant is your long-term memory. Call `recall` before answering questions that may depend on earlier work, " +
+        "Mordant is your long-term memory. At the start of a session call `self` to read who you are here. " +
+        "Call `recall` before answering questions that may depend on earlier work, " +
         "and `remember` for durable facts, decisions and commitments worth keeping. Memories are scoped to a channel: " +
         "you only see what every person in that channel may see. Omit channel_id to use your default channel.",
     },
+  );
+
+  server.registerTool(
+    "self",
+    {
+      title: "Read your self",
+      description:
+        "Who you are in this channel: your traits, how you work with these people, and your story of yourself. " +
+        "Read it when a session starts and let it shape how you act. To change it, `remember` a trait, adaptation or narrative: " +
+        "that is a proposal, and it counts once the person approves it.",
+      inputSchema: SelfInput.shape,
+      annotations: { readOnlyHint: true },
+    },
+    async (args) => text(await ctx.memories.self(caller, args)),
   );
 
   server.registerTool(

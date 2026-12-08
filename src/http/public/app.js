@@ -77,7 +77,7 @@ async function render() {
       name: (id) => people.find((p) => p.id === id)?.display_name ?? id.slice(0, 8),
     };
     const view =
-      r.place === "mind" ? (r.id ? memoryView(ctx, r.id) : mindView(ctx, r.params))
+      r.place === "mind" ? (r.id ? memoryView(ctx, r.id, r.params) : mindView(ctx, r.params))
       : r.place === "settings" ? settingsView(ctx)
       : rambleView(ctx);
     fill(root, await view);

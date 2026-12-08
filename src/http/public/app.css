@@ -92,6 +92,7 @@ label.field { display: grid; gap: 0.25rem; font: 13px var(--sans); color: var(--
 .ramble textarea { min-height: 11rem; }
 
 .mind { display: grid; grid-template-columns: 15rem 1fr; gap: 2.5rem; align-items: start; }
+.mind > * { min-width: 0; }
 .map { font: 14px var(--sans); position: sticky; top: 1rem; }
 .map a { display: grid; grid-template-columns: 1fr auto; padding: 0.4rem 0.6rem; border-radius: 6px; color: var(--ink); text-decoration: none; min-height: 44px; align-content: center; }
 .map a:hover { background: var(--raised); }
@@ -106,6 +107,37 @@ label.field { display: grid; gap: 0.25rem; font: 13px var(--sans); color: var(--
 .filters a { color: var(--muted); text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; border-bottom: 2px solid transparent; }
 .filters a:hover { color: var(--ink); }
 .filters a.on { color: var(--ink); border-bottom-color: var(--ink); }
+
+.filter-rows { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 2rem; }
+.filter-rows .filters:first-child a { font-weight: 500; }
+
+/* The weave: memories down, subjects across. A cell is thread in the memory's dye, deeper the more it is recalled. */
+.weave { width: auto; min-width: 100%; border-collapse: collapse; font: inherit; }
+.weave caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.weave th, .weave td { border: 0; padding: 0; vertical-align: middle; }
+.weave thead th { font: 600 13px var(--sans); color: var(--muted); text-align: left; padding: 0 0 0.5rem; white-space: nowrap; }
+.weave thead th.weave-memory { padding-left: 1rem; }
+.weave .weave-subject, .weave .weave-cell { width: 5.5rem; min-width: 5.5rem; text-align: center; border-left: 1px solid var(--line); }
+.weave thead .weave-subject { text-align: center; padding: 0 0.4rem 0.5rem; }
+.weave-subject a { color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; display: inline-flex; min-height: 44px; align-items: center; }
+.weave-subject a:hover, .weave-subject a.on { color: var(--ink); }
+.weave-subject a.on { border-bottom-color: var(--ink); }
+.weave tbody th.weave-memory { font-weight: 400; text-align: left; position: sticky; left: 0; background: var(--paper); border-left: 1px solid var(--line); max-width: 30rem; min-width: 14rem; }
+.weave .knot { margin-left: -2px; }
+.weave .knot-text { -webkit-line-clamp: 1; }
+.weave tbody tr + tr th.weave-memory, .weave tbody tr + tr td { border-top: 4px solid var(--paper); }
+.cell { display: inline-block; width: 12px; height: 12px; border: 1px solid var(--dye); background: color-mix(in srgb, var(--dye) var(--depth), transparent); vertical-align: middle; }
+.weave-cell a.cell { box-sizing: content-box; background-clip: content-box; padding: 0; }
+.weave-cell { height: 44px; }
+.cell.d1 { --depth: 25%; } .cell.d2 { --depth: 50%; } .cell.d3 { --depth: 75%; } .cell.d4 { --depth: 100%; }
+/* A bracket is a hairline in a lane of the leading margin, with a tie at each memory it joins. */
+.weave td.lane { width: 9px; min-width: 9px; position: relative; border-top: 0 !important; }
+.weave td.lane.through::before, .weave td.lane.first::before, .weave td.lane.last::before { content: ""; position: absolute; left: 3px; width: 0; border-left: 1px solid var(--muted); top: 0; bottom: 0; }
+.weave td.lane.first::before { top: 50%; }
+.weave td.lane.last::before { bottom: 50%; }
+.weave td.lane.tie::after { content: ""; position: absolute; left: 3px; right: 0; top: 50%; border-top: 1px solid var(--muted); }
+.weave-key { font: 13px var(--sans); margin: 0 0 0.75rem; }
+mark { background: var(--raised); color: var(--ink); padding: 0 0.2em; text-decoration: underline; text-decoration-thickness: 2px; }
 
 .memory { border-left: 3px solid var(--dye, var(--line)); padding: 0.25rem 0 0.25rem 1.1rem; margin: 1rem 0 1.5rem; }
 .memory.s-candidate { border-left-style: dashed; }
@@ -145,6 +177,8 @@ th { color: var(--muted); font-weight: 600; }
   .map a { display: inline-flex; gap: 0.35rem; padding: 0; min-height: 44px; align-items: center; color: var(--muted); border-bottom: 2px solid transparent; border-radius: 0; }
   .map a:hover { background: none; color: var(--ink); }
   .map a.on { background: none; box-shadow: none; color: var(--ink); border-bottom-color: var(--ink); }
+  .weave tbody th.weave-memory { min-width: 55vw; max-width: 55vw; }
+  .weave .weave-subject, .weave .weave-cell { width: 4.5rem; min-width: 4.5rem; }
   .about { grid-template-columns: 1fr; gap: 0 1rem; }
   .about dd { margin-bottom: 0.5rem; }
   .stats { flex-wrap: wrap; gap: 1rem 2rem; }

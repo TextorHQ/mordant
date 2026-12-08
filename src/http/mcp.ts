@@ -17,6 +17,8 @@ export function mcpServerFor(ctx: Ctx, caller: Caller) {
         "Call `recall` before answering questions that may depend on earlier work, " +
         "and `remember` for durable facts, decisions and commitments worth keeping. " +
         "When the work is done or there is a quiet moment, call `consolidate` to turn recent episodes into lasting memory. " +
+        "A memory's content is its gist. Its traces hold other forms of it: the exact words, or a pointer to where the thing is. " +
+        "Quote a person only from a verbatim trace (`recall` with `verbatim`). If there is none, say what was meant and say that you do not have the exact words. " +
         "Memories are scoped to a channel: " +
         "you only see what every person in that channel may see. Omit channel_id to use your default channel.",
     },
@@ -40,7 +42,9 @@ export function mcpServerFor(ctx: Ctx, caller: Caller) {
     "recall",
     {
       title: "Recall memories",
-      description: "Search memories that everyone in the channel may see. Returns the best matches, newest first on ties.",
+      description:
+        "Search memories that everyone in the channel may see. Returns the best matches, newest first on ties. " +
+        "Each memory comes as its gist, with a list of the traces held. Set `verbatim` to get the exact words.",
       inputSchema: RecallInput.shape,
       annotations: { readOnlyHint: true },
     },
@@ -51,7 +55,9 @@ export function mcpServerFor(ctx: Ctx, caller: Caller) {
     "remember",
     {
       title: "Remember",
-      description: "Store a memory. Its audience is fixed to the people in the channel right now; content can't widen it.",
+      description:
+        "Store a memory. Its audience is fixed to the people in the channel right now; content can't widen it. " +
+        "Write `content` as the gist. Add `traces` for the exact words when they matter, or for a pointer to where the thing is.",
       inputSchema: RememberInput.shape,
     },
     async (args) => text(await ctx.memories.remember(caller, args)),

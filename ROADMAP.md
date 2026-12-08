@@ -40,6 +40,7 @@ Memory that agents can rely on and people can trust: not locked to one vendor, s
 ## v0.5 — memory that learns safely
 
 - Consolidation: replay by the agent with labels joined from every input is in. Next: a scheduled "sleep" for agents that are not connected, contradiction detection, fading
+- Memory that is more than text: traces (exact words, gist, pointers) are in for text and documents. Next: the situation around a memory (who, where, when, why, what was sensed and felt), then images, sound and video with consent, then places as a map
 - Belief, schema and skill kinds; declassification as an explicit, logged act
 - Drift bands and persona probes for traits (the trait, adaptation and narrative kinds themselves are in)
 

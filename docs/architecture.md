@@ -59,6 +59,29 @@ Two-speed memory (McClelland, McNaughton and O'Reilly 1995): episodes are writte
 
 The server does no inference. It enforces the rules on derived memory inside `remember`: every input must pass the recall check, share the new memory's audience, and its classification and source references are joined onto the result. So information can't flow to a wider audience through consolidation.
 
+## Traces: more than text
+
+A person does not keep an event as one string. They keep its meaning, sometimes the exact words, and often only where to find the thing. Memory research calls these a gist trace and a verbatim trace of the same event (fuzzy-trace theory, Reyna and Brainerd 1995), and calls knowing where a thing is kept transactive memory (Wegner 1987; Sparrow, Liu and Wegner 2011).
+
+Mordant follows that shape. `memory_record.content_text` is the gist: what the memory means. `memory_trace` holds each other form of it.
+
+| Field | Values |
+| --- | --- |
+| `modality` | `text`, `document`. Images, sound and video are later steps. |
+| `fidelity` | `verbatim`: the exact words. `gist`: the meaning. `pointer`: not held here, with a `locator` that says where it is. |
+| `origin` | `perceived`: taken in as it happened. `derived`: made later, with `derived_by` naming what made it. |
+
+The rules, all enforced in `Memories.remember()` and `Memories.recall()` and covered by `test/trace.test.ts`:
+
+- **A trace is read only with its memory.** It has no audience or label of its own. `tracesOf()` takes only IDs that have passed `admitted()` or the mind view's check in the same call.
+- **Keep verbatim, return gist.** Recall returns the gist and a list of the traces held. The agent sets `verbatim` to get their content. The recall log's context hash covers what was handed over.
+- **Quote only from a perceived verbatim trace.** A verbatim trace can't be `derived`: words made later are not a quotation.
+- **A pointer is checked live.** Its locator joins the memory's `source_refs`, so the source rule of the recall check covers it. If a viewer can't read the resource now, the memory that points at it is not recalled.
+- **Search reads traces too.** A question can match words that only the verbatim trace holds.
+- **Forgetting erases every trace.** Each trace's hash is in the ledger event that recorded the memory.
+
+The situation around a memory (who, where, when, why, and what was sensed or felt) and media are the next steps. The proposal is in the project's research notes.
+
 ## The self
 
 Three kinds hold who an agent is: `trait`, `adaptation` and `narrative` (McAdams' three levels of personality; Conway's self-memory system). They are ordinary memory records, so the recall check, the ledger and the mind view cover them with no special case. Four things differ:
@@ -81,6 +104,7 @@ See `src/db/migrations/`. Key tables:
 | `resource_access` | Built-in relationship store for source permissions. |
 | `agent_grant` | One agent acting for one person, with `authorization_details`. Token stored as a SHA-256 hash. |
 | `memory_record` | The memory envelope: kind, status, content, time validity, provenance, trust, audience, sources, classification, lineage. |
+| `memory_trace` | The other forms a memory is kept in: exact words, a later gist, or a pointer to where the thing is. |
 | `event_log` | Append-only, hash-chained ledger of every change. |
 | `access_decision` | One row per recall: subject, actor, viewers, admitted IDs, policy version, context hash. |
 

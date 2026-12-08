@@ -55,6 +55,27 @@ What the server holds to, whatever the agent does:
 - **No self from untrusted content.** A trait, adaptation or narrative can't be built from a `web` or `other_agent` memory, even a promoted one.
 - **Replaying is not deleting.** The episode stays. Forgetting an episode forgets what was built from it.
 
+### Gist, exact words and pointers
+
+A memory's `content` is its gist: what it means. `remember` also takes `traces`, the other forms the memory is kept in.
+
+```json
+{
+  "kind": "episode",
+  "content": "Alice promised the contract by Friday.",
+  "traces": [
+    { "fidelity": "verbatim", "content": "I will send the signed contract by Friday the 12th, and not a day later." },
+    { "modality": "document", "fidelity": "pointer", "locator": { "resource_server": "drive", "resource_id": "contract-draft", "anchor": "Clause 4" } }
+  ]
+}
+```
+
+- `verbatim` holds the exact words. Add it when the wording matters: a quotation, a promise, a number.
+- `gist` with `origin: "derived"` and `derived_by` holds a summary made later.
+- `pointer` holds nothing. It says where the thing is. The memory is recalled only where every viewer can read that resource now.
+
+`recall` returns each memory's gist and a list of its traces without their content. Set `verbatim: true` to get the content. An agent should quote a person only from a verbatim trace. If there is none, it should give the meaning and say it does not have the exact words.
+
 ### The agent's self
 
 Memory gives an agent more than facts. It gives it a self that lasts between sessions, in three layers that change at different speeds:

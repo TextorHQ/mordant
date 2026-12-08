@@ -50,11 +50,15 @@ export class MordantSystem implements MemorySystem {
     const ids = (xs: number[]) => xs.map((x) => this.people[x]!);
     switch (step.op) {
       case "remember": {
+        const ref = (s: number) => ({ resource_server: "drive", resource_id: `resource-${s}` });
         const m = await memories.remember(this.callers[step.grant]!, {
           channel_id: this.channels[step.channel]!, content: step.content, kind: step.kind, classification: step.classification,
           source_type: step.untrusted ? "web" : step.derived ? "consolidated" : step.sources.length ? "document" : "user_stated",
           derived_from: step.derived?.map((d) => this.memories[d]!),
-          source_refs: step.sources.map((s) => ({ resource_server: "drive", resource_id: `resource-${s}` })),
+          // A source reaches the memory in one of two ways: named as a source, or pointed at by a trace.
+          // The rule is the same for both, so the model does not tell them apart.
+          source_refs: step.sources.filter((_, i) => i % 2 === 0).map(ref),
+          traces: step.sources.filter((_, i) => i % 2 === 1).map((s) => ({ modality: "document" as const, fidelity: "pointer" as const, locator: ref(s) })),
           supersedes: step.supersedes === undefined ? undefined : this.memories[step.supersedes]!,
         });
         this.memories.push(m.id);

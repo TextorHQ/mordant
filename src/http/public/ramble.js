@@ -50,7 +50,9 @@ export async function rambleView(ctx) {
 
   const form = h("form", { class: "ramble", onsubmit: guard(err, async () => {
       listening?.stop();
-      const made = await api("/v1/memories", { method: "POST", body: { content: text.value.trim(), kind: "episode", channel_id: where.value, source_type: "user_stated", payload: { mode: "ramble" } } });
+      const made = await api("/v1/memories", { method: "POST", body: { content: text.value.trim(), kind: "episode", channel_id: where.value, source_type: "user_stated", payload: { mode: "ramble" },
+        // A ramble is the person's own words, so it is kept as a verbatim trace too. Consolidation can then find the gist and still quote it.
+        traces: [{ modality: "text", fidelity: "verbatim", origin: "perceived", content: text.value.trim() }] } });
       text.value = "";
       text.focus();
       await drawKept(made.id);

@@ -15,6 +15,56 @@ export const Reason = z.string().max(500).transform((s) => s.replace(/[\u0000-\u
 
 const ChannelId = z.string().uuid().optional().describe("Channel to work in. Defaults to the grant's default channel.");
 
+export const TRACE_MODALITIES = ["text", "document"] as const;
+export const TRACE_FIDELITIES = ["verbatim", "gist", "pointer"] as const;
+export const TRACE_ORIGINS = ["perceived", "derived"] as const;
+
+const Locator = SourceRef.extend({ anchor: z.string().max(500).optional().describe("Where inside the resource: a heading, a page, a line.") });
+
+/**
+ * One form in which a memory is kept. The memory's `content` is its gist; traces are the evidence behind it.
+ * The terms are from memory research: people keep a verbatim trace and a gist trace of the same event,
+ * and often keep only where a thing is (a pointer), not the thing.
+ */
+export const TraceInput = z.object({
+  modality: z.enum(TRACE_MODALITIES).default("text"),
+  fidelity: z.enum(TRACE_FIDELITIES)
+    .describe("verbatim: the exact words, unchanged. gist: the meaning in your words. pointer: you do not hold it, but `locator` says where it is."),
+  origin: z.enum(TRACE_ORIGINS).default("perceived")
+    .describe("perceived: taken in as it happened. derived: made later, such as a summary. A derived trace names what made it in `derived_by`."),
+  content: z.string().min(1).max(100_000).optional(),
+  locator: Locator.optional().describe("For a pointer: the resource that holds it. Recall checks that every viewer can read it now."),
+  derived_by: z.string().min(1).max(200).optional().describe("The model or method that made a derived trace."),
+  captured_at: z.string().datetime().optional(),
+}).superRefine((t, ctx) => {
+  const issue = (message: string) => ctx.addIssue({ code: "custom", message });
+  if (t.fidelity === "pointer") {
+    if (!t.locator) issue("a pointer needs a locator");
+    if (t.content !== undefined) issue("a pointer holds no content: it says where the content is");
+  } else {
+    if (t.locator) issue("only a pointer has a locator");
+    if (t.content === undefined) issue(`a ${t.fidelity} trace needs content`);
+  }
+  if (t.origin === "derived" && !t.derived_by) issue("a derived trace names what made it in derived_by");
+  // Exact words are taken in, never made later. A quotation built from a summary is a false memory.
+  if (t.origin === "derived" && t.fidelity === "verbatim") issue("a verbatim trace is perceived, never derived");
+});
+export type TraceInput = z.input<typeof TraceInput>;
+
+/** A trace as recall and the mind view return it. `content` is present only when the exact form was asked for. */
+export type Trace = {
+  id: string;
+  memory_id: string;
+  modality: (typeof TRACE_MODALITIES)[number];
+  fidelity: (typeof TRACE_FIDELITIES)[number];
+  origin: (typeof TRACE_ORIGINS)[number];
+  content?: string | null;
+  locator: z.infer<typeof Locator> | null;
+  derived_by: string | null;
+  captured_at: string | null;
+  recorded_at: string;
+};
+
 // These schemas are the one input contract for REST and MCP alike.
 export const RememberInput = z.object({
   content: z.string().min(1).max(20_000),
@@ -38,6 +88,11 @@ export const RememberInput = z.object({
   supersedes: z.string().uuid().optional().describe("ID of a memory you own, from this channel, that this one replaces."),
   derived_from: z.array(z.string().uuid()).max(50).default([])
     .describe("IDs of the memories this one was built from, all from this channel. Set it when you consolidate, with source_type consolidated."),
+  traces: z.array(TraceInput).max(20).default([])
+    .describe(
+      "The forms this memory is kept in. `content` is the gist: what it means. Add a verbatim trace when the exact words matter " +
+      "(a quotation, a promise, a number), and a pointer when you only know where the thing is.",
+    ),
 });
 export type RememberInput = z.input<typeof RememberInput>;
 
@@ -46,6 +101,8 @@ export const RecallInput = z.object({
   channel_id: ChannelId,
   kinds: z.array(z.enum(WORLD_KINDS)).optional(),
   limit: z.number().int().min(1).max(100).default(10),
+  verbatim: z.boolean().default(false)
+    .describe("Return the content of each memory's traces, such as the exact words. Without it you get the gist and a list of the traces held."),
 });
 export type RecallInput = z.input<typeof RecallInput>;
 
@@ -79,6 +136,8 @@ export type RecalledMemory = {
   confidence: number | null;
   payload: Record<string, unknown>;
   score: number;
+  /** The forms this memory is kept in. Set by recall; empty when the memory is only its gist. */
+  traces?: Trace[];
 };
 
 /** A person looking at their own mind. Not an agent, and not acting in a channel. */
@@ -253,6 +312,14 @@ export class Memories {
         sourceRefs = [...refs.values()];
       }
 
+      // A pointer names a resource. It joins the memory's sources, so the one live check in admitted()
+      // covers it: a memory that points at a document is recalled only where everyone can read that document.
+      const pointed = input.traces.flatMap((t) => (t.locator ? [{ resource_server: t.locator.resource_server, resource_id: t.locator.resource_id }] : []));
+      if (pointed.length) {
+        const refs = new Map([...sourceRefs, ...pointed].map((r) => [`${r.resource_server}\u0000${r.resource_id}`, r]));
+        sourceRefs = [...refs.values()];
+      }
+
       // Superseding replaces a memory for everyone who could see it, so only its owner may,
       // and only with the same audience: a replacement can never narrow or widen who sees it.
       let supersedes: string | null = null;
@@ -281,6 +348,17 @@ export class Memories {
           status === "candidate" ? supersedes : null, derivedFrom,
         ],
       );
+      const traces: { id: string; modality: string; fidelity: string; origin: string; content_hash: string }[] = [];
+      for (const [position, t] of input.traces.entries()) {
+        const hash = sha256(t.content ?? canonicalJson(t.locator));
+        const [row] = await q.query<{ id: string }>(
+          `insert into memory_trace (tenant_id, memory_id, modality, fidelity, origin, content_text, locator, derived_by, captured_at, content_hash, position)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning id`,
+          [caller.tenantId, m!.id, t.modality, t.fidelity, t.origin, t.content ?? null, t.locator ? JSON.stringify(t.locator) : null,
+            t.derived_by ?? null, t.captured_at ?? null, hash, position],
+        );
+        traces.push({ id: row!.id, modality: t.modality, fidelity: t.fidelity, origin: t.origin, content_hash: hash });
+      }
       // A candidate replaces nothing until its owner promotes it.
       if (supersedes && status === "active") await this.supersede(q, caller.tenantId, caller.actorId, supersedes, m!.id);
       await appendEvent(q, {
@@ -288,9 +366,10 @@ export class Memories {
         detail: {
           grant_id: caller.grantId, person_id: caller.personId, kind: input.kind, status, audience_id: audienceId,
           channel_id: channel.id, classification: label, ...(derivedFrom.length ? { derived_from: derivedFrom } : {}),
+          ...(traces.length ? { traces } : {}),
         },
       });
-      return { id: m!.id, status, kind: input.kind, classification: label, audience_id: audienceId, recorded_at: m!.recorded_at };
+      return { id: m!.id, status, kind: input.kind, classification: label, audience_id: audienceId, recorded_at: m!.recorded_at, trace_ids: traces.map((t) => t.id) };
     });
   }
 
@@ -319,7 +398,8 @@ export class Memories {
             tsq as (${anyWord(4)})
        select m.id, m.kind, m.content_text as content, m.classification, m.source_type,
               m.recorded_at, m.valid_from, m.valid_to, m.confidence, m.payload,
-              coalesce(ts_rank(m.search, tsq.q), 0)::float8 as score
+              greatest(coalesce(ts_rank(m.search, tsq.q), 0),
+                coalesce((select max(ts_rank(t.search, tsq.q)) from memory_trace t where t.memory_id = m.id), 0))::float8 as score
        from memory_record m cross join tsq
        join audience a on a.id = m.audience_id
        where m.tenant_id = $1
@@ -327,7 +407,8 @@ export class Memories {
          and m.kind = any($2::text[])
          and classification_rank(m.classification) <= $5
          and (m.valid_to is null or m.valid_to > now())
-         and (tsq.q is null or m.search @@ tsq.q)
+         and (tsq.q is null or m.search @@ tsq.q
+           or exists (select 1 from memory_trace t where t.memory_id = m.id and t.search @@ tsq.q))
          and ($7::uuid[] is null or m.id = any($7::uuid[]))
          and ($9::uuid is null or m.agent_id = $9)
          and ($10::uuid is null or m.owner_id = $10)
@@ -355,10 +436,27 @@ export class Memories {
     );
   }
 
+  /**
+   * The traces of memories that have already passed a visibility check. A trace is never read on its own:
+   * `memoryIds` must come from admitted() or from the mind view's own check, in the same call.
+   * The content is left out unless the exact form was asked for.
+   */
+  private async tracesOf(q: Queryable, tenantId: string, memoryIds: string[], withContent: boolean): Promise<Trace[]> {
+    if (!memoryIds.length) return [];
+    return q.query<Trace>(
+      `select id, memory_id, modality, fidelity, origin, locator, derived_by, captured_at, recorded_at
+              ${withContent ? ", content_text as content" : ""}
+       from memory_trace where tenant_id = $1 and memory_id = any($2::uuid[]) order by memory_id, position`,
+      [tenantId, memoryIds],
+    );
+  }
+
   /** Every read by an agent is written down: who asked, who would see the answer, what was admitted. */
   private async logDecision(q: Queryable, caller: Caller, channel: Channel, query: string, items: RecalledMemory[]) {
     const ids = items.map((i) => i.id);
-    const contextHash = sha256(canonicalJson(items.map((i) => ({ id: i.id, content: i.content }))));
+    // The hash covers everything the agent was given: the gist, and any trace content it asked for.
+    const given = (i: RecalledMemory) => (i.traces ?? []).filter((t) => t.content != null).map((t) => ({ id: t.id, content: t.content }));
+    const contextHash = sha256(canonicalJson(items.map((i) => ({ id: i.id, content: i.content, ...(given(i).length ? { traces: given(i) } : {}) }))));
     await q.query(
       `insert into access_decision (tenant_id, grant_id, subject_id, actor_id, channel_id, viewer_ids, query, admitted_ids, policy_version, context_hash)
        values ($1, $2, $3, $4, $5, $6::uuid[], $7, $8::uuid[], $9, $10)`,
@@ -374,6 +472,8 @@ export class Memories {
       const channel = await this.channelFor(q, caller, input.channel_id);
       const items = await this.admitted(q, caller, channel, { query: input.query, kinds: input.kinds ?? WORLD_KINDS, limit: input.limit });
       const ids = items.map((i) => i.id);
+      const traces = await this.tracesOf(q, caller.tenantId, ids, input.verbatim);
+      for (const i of items) i.traces = traces.filter((t) => t.memory_id === i.id);
       if (ids.length) {
         await q.query(
           "update memory_record set recall_count = recall_count + 1, last_recalled_at = now() where id = any($1::uuid[])",
@@ -474,6 +574,8 @@ export class Memories {
         [tenantId, frontier],
       );
       frontier = rows.map((r) => r.id);
+      // Forgetting erases every form of the memory, not only its gist.
+      if (frontier.length) await q.query("delete from memory_trace where tenant_id = $1 and memory_id = any($2::uuid[])", [tenantId, frontier]);
       for (const r of frontier) {
         removed.push(r);
         await appendEvent(q, { tenantId, actorId, op: r === id ? "forget" : "cascade_forget", recordId: r, detail: { reason: reason ?? null, root: id } });
@@ -498,7 +600,8 @@ export class Memories {
        where m.tenant_id = $1 and m.status <> 'tombstoned' and ${VISIBLE_TO_PERSON}
          and ($4::text[] is null or m.kind = any($4::text[]))
          and ($5::text[] is null or m.status = any($5::text[]))
-         and (tsq.q is null or m.search @@ tsq.q)
+         and (tsq.q is null or m.search @@ tsq.q
+           or exists (select 1 from memory_trace t where t.memory_id = m.id and t.search @@ tsq.q))
        order by coalesce(ts_rank(m.search, tsq.q), 0) desc, m.recorded_at desc
        limit $6 offset $7`,
       [person.tenantId, person.id, input.query.trim(), input.kinds ?? null, input.statuses ?? null, input.limit, input.offset],
@@ -546,7 +649,7 @@ export class Memories {
       "select id from memory_record where tenant_id = $1 and derived_from && array[$2]::uuid[]",
       [person.tenantId, id],
     );
-    const [versions, derivedFrom, derivedInto, events] = await Promise.all([
+    const [versions, derivedFrom, derivedInto, events, traces] = await Promise.all([
       visible(chain.map((r) => r.id)),
       visible(memory.derived_from),
       visible(derived.map((r) => r.id)),
@@ -554,8 +657,10 @@ export class Memories {
         "select seq, at, actor_id, op, detail from event_log where tenant_id = $1 and record_id = $2 order by seq",
         [person.tenantId, id],
       ),
+      // The memory passed the person's own check above. Nothing is hidden from them, so the content comes too.
+      this.tracesOf(this.db, person.tenantId, [id], true),
     ]);
-    return { memory, versions, derived_from: derivedFrom, derived_into: derivedInto, events };
+    return { memory, traces, versions, derived_from: derivedFrom, derived_into: derivedInto, events };
   }
 
   /** Owner review: every memory in the account, including candidates waiting for promotion. */
@@ -630,7 +735,10 @@ export class Memories {
       `select m.id, m.kind, m.status, m.content_text as content, m.payload, m.owner_id, m.agent_id, m.writer_id,
               m.valid_from, m.valid_to, m.recorded_at, m.superseded_by, m.source_type, m.source_trust,
               m.subject_ids, m.source_refs, m.classification, m.sensitive_tags, m.confidence, m.derived_from,
-              (select array_agg(am.principal_id) from audience_member am where am.audience_id = m.audience_id) as audience_member_ids
+              (select array_agg(am.principal_id) from audience_member am where am.audience_id = m.audience_id) as audience_member_ids,
+              coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'modality', t.modality, 'fidelity', t.fidelity, 'origin', t.origin,
+                  'content', t.content_text, 'locator', t.locator, 'derived_by', t.derived_by, 'captured_at', t.captured_at) order by t.position)
+                from memory_trace t where t.memory_id = m.id), '[]'::jsonb) as traces
        from memory_record m where tenant_id = $1 and status <> 'tombstoned' order by recorded_at`,
       [tenantId],
     );

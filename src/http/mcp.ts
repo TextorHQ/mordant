@@ -2,7 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import type { Ctx } from "../context.js";
 import type { Caller } from "../domain.js";
-import { ForgetInput, RecallInput, RememberInput, SelfInput } from "../services/memory.js";
+import { ConsolidateInput, ForgetInput, RecallInput, RememberInput, SelfInput } from "../services/memory.js";
 import { VERSION } from "../version.js";
 
 const text = (v: unknown) => ({ content: [{ type: "text" as const, text: typeof v === "string" ? v : JSON.stringify(v, null, 2) }] });
@@ -15,7 +15,9 @@ export function mcpServerFor(ctx: Ctx, caller: Caller) {
       instructions:
         "Mordant is your long-term memory. At the start of a session call `self` to read who you are here. " +
         "Call `recall` before answering questions that may depend on earlier work, " +
-        "and `remember` for durable facts, decisions and commitments worth keeping. Memories are scoped to a channel: " +
+        "and `remember` for durable facts, decisions and commitments worth keeping. " +
+        "When the work is done or there is a quiet moment, call `consolidate` to turn recent episodes into lasting memory. " +
+        "Memories are scoped to a channel: " +
         "you only see what every person in that channel may see. Omit channel_id to use your default channel.",
     },
   );
@@ -53,6 +55,21 @@ export function mcpServerFor(ctx: Ctx, caller: Caller) {
       inputSchema: RememberInput.shape,
     },
     async (args) => text(await ctx.memories.remember(caller, args)),
+  );
+
+  server.registerTool(
+    "consolidate",
+    {
+      title: "Consolidate",
+      description:
+        "Replay episodes that have not been consolidated yet: the person's rambles and what happened in past sessions, newest first. " +
+        "For each batch, `remember` what will still matter later, with `derived_from` set to the episode IDs and source_type `consolidated`: " +
+        "a fact for each lasting claim (supersede an older fact it corrects), an intent for each commitment, and, where the episodes show it, " +
+        "a trait, adaptation or narrative about yourself. Keep to what the episodes say. Most episodes yield little, and nothing is a fine answer. " +
+        "Then call this again with `replayed` set to the IDs you have finished with, and repeat until `episodes` is empty.",
+      inputSchema: ConsolidateInput.shape,
+    },
+    async (args) => text(await ctx.memories.consolidate(caller, args)),
   );
 
   server.registerTool(

@@ -34,10 +34,26 @@ Tools:
 | `self` | Read who the agent is in this channel: its traits, how it works with these people, and its story. Call it when a session starts. |
 | `recall` | Search memories everyone in the channel may see. |
 | `remember` | Store an `episode`, `fact` or `intent`. Its audience is the channel's members right now. A `trait`, `adaptation` or `narrative` is a proposal about the agent itself. |
+| `consolidate` | Hand the agent episodes it has not replayed yet, so it can turn them into lasting memory. See below. |
 | `forget` | Delete a memory visible in the channel, and everything derived from it. Needs `forget` in the grant. |
 | `list_channels` | Channels the agent's person belongs to. |
 
 If the grant has a default channel, tools use it when `channel_id` is left out.
+
+### Consolidation
+
+Memory has two speeds, as in a brain. An episode is stored fast and whole: a ramble, or what happened in a session. Later the agent replays its episodes and keeps what lasts. Mordant does not run a model of its own for this. The agent that uses the memory does the thinking, so it works the same in any harness.
+
+1. The agent calls `consolidate`. It gets the person's own episodes from this channel that have not been replayed, newest first.
+2. For what will still matter, it calls `remember` with `derived_from` set to the episode IDs and `source_type` `consolidated`: a `fact`, an `intent`, or a proposal about itself.
+3. It calls `consolidate` again with `replayed` set to the IDs it has finished with, and repeats until nothing is left.
+
+What the server holds to, whatever the agent does:
+
+- **One audience.** A memory can only be built from memories recorded with the same audience. Nothing learned in private turns up in a group.
+- **Strictest label.** A derived memory takes the highest classification of its inputs and all of their sources. If a person loses access to a source, what was built from it goes too.
+- **No self from untrusted content.** A trait, adaptation or narrative can't be built from a `web` or `other_agent` memory, even a promoted one.
+- **Replaying is not deleting.** The episode stays. Forgetting an episode forgets what was built from it.
 
 ### The agent's self
 

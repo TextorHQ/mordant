@@ -16,6 +16,7 @@ All notable changes are listed here, built from Conventional Commit messages. Th
 - hosted mode with Free, Pro and Team plans, limits and Stripe billing
 - mind view: people can see every memory they may see, in any state, with its versions and ledger events
 - an agent's self: trait, adaptation and narrative kinds that the agent proposes and a person approves, read with the new `self` tool and `GET /v1/self`
+- consolidation: the `consolidate` tool and `POST /v1/consolidate` hand an agent its unreplayed episodes, and `remember` takes `derived_from`, keeping derived memory in one audience with the strictest label of its inputs
 - evals: a leak benchmark that checks recall against an independent model of the rule, run in CI, and a LongMemEval retrieval runner
 - web app with Ramble mode, the mind view and settings, replacing the single-page dashboard
 - docs site on GitHub Pages, built from the Markdown in this repository

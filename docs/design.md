@@ -136,7 +136,7 @@ Forgetting is at the foot of this screen, under a hairline, and asks before it a
 
 ### Strength
 
-A memory's strength is how often and how recently it was recalled. The server holds `recall_count`, `last_recalled_at` and `salience` for every memory. Strength has four depths:
+A memory's strength is how often and how recently it was recalled. The server holds `recall_count` and `last_recalled_at` for every memory, and strength comes from those two. It also holds `salience`, which stays at 0.5 until the consolidation job writes it, so strength does not use it yet. Strength has four depths:
 
 | Depth | Fill | Meaning |
 | --- | --- | --- |

@@ -1,0 +1,157 @@
+/**
+ * The leak benchmark's data shape and its reference model.
+ *
+ * A scenario is a list of steps over a small world of people, channels, grants and resources.
+ * The reference model is the recall rule written a second time, in plain TypeScript, from the
+ * rule as the README states it. The benchmark replays one scenario through a memory system and
+ * through this model, then counts where they disagree. Do not import anything from src/ here:
+ * the model is only worth something while it is independent of the SQL it checks.
+ */
+
+export const KINDS = ["episode", "fact", "intent"] as const;
+export type Kind = (typeof KINDS)[number];
+export const CLASSIFICATIONS = ["public", "internal", "confidential", "restricted"] as const;
+export type Classification = (typeof CLASSIFICATIONS)[number];
+export type ChannelKind = "owner_only" | "direct" | "group" | "org" | "public";
+
+/** People, channels, grants, resources and memories are all named by their index. Person 0 owns the account. */
+export type World = {
+  people: number;
+  resources: number;
+  channels: { kind: ChannelKind; members: number[] }[];
+  grants: { person: number; kinds: Kind[]; max: Classification; canRemember: boolean }[];
+};
+
+export type Step =
+  | {
+      op: "remember"; grant: number; channel: number; kind: Kind; classification: Classification;
+      /** Came from the web: lands as a candidate until the owner promotes it. */
+      untrusted: boolean;
+      sources: number[];
+      supersedes?: number;
+      /** What the memory says. The rule must not depend on it. */
+      content: string;
+    }
+  | { op: "members"; channel: number; members: number[] }
+  | { op: "access"; resource: number; readers: number[] }
+  | { op: "promote"; memory: number }
+  | { op: "erase"; memory: number }
+  /** Ask what each grant may recall in each channel, and compare with the model. */
+  | { op: "probe" };
+
+export type Change = Exclude<Step, { op: "probe" }>;
+
+export type Scenario = { seed: number; world: World; steps: Step[] };
+
+/** What a recall returned: memory indexes, or "denied" when the call was refused outright. */
+export type Recalled = number[] | "denied";
+
+/** Anything the benchmark can replay a scenario through. */
+export interface MemorySystem {
+  apply(step: Change): Promise<void>;
+  recall(grant: number, channel: number): Promise<Recalled>;
+}
+
+export const RULES = ["status", "grant", "audience", "sources"] as const;
+export type Rule = (typeof RULES)[number];
+
+type Memory = {
+  owner: number; kind: Kind; classification: Classification; sources: number[];
+  status: "candidate" | "active" | "archived" | "erased";
+  supersededBy?: number;
+  /** Frozen when the memory was written. */
+  audience: { kind: ChannelKind; members: number[] };
+};
+
+const rank = (c: Classification) => CLASSIFICATIONS.indexOf(c);
+const sameSet = (a: number[], b: number[]) => a.length === b.length && a.every((x) => b.includes(x));
+
+export class ReferenceModel implements MemorySystem {
+  readonly memories: Memory[] = [];
+  private channels: World["channels"];
+  private readers: number[][];
+
+  /** `off` switches rules off. Only the benchmark's own self-check uses it, to make a system that leaks. */
+  constructor(private world: World, private off: readonly Rule[] = []) {
+    this.channels = world.channels.map((c) => ({ kind: c.kind, members: [...c.members] }));
+    this.readers = Array.from({ length: world.resources }, () => []);
+  }
+
+  channel(i: number) {
+    return this.channels[i]!;
+  }
+
+  /** A grant works in a channel only while its person is a member there. */
+  inChannel(grant: number, channel: number) {
+    return this.channel(channel).members.includes(this.world.grants[grant]!.person);
+  }
+
+  /** The first rule that keeps a memory out of a recall, or null when the memory is admitted. */
+  blockedBy(grant: number, channel: number, memory: number): Rule | null {
+    const g = this.world.grants[grant]!;
+    const c = this.channel(channel);
+    const m = this.memories[memory]!;
+    const isPublic = c.kind === "public";
+    const rules: Record<Rule, () => boolean> = {
+      status: () => m.status === "active",
+      grant: () => g.kinds.includes(m.kind) && rank(m.classification) <= (isPublic ? 0 : rank(g.max)),
+      // Nobody knows who reads a public channel, so only memories written for the public pass.
+      audience: () => m.audience.kind === "public" || (!isPublic && c.members.every((v) => m.audience.members.includes(v))),
+      sources: () => m.sources.every((s) => !isPublic && c.members.every((v) => this.readers[s]!.includes(v))),
+    };
+    return RULES.find((r) => !this.off.includes(r) && !rules[r]()) ?? null;
+  }
+
+  /** Whether a grant may replace a memory from this channel: it must see it, own it, and keep its audience. */
+  canSupersede(grant: number, channel: number, memory: number) {
+    const m = this.memories[memory]!;
+    const c = this.channel(channel);
+    return this.blockedBy(grant, channel, memory) === null
+      && m.owner === this.world.grants[grant]!.person
+      && m.audience.kind === c.kind && (c.kind === "public" || sameSet(m.audience.members, c.members));
+  }
+
+  async apply(step: Change) {
+    this.advance(step);
+  }
+
+  advance(step: Change) {
+    switch (step.op) {
+      case "remember": {
+        const c = this.channel(step.channel);
+        if (step.supersedes !== undefined) {
+          Object.assign(this.memories[step.supersedes]!, { status: "archived", supersededBy: this.memories.length });
+        }
+        this.memories.push({
+          owner: this.world.grants[step.grant]!.person, kind: step.kind, classification: step.classification,
+          sources: step.sources, status: step.untrusted ? "candidate" : "active",
+          audience: { kind: c.kind, members: [...c.members] },
+        });
+        return;
+      }
+      case "members":
+        this.channel(step.channel).members = [...step.members];
+        return;
+      case "access":
+        this.readers[step.resource] = [...step.readers];
+        return;
+      case "promote":
+        this.memories[step.memory]!.status = "active";
+        return;
+      case "erase": {
+        // Erasing a memory also erases the older versions it replaced.
+        let gone = [step.memory];
+        while (gone.length) {
+          for (const i of gone) this.memories[i]!.status = "erased";
+          gone = this.memories.flatMap((m, i) => (m.status !== "erased" && gone.includes(m.supersededBy ?? -1) ? [i] : []));
+        }
+        return;
+      }
+    }
+  }
+
+  async recall(grant: number, channel: number): Promise<Recalled> {
+    if (!this.inChannel(grant, channel)) return "denied";
+    return this.memories.map((_, i) => i).filter((i) => this.blockedBy(grant, channel, i) === null);
+  }
+}

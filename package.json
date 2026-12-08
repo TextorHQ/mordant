@@ -17,7 +17,9 @@
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "cli": "tsx src/cli.ts"
+    "cli": "tsx src/cli.ts",
+    "eval:leak": "tsx evals/leak/cli.ts",
+    "eval:longmemeval": "tsx evals/longmemeval/cli.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.1",

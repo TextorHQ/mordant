@@ -2,7 +2,7 @@ import starlight from "@astrojs/starlight";
 import { defineConfig } from "astro/config";
 
 export default defineConfig({
-  site: "https://mordant.textorhq.com",
+  site: "https://docs.mordant.app",
   trailingSlash: "always",
   integrations: [
     starlight({

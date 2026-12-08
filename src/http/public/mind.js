@@ -1,5 +1,5 @@
 // The mind: walk through every memory you may see, in any state, or ask for one.
-import { api, day, FAMILIES, familyOf, guard, h, KINDS, kindMark, pill, SOURCES, STATES, time, when } from "./ui.js";
+import { api, day, FAMILIES, familyOf, guard, h, knot, KINDS, SOURCES, STATES, stateWord, stitch, time, when } from "./ui.js";
 
 const WRITABLE = ["episode", "fact", "intent"];
 const STATE_FILTERS = [
@@ -15,12 +15,8 @@ const href = (p) => {
   return `#/mind${q.size ? `?${q}` : ""}`;
 };
 
-const knot = (m, ctx) =>
-  h("a", { class: `knot ${m.status === "archived" ? "past" : ""}`, href: `#/mind/${m.id}` },
-    kindMark(m.kind),
-    h("span", { class: "knot-meta" }, `${time(m.recorded_at)} · ${KINDS[m.kind]?.name ?? m.kind}`, m.status === "active" ? "" : [" · ", pill(m.status)],
-      m.audience_kind === "owner_only" ? "" : ` · ${audience(m, ctx)}`),
-    h("span", { class: "knot-text" }, m.content));
+const threadKnot = (m, ctx) =>
+  knot(m, `${time(m.recorded_at)} · ${KINDS[m.kind]?.name ?? m.kind}${m.audience_kind === "owner_only" ? "" : ` · ${audience(m, ctx)}`}`);
 
 const audience = (m, ctx) =>
   m.audience_kind === "public" ? "everyone" : (m.audience_member_ids ?? []).map((id) => (id === ctx.me.id ? "you" : ctx.name(id))).join(", ");
@@ -41,7 +37,7 @@ export async function mindView(ctx, params) {
   const map = h("nav", { class: "map", "aria-label": "Kinds of memory" },
     h("a", { class: `map-all ${kind ? "" : "on"}`, href: href({ state, q }), "aria-current": kind ? false : "true" }, "All memory ", h("b", {}, total)),
     FAMILIES.map((f) => h("div", { class: "family" },
-      h("h3", {}, h("span", { class: `mark f-${f.id}`, "aria-hidden": "true" }), f.name),
+      h("h3", {}, stitch(f.kinds[0]), f.name),
       f.kinds.map((k) => h("a", { class: kind === k ? "on" : "", href: href({ kind: k, state, q }), "aria-current": kind === k ? "true" : false, title: KINDS[k].says },
         KINDS[k].plural, " ", h("b", {}, count(k)), h("small", {}, KINDS[k].science))))),
   );
@@ -50,7 +46,7 @@ export async function mindView(ctx, params) {
     h("input", { name: "q", type: "search", value: q, placeholder: "Ask your memory", "aria-label": "Ask your memory" }),
     h("button", {}, "Ask"));
 
-  const states = h("div", { class: "chips", role: "group", "aria-label": "State" },
+  const states = h("div", { class: "filters", role: "group", "aria-label": "State" },
     STATE_FILTERS.map((s) => h("a", { class: state === s.id ? "on" : "", href: href({ kind, state: s.id, q }), "aria-current": state === s.id ? "true" : false, title: STATES[s.id]?.says }, s.name)));
 
   const days = new Map();
@@ -61,7 +57,7 @@ export async function mindView(ctx, params) {
   }
   const thread = h("div", { class: "thread" },
     memories.length
-      ? [...days].map(([d, ms]) => [h("h2", {}, d), ms.map((m) => knot(m, ctx))])
+      ? [...days].map(([d, ms]) => [h("h2", {}, d), ms.map((m) => threadKnot(m, ctx))])
       : h("p", { class: "muted empty" }, q || kind || state ? "Nothing here matches." : ["Nothing is remembered yet. ", h("a", { href: "#/ramble" }, "Ramble"), " to start."]));
 
   return h("div", { class: "page mind" },
@@ -86,7 +82,7 @@ export async function memoryView(ctx, id) {
   const fact = (label, value) => (value ? [h("dt", {}, label), h("dd", {}, value)] : "");
   const about = h("dl", { class: "about" },
     fact("Kind", [`${KINDS[m.kind]?.name ?? m.kind} `, h("small", {}, KINDS[m.kind]?.science)]),
-    fact("State", [pill(m.status), " ", STATES[m.status]?.says]),
+    fact("State", [stateWord(m.status), ". ", STATES[m.status]?.says]),
     fact("Recorded", when(m.recorded_at)),
     fact("True from", m.valid_from && when(m.valid_from)),
     fact("True until", m.valid_to && when(m.valid_to)),
@@ -101,7 +97,7 @@ export async function memoryView(ctx, id) {
   const versionList = (list, current) =>
     h("ol", { class: "versions" }, list.map((v) =>
       h("li", { class: v.id === current ? "here" : "" },
-        h("span", { class: "knot-meta" }, when(v.recorded_at), " · ", pill(v.status), v.id === current ? " · this one" : ""),
+        h("span", { class: "knot-meta" }, when(v.recorded_at), " · ", stateWord(v.status), v.id === current ? " · this one" : ""),
         v.status === "tombstoned" ? h("span", { class: "muted" }, "Forgotten. Its content was erased.")
           : v.id === current ? h("span", {}, v.content) : h("a", { href: `#/mind/${v.id}` }, v.content))));
 
@@ -146,9 +142,9 @@ export async function memoryView(ctx, id) {
 
   return h("div", { class: "page narrow" },
     h("p", {}, h("a", { href: "#/mind" }, "← Mind")),
-    h("article", { class: `memory f-${familyOf(m.kind)}` },
-      h("p", { class: "knot-meta" }, kindMark(m.kind), KINDS[m.kind]?.name ?? m.kind, " · ", when(m.recorded_at)),
-      h("p", { class: `content ${m.status === "archived" ? "past" : ""}` }, m.content)),
+    h("article", { class: `memory f-${familyOf(m.kind)} s-${m.status}` },
+      h("p", { class: "knot-meta" }, KINDS[m.kind]?.name ?? m.kind, " · ", when(m.recorded_at), m.status === "active" ? "" : [" · ", stateWord(m.status)]),
+      h("p", { class: "content" }, m.content)),
     m.superseded_by ? h("p", { class: "note" }, "A newer memory replaced this one. ", h("a", { href: `#/mind/${m.superseded_by}` }, "See what replaced it.")) : "",
     err, promote, correct,
     h("section", {}, h("h2", {}, "About this memory"), about),

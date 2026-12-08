@@ -1,4 +1,4 @@
-/* Mordant web app. Paper, ink and five dye colors, one for each family of memory. */
+/* Mordant web app. Text on paper, with dyed thread for family and state. The rule is docs/design.md. */
 :root {
   color-scheme: light dark;
   --paper: light-dark(#f5f5f2, #111110);
@@ -44,9 +44,9 @@ main { padding: 2rem; }
 .lede { color: var(--muted); font-size: 1.05rem; margin: 0 0 1.25rem; max-width: 60ch; }
 .muted { color: var(--muted); }
 .err { color: var(--bad); min-height: 1.2em; font: 14px var(--sans); }
-.note { background: var(--raised); border-left: 3px solid var(--accent); padding: 0.6rem 0.9rem; border-radius: 0 6px 6px 0; }
+.note { background: var(--raised); padding: 0.6rem 0.9rem; border-radius: 6px; }
 section { margin: 2.25rem 0; }
-h2 { font: 600 0.8rem var(--sans); text-transform: uppercase; letter-spacing: 0.09em; color: var(--muted); margin: 1.75rem 0 0.6rem; }
+h2 { font: 600 13px var(--sans); color: var(--muted); margin: 1.75rem 0 0.6rem; }
 
 input, select, button, textarea { font: 15px var(--sans); padding: 0.5rem 0.7rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--ink); }
 input, select, button { min-height: 44px; }
@@ -63,25 +63,31 @@ label.field { display: grid; gap: 0.25rem; font: 13px var(--sans); color: var(--
 .card { max-width: 380px; margin: 4rem auto; }
 .card form { display: grid; gap: 0.6rem; }
 
-/* A mark is a dot of dye. Its color says which family of memory this is; the label beside it says which kind. */
-.mark { display: inline-block; width: 0.6rem; height: 0.6rem; border-radius: 50%; margin-right: 0.45rem; background: var(--experience); flex: none; }
-.f-knowledge { --dye: var(--knowledge); } .f-capability { --dye: var(--capability); } .f-self { --dye: var(--self); } .f-future { --dye: var(--future); } .f-experience { --dye: var(--experience); }
-.mark[class*="f-"] { background: var(--dye); }
+/* A stitch is a length of thread, 3px wide, in the dye of a memory's family. It is the only coloured shape. */
+.f-experience { --dye: var(--experience); } .f-knowledge { --dye: var(--knowledge); } .f-capability { --dye: var(--capability); } .f-self { --dye: var(--self); } .f-future { --dye: var(--future); }
+.stitch { display: inline-block; width: 14px; height: 3px; margin-right: 0.5rem; vertical-align: middle; background: var(--dye); flex: none; }
 
-.pill { display: inline-block; padding: 0 0.5rem; border: 1px solid var(--line); border-radius: 99px; font: 12px/1.6 var(--sans); color: var(--muted); }
-.pill.s-active { color: var(--ok); border-color: currentColor; }
-.pill.s-candidate { color: var(--accent); border-color: currentColor; }
+/* A state is a word. Colour repeats it and never replaces it. */
+.state { font: inherit; }
+.state.s-active { color: var(--ok); }
 
-/* The thread: memories in order, tied along one line. */
-.thread { border-left: 1px solid var(--line); margin-left: 0.3rem; padding-left: 0; }
-.thread h2 { margin-left: 1.25rem; }
-.knot { display: grid; grid-template-columns: auto 1fr; column-gap: 0.4rem; align-items: baseline; padding: 0.55rem 0.75rem 0.55rem 0; margin-left: -0.33rem; color: var(--ink); text-decoration: none; border-radius: 6px; }
+/* The thread: memories in order along one hairline. Beside each memory the thread is a stitch as tall as it. */
+.thread { border-left: 1px solid var(--line); margin-left: 1px; }
+.thread h2 { margin-left: 1.1rem; }
+.knot { display: grid; padding: 0.5rem 0.75rem 0.5rem 1rem; margin-left: -2px; border-left: 3px solid var(--dye); color: var(--ink); text-decoration: none; }
+.knot + .knot { margin-top: 4px; }
 .knot:hover .knot-text { text-decoration: underline; text-decoration-color: var(--line); }
-.knot .mark { grid-row: 1 / span 2; align-self: start; margin-top: 0.45rem; margin-right: 0.6rem; box-shadow: 0 0 0 3px var(--paper); }
-.knot-meta { font: 12.5px var(--sans); color: var(--muted); display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.25rem; }
-.knot-text { grid-column: 2; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.past .knot-text, .content.past { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line); }
-.empty { margin: 1.5rem 1.25rem; }
+.knot.s-candidate { border-left-style: dashed; }
+.knot.s-archived, .knot.s-tombstoned { border-left-color: transparent; }
+.knot.s-faded { border-left-color: color-mix(in srgb, var(--dye) 25%, transparent); }
+.knot-meta { font: 12.5px var(--sans); color: var(--muted); }
+.knot-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.knot.s-archived .knot-text, .memory.s-archived .content { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line); }
+.knot.s-faded .knot-text { color: var(--muted); }
+/* When a memory is kept, its stitch takes its dye. */
+.knot.kept { animation: dye 220ms ease-out; }
+@keyframes dye { from { border-left-color: var(--line); } }
+.empty { margin: 1.5rem 1.1rem; }
 
 .ramble textarea { min-height: 11rem; }
 
@@ -92,23 +98,28 @@ label.field { display: grid; gap: 0.25rem; font: 13px var(--sans); color: var(--
 .map a.on { background: var(--raised); box-shadow: inset 2px 0 0 var(--accent); }
 .map a b { font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
 .map a small { grid-column: 1 / -1; }
-.map h3 { font: 600 0.75rem var(--sans); text-transform: uppercase; letter-spacing: 0.09em; color: var(--muted); margin: 1.1rem 0 0.2rem 0.6rem; display: flex; align-items: center; }
+.map h3 { font: 600 13px var(--sans); color: var(--muted); margin: 1.1rem 0 0.2rem 0.6rem; display: flex; align-items: center; }
 .ask { display: flex; gap: 0.5rem; }
 .ask input { flex: 1; font: 1.05rem var(--serif); background: var(--raised); }
-.chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin: 0.9rem 0 1.25rem; font: 13px var(--sans); }
-.chips a { padding: 0.3rem 0.8rem; border: 1px solid var(--line); border-radius: 99px; color: var(--muted); text-decoration: none; min-height: 32px; display: inline-flex; align-items: center; }
-.chips a.on { color: var(--paper); background: var(--ink); border-color: var(--ink); }
+/* Filters are plain text links. The current one is in ink with an ink underline. */
+.filters { display: flex; flex-wrap: wrap; gap: 0 1.1rem; margin: 0.6rem 0 1.1rem; font: 14px var(--sans); }
+.filters a { color: var(--muted); text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; border-bottom: 2px solid transparent; }
+.filters a:hover { color: var(--ink); }
+.filters a.on { color: var(--ink); border-bottom-color: var(--ink); }
 
 .memory { border-left: 3px solid var(--dye, var(--line)); padding: 0.25rem 0 0.25rem 1.1rem; margin: 1rem 0 1.5rem; }
+.memory.s-candidate { border-left-style: dashed; }
+.memory.s-archived, .memory.s-tombstoned { border-left-color: var(--line); }
 .memory .content { font-size: 1.3rem; line-height: 1.45; margin: 0.3rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .about { display: grid; grid-template-columns: 9rem 1fr; gap: 0.45rem 1rem; margin: 0; font: 14px var(--sans); }
 .about dt { color: var(--muted); }
 .about dd { margin: 0; }
-.versions, .events { list-style: none; margin: 0 0 0 0.3rem; padding: 0; border-left: 1px solid var(--line); }
-.versions li, .events li { padding: 0.4rem 0 0.4rem 1.1rem; position: relative; display: grid; }
+/* Versions and events are threads with undyed stitches. */
+.versions, .events { list-style: none; margin: 0; padding: 0; }
+.versions li, .events li { padding: 0.4rem 0 0.4rem 1rem; border-left: 3px solid var(--line); display: grid; }
+.versions li + li, .events li + li { margin-top: 4px; }
 .events li { display: block; font: 14px var(--sans); }
-.versions li::before, .events li::before { content: ""; position: absolute; left: -0.3rem; top: 0.85rem; width: 0.55rem; height: 0.55rem; border-radius: 50%; background: var(--line); box-shadow: 0 0 0 3px var(--paper); }
-.versions li.here::before { background: var(--accent); }
+.versions li.here { border-left-color: var(--ink); }
 .act { margin: 1rem 0; }
 .act summary { cursor: pointer; font: 15px var(--sans); color: var(--accent); min-height: 44px; display: inline-flex; align-items: center; }
 .act form { display: grid; gap: 0.6rem; justify-items: start; }
@@ -122,7 +133,7 @@ th { color: var(--muted); font-weight: 600; }
 .stats { display: flex; gap: 2rem; font: 13px var(--sans); }
 .stats b { display: block; font: 600 1.4rem var(--serif); }
 
-@media (prefers-reduced-motion: reduce) { button { transition: none; } button:active { transform: none; } }
+@media (prefers-reduced-motion: reduce) { button { transition: none; } button:active { transform: none; } .knot.kept { animation: none; } }
 @media (max-width: 760px) {
   header { flex-wrap: wrap; gap: 0.25rem 1rem; padding: 0.75rem 1rem; }
   main { padding: 1.25rem 1rem; }
@@ -130,8 +141,10 @@ th { color: var(--muted); font-weight: 600; }
   .map { position: static; display: flex; flex-wrap: wrap; gap: 0.25rem; }
   .map .family { display: contents; }
   .map h3, .map a small { display: none; }
-  .map a { display: inline-flex; gap: 0.4rem; border: 1px solid var(--line); border-radius: 99px; padding: 0.3rem 0.8rem; min-height: 36px; align-items: center; }
-  .map a.on { box-shadow: none; border-color: var(--accent); }
+  .map { gap: 0 1.1rem; }
+  .map a { display: inline-flex; gap: 0.35rem; padding: 0; min-height: 44px; align-items: center; color: var(--muted); border-bottom: 2px solid transparent; border-radius: 0; }
+  .map a:hover { background: none; color: var(--ink); }
+  .map a.on { background: none; box-shadow: none; color: var(--ink); border-bottom-color: var(--ink); }
   .about { grid-template-columns: 1fr; gap: 0 1rem; }
   .about dd { margin-bottom: 0.5rem; }
   .stats { flex-wrap: wrap; gap: 1rem 2rem; }

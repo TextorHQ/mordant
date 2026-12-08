@@ -115,5 +115,17 @@ export const day = (iso) => dayFmt.format(new Date(iso));
 export const time = (iso) => timeFmt.format(new Date(iso));
 export const when = (iso) => whenFmt.format(new Date(iso));
 
-export const kindMark = (kind) => h("span", { class: `mark f-${familyOf(kind)}`, "aria-hidden": "true" });
-export const pill = (status) => h("span", { class: `pill s-${status}`, title: STATES[status]?.says }, STATES[status]?.name ?? status);
+/** A short length of thread in the dye of a kind's family. It sits before the kind's name. */
+export const stitch = (kind) => h("span", { class: `stitch f-${familyOf(kind)}`, "aria-hidden": "true" });
+
+/** A state is always written as a word, in lower case. */
+export const stateWord = (status) => h("span", { class: `state s-${status}`, title: STATES[status]?.says }, (STATES[status]?.name ?? status).toLowerCase());
+
+/**
+ * One memory in a thread: a stitch as tall as the memory, a meta line, then the memory itself.
+ * The stitch is solid for a current memory, dashed for one that is waiting, undyed for one that was replaced.
+ */
+export const knot = (m, meta, attrs = {}) =>
+  h("a", { ...attrs, class: `knot f-${familyOf(m.kind)} s-${m.status} ${attrs.class ?? ""}`, href: `#/mind/${m.id}` },
+    h("span", { class: "knot-meta" }, meta, m.status === "active" ? "" : [" · ", stateWord(m.status)]),
+    h("span", { class: "knot-text" }, m.content));

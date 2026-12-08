@@ -28,7 +28,8 @@ export const RememberInput = z.object({
   source_type: z.enum(SOURCE_TYPES).default("user_stated")
     .describe("Where this came from. web and other_agent land as candidates for the owner to review."),
   source_refs: z.array(SourceRef).max(50).default([]),
-  subject_ids: z.array(z.string().uuid()).max(50).default([]),
+  subject_ids: z.array(z.string().uuid()).max(50).default([])
+    .describe("IDs of the people or agents this memory is about, from list_channels. Set it whenever the memory is about someone."),
   sensitive_tags: z.array(z.string().max(50)).max(20).default([]),
   valid_from: z.string().datetime().optional(),
   valid_to: z.string().datetime().optional(),

@@ -46,6 +46,7 @@ The web app is plain HTML, CSS and JavaScript modules in `src/http/public/`, ser
 | --- | --- | --- |
 | Ramble | `ramble.js` | Say or type what is on your mind. Each ramble is stored whole as an `episode`, with `payload.mode = "ramble"`. |
 | Mind | `mind.js` | Walk through every memory by kind and state, ask for one, and open it to see its history. Correct a memory to supersede it. |
+| Weave | `weave.js` | The second view of Mind: memories down, the people they are about across, a cell deeper the more a memory is recalled, and brackets joining memories built from or replaced by one another. |
 | Settings | `settings.js` | Account, people and agents, channels, grants, export and the recall log. |
 
 The kinds are grouped and named as the research groups them (`ui.js`): Experience (episodic), Knowledge (semantic), Capability (procedural), Self, and Future (prospective).

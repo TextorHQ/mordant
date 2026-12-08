@@ -1,0 +1,20 @@
+/* Starlight's theme variables, pointed at the shared tokens. Starlight names the text end of its scale "white" in both themes. */
+:root,
+:root[data-theme="light"] {
+  --sl-color-white: var(--ink);
+  --sl-color-gray-1: color-mix(in oklab, var(--ink) 88%, var(--paper));
+  --sl-color-gray-2: color-mix(in oklab, var(--ink) 74%, var(--paper));
+  --sl-color-gray-3: var(--muted);
+  --sl-color-gray-4: color-mix(in oklab, var(--muted) 60%, var(--paper));
+  --sl-color-gray-5: var(--line);
+  --sl-color-gray-6: var(--raised);
+  --sl-color-gray-7: color-mix(in oklab, var(--raised) 50%, var(--paper));
+  --sl-color-black: var(--paper);
+  --sl-color-accent-low: var(--accent-low);
+  --sl-color-accent: var(--accent);
+  --sl-color-accent-high: var(--accent-high);
+  --sl-color-text-accent: var(--accent);
+  --sl-font: var(--font-serif);
+  --sl-font-system-mono: var(--font-mono);
+}
+::selection { background: var(--accent-low); color: var(--ink); }

@@ -1,2 +1,66 @@
-# mordant
-Memory for AI agents, modeled on how people remember. Open source, self-hosted or hosted.
+# Mordant
+
+**Memory your agents can rely on, on your terms.**
+
+Mordant is an open-source memory service for AI agents. Any agent that speaks [MCP](https://modelcontextprotocol.io) or HTTP can store and recall memories here: Claude, Cursor, your own scripts, the agent you switch to next year. Your memory stays yours. Run it on your own NAS, or use the hosted service.
+
+What makes it different is one rule, enforced in the database:
+
+> An agent may recall a memory only if **every person who will see its answer** could already see that memory, and the agent's grant covers it.
+
+So your agent can remember what Bob told you in private without repeating it to the group chat Bob is in with Alice. A memory built from a document disappears for anyone who loses access to that document. And an agent can't widen who sees a memory by writing "share this with everyone" into it.
+
+Read the docs at <https://mordant.textorhq.com/>.
+
+> **Status: v0.1, early.** The core recall check, API, MCP server, dashboard, Docker image and hosted billing work and are tested. Expect breaking changes before 1.0. See the [roadmap](ROADMAP.md).
+
+## How it works
+
+- **Channels and audiences.** An agent always works in a *channel*: a private space, a one-to-one chat, a group, an org, or a public page. When it stores a memory, the server freezes the channel's current members as the memory's *audience*. Later, a memory is recalled in a channel only if every member there was in that audience.
+- **Live source checks.** A memory can cite the resources it came from (a file, a ticket, a record). At recall, every viewer must still be able to read each source.
+- **Grants.** Each agent gets its own identity and a grant to act for one person, limited by action (recall, remember, forget), memory kind, and classification (public, internal, confidential, restricted).
+- **Checked inside the search.** Filtering happens in the SQL query, before anything reaches the model. Missing and forbidden memories both answer "not found".
+- **Trust tiers.** Content from the web or from other agents lands as a *candidate*, and agents can't recall it until you promote it.
+- **Audit.** Every change goes to a hash-chained ledger. Every recall logs who asked, who would see the answer, and a hash of exactly what was returned.
+- **No lock-in.** Export everything as JSON at any time. Point any MCP client at it.
+
+Memory kinds follow how people sort memory: `episode` (what happened), `fact` (claims, with time validity and supersession) and `intent` (commitments) today, with `belief`, `schema`, `skill`, `trait`, `adaptation` and `narrative` on the roadmap.
+
+## Run it yourself
+
+You need Docker. One container, data stored in `./data`:
+
+```sh
+curl -O https://raw.githubusercontent.com/TextorHQ/mordant/main/docker-compose.yml
+docker compose up -d
+```
+
+Open <http://localhost:8080> and create your account. The first account becomes the owner and sign-up then closes. See [docs/self-hosting.md](docs/self-hosting.md) for Postgres, NAS setup, backups and HTTPS.
+
+> Until the first release is tagged, build the image from source: `git clone` this repo and run `docker compose up -d --build`.
+
+## Connect an agent
+
+1. In the dashboard, add an agent and issue it a grant. Copy the token (shown once).
+2. Add Mordant to your MCP client. For Claude Code:
+
+   ```sh
+   claude mcp add --transport http mordant http://localhost:8080/mcp \
+     --header "Authorization: Bearer mdt_agent_..."
+   ```
+
+The agent gets four tools: `recall`, `remember`, `forget` and `list_channels`. See [docs/agents.md](docs/agents.md) for other clients and the REST API.
+
+## Develop
+
+```sh
+npm install
+npm test          # includes the leak tests
+npm run dev       # http://localhost:8080, embedded Postgres in ./data
+```
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/architecture.md](docs/architecture.md) first.
+
+## License
+
+[AGPL-3.0](LICENSE). You can run, change and self-host Mordant freely. If you offer a changed version to others as a network service, you must share your changes under the same license.

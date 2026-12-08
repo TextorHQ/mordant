@@ -1,0 +1,54 @@
+name: Bug report
+description: Something doesn't work as it should.
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **If this lets someone see memory they shouldn't, stop and use [private security reporting](https://github.com/TextorHQ/mordant/security/advisories/new) instead.**
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start with docker compose up
+        2. Issue a grant with ...
+        3. Call recall with ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Image tag or commit. `GET /v1/meta` shows it.
+    validations:
+      required: true
+  - type: dropdown
+    id: deploy
+    attributes:
+      label: How you run it
+      options:
+        - Docker, embedded database
+        - Docker, with Postgres
+        - From source
+        - Hosted service
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: Agent or MCP client
+      placeholder: Claude Code 2.x, Cursor, curl ...
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Remove tokens and private content first.
+      render: text

@@ -1,0 +1,113 @@
+/* Hallmark · v2.0.0 · theme: custom (the dashboard's paper, ink and rust, kept for one product voice) · genre: modern-minimal · job: try it (run it yourself) · hero: split, copy left, the rule to try on the right · nav: a wordmark and two links, no button · footer: one line, wordmark and links · signature: the recall rule, toggled between two rooms, no script · sections: hero, rule, run, connect, open, footer */
+/* Hallmark · pre-emit critique: P5 H4 E4 S5 R5 V4 · weakest: H, four bands share one label-left layout; the rule band breaks it with the rule set at display size */
+/* Hallmark · waive 26b · no disabled or aria-disabled control on the page · the only controls are two always-on radios and links */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { overflow-x: clip; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 1.0625rem/1.6 var(--font-serif);
+  caret-color: var(--accent);
+  scrollbar-color: var(--line) var(--paper);
+}
+::selection { background: var(--accent-low); color: var(--ink); }
+
+.wrap { width: min(100% - 2.5rem, 72rem); margin-inline: auto; }
+
+a { color: var(--accent); text-underline-offset: 0.18em; text-decoration-thickness: 1px; }
+a:hover { text-decoration-thickness: 2px; }
+a:focus-visible, .button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
+
+h1, h2 { font-weight: 600; letter-spacing: -0.01em; overflow-wrap: break-word; min-width: 0; text-wrap: balance; margin: 0; }
+p { text-wrap: pretty; }
+code, pre { font-family: var(--font-mono); font-size: 0.875rem; }
+:not(pre) > code { white-space: nowrap; background: var(--raised); border: 1px solid var(--line); border-radius: 4px; padding: 0 0.3em; }
+
+.nav { display: flex; align-items: center; justify-content: space-between; padding-block: 1.25rem; }
+.nav nav { display: flex; gap: 1.5rem; font-family: var(--font-sans); font-size: 0.9375rem; }
+.nav nav a { color: var(--ink); text-decoration: none; }
+.nav nav a:hover { color: var(--accent); }
+.wordmark { font-weight: 600; font-size: 1.125rem; color: var(--ink); text-decoration: none; }
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 4rem;
+  align-items: center;
+  padding-block: 4.5rem 5.5rem;
+  border-bottom: 1px solid var(--line);
+}
+.hero h1 { font-size: clamp(2.5rem, 5.4vw, 4.25rem); line-height: 1.02; }
+.lede { font-size: 1.3125rem; color: var(--muted); margin: 1.25rem 0 2rem; max-width: 28ch; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1.5rem; font-family: var(--font-sans); }
+.button {
+  display: inline-flex; align-items: center; min-height: 2.875rem; padding: 0 1.25rem;
+  background: var(--ink); color: var(--paper); border-radius: 6px; text-decoration: none; font-weight: 600;
+  transition: opacity 0.12s ease-out, transform 0.06s ease-out;
+}
+.button:hover { opacity: 0.88; }
+.button:active { transform: translateY(1px); }
+.quiet { color: var(--ink); }
+
+.demo { margin: 0; padding: 1.75rem; background: var(--raised); border: 1px solid var(--line); border-radius: 10px; }
+.demo figcaption { font-family: var(--font-sans); font-size: 0.875rem; color: var(--muted); margin-bottom: 1rem; }
+.memory { margin: 0 0 1.5rem; }
+.memory p { margin: 0; font-size: 1.5rem; line-height: 1.3; }
+.memory footer { margin-top: 0.5rem; font-family: var(--font-sans); font-size: 0.875rem; color: var(--muted); }
+.rooms { border: 0; padding: 0; margin: 0 0 1.25rem; display: flex; flex-wrap: wrap; gap: 0.5rem; font-family: var(--font-sans); font-size: 0.9375rem; }
+.rooms legend { padding: 0; margin-bottom: 0.5rem; font-size: 0.875rem; color: var(--muted); }
+.rooms input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.rooms label {
+  position: relative; display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 1rem;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--paper); cursor: pointer;
+  transition: border-color 0.12s ease-out, background-color 0.12s ease-out;
+}
+.rooms label:hover { border-color: var(--muted); }
+.rooms label:has(input:checked) { border-color: var(--accent); background: var(--accent-low); color: var(--accent-high); }
+.rooms label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.verdict { margin: 0; min-height: 3.2em; font-size: 1.0625rem; }
+.verdict .ok { color: var(--ok); }
+.verdict .bad { color: var(--bad); }
+.demo:has(input[value="direct"]:checked) .verdict[data-room="group"],
+.demo:has(input[value="group"]:checked) .verdict[data-room="direct"] { display: none; }
+
+.band {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+  gap: 4rem;
+  padding-block: 4.5rem;
+  border-bottom: 1px solid var(--line);
+}
+.band h2 { font-size: clamp(1.5rem, 2.6vw, 2rem); line-height: 1.15; }
+.band-body { max-width: 40rem; }
+.band-body > p:first-child { margin-top: 0; }
+.rule { font-size: clamp(1.375rem, 2.4vw, 1.875rem); line-height: 1.3; margin: 0 0 2.5rem; }
+.checks, .tools { display: grid; gap: 1.25rem 2.5rem; margin: 0 0 2rem; }
+.checks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.checks dt { font-weight: 600; }
+.checks dd, .tools dd { margin: 0.25rem 0 0; color: var(--muted); }
+.tools { grid-template-columns: max-content minmax(0, 1fr); gap: 0.75rem 1.5rem; }
+.tools div { display: contents; }
+.tools dd { margin: 0; }
+pre {
+  margin: 1.5rem 0; padding: 1rem 1.25rem; background: var(--raised); border: 1px solid var(--line);
+  border-radius: 6px; overflow-x: auto; line-height: 1.55;
+}
+.note { font-size: 0.9375rem; color: var(--muted); }
+.more { font-family: var(--font-sans); font-size: 0.9375rem; }
+.links { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.75rem 1.75rem; font-family: var(--font-sans); font-size: 0.9375rem; }
+
+.foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding-block: 2.5rem 3rem; }
+
+@media (max-width: 52rem) {
+  .hero, .band { grid-template-columns: minmax(0, 1fr); gap: 2rem; }
+  .hero { padding-block: 2.5rem 3.5rem; }
+  .band { padding-block: 3rem; }
+  .checks { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .button, .rooms label { transition: none; }
+  .button:active { transform: none; }
+}

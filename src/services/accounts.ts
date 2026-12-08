@@ -1,0 +1,313 @@
+import type { Db, Queryable } from "../db/index.js";
+import type { Config } from "../config.js";
+import {
+  BadRequest, DIRECT_PERSON_DETAILS, Forbidden, GrantDetails, LimitReached, NotFound,
+  type Caller, type ChannelKind,
+} from "../domain.js";
+import { hashPassword, newToken, sha256, verifyPassword } from "./crypto.js";
+import { appendEvent } from "./ledger.js";
+import { lockTenantPlan } from "./plans.js";
+
+const SESSION_DAYS = 30;
+const DUMMY_HASH = "scrypt$AAAAAAAAAAAAAAAAAAAAAA$" + "A".repeat(86);
+
+export type Person = { id: string; tenantId: string; role: "owner" | "admin" | "member"; displayName: string };
+
+export class Accounts {
+  constructor(private db: Db, private config: Config) {}
+
+  async signupAllowed(): Promise<boolean> {
+    if (this.config.signup === "open") return true;
+    if (this.config.signup === "closed") return false;
+    const [row] = await this.db.query<{ n: number }>("select count(*)::int as n from tenant");
+    return (row?.n ?? 0) === 0;
+  }
+
+  /** Creates an account: a tenant, its owner, and a private channel only the owner sees. */
+  async signup(input: { email: string; password: string; name: string }) {
+    if (!(await this.signupAllowed())) throw new Forbidden("sign-up is closed on this server");
+    if (input.password.length < 12) throw new BadRequest("password must be at least 12 characters");
+    const email = input.email.trim().toLowerCase();
+    const passwordHash = await hashPassword(input.password);
+    const plan = this.config.mode === "self_hosted" ? "self_hosted" : "free";
+    const out = await this.db.tx(async (q) => {
+      if (this.config.signup === "first_user") {
+        await q.query("select pg_advisory_xact_lock(hashtext('mordant:first_user'))");
+        const [n] = await q.query<{ n: number }>("select count(*)::int as n from tenant");
+        if ((n?.n ?? 0) > 0) throw new Forbidden("sign-up is closed on this server");
+      }
+      const [taken] = await q.query("select 1 from principal where email = $1", [email]);
+      if (taken) throw new BadRequest("an account with that email already exists");
+      const [tenant] = await q.query<{ id: string }>(
+        "insert into tenant (name, plan) values ($1, $2) returning id",
+        [input.name, plan],
+      );
+      const [person] = await q.query<{ id: string }>(
+        `insert into principal (tenant_id, kind, display_name, email, password_hash, role)
+         values ($1, 'person', $2, $3, $4, 'owner') returning id`,
+        [tenant!.id, input.name, email, passwordHash],
+      );
+      const channelId = await this.createChannelIn(q, tenant!.id, "Private", "owner_only", [person!.id]);
+      return { tenantId: tenant!.id, personId: person!.id, channelId };
+    });
+    const session = await this.newSession(out.personId);
+    return { ...out, sessionToken: session };
+  }
+
+  async login(emailRaw: string, password: string) {
+    const [p] = await this.db.query<{ id: string; password_hash: string | null }>(
+      "select id, password_hash from principal where email = $1 and kind = 'person'",
+      [emailRaw.trim().toLowerCase()],
+    );
+    // Hash even for unknown emails, so timing doesn't reveal which accounts exist.
+    const ok = await verifyPassword(password, p?.password_hash ?? DUMMY_HASH);
+    if (!p?.password_hash || !ok) {
+      throw new Forbidden("wrong email or password");
+    }
+    return this.newSession(p.id);
+  }
+
+  private async newSession(personId: string) {
+    const t = newToken("mdt_session");
+    await this.db.query(
+      `insert into user_session (token_hash, principal_id, expires_at)
+       values ($1, $2, now() + interval '${SESSION_DAYS} days')`,
+      [t.hash, personId],
+    );
+    return t.token;
+  }
+
+  async logout(token: string) {
+    await this.db.query("delete from user_session where token_hash = $1", [sha256(token)]);
+  }
+
+  async personForSession(token: string): Promise<Person | null> {
+    const [row] = await this.db.query<{ id: string; tenant_id: string; role: Person["role"]; display_name: string }>(
+      `select p.id, p.tenant_id, p.role, p.display_name from user_session s
+       join principal p on p.id = s.principal_id
+       where s.token_hash = $1 and s.expires_at > now()`,
+      [sha256(token)],
+    );
+    return row ? { id: row.id, tenantId: row.tenant_id, role: row.role, displayName: row.display_name } : null;
+  }
+
+  /** Resolves an agent bearer token to the caller it stands for. */
+  async callerForAgentToken(token: string): Promise<Caller | null> {
+    const [g] = await this.db.query<{
+      id: string; tenant_id: string; person_id: string; agent_id: string; details: unknown; default_channel_id: string | null;
+    }>(
+      `update agent_grant set last_used_at = now()
+       where token_hash = $1 and revoked_at is null and (expires_at is null or expires_at > now())
+       returning id, tenant_id, person_id, agent_id, details, default_channel_id`,
+      [sha256(token)],
+    );
+    if (!g) return null;
+    return {
+      tenantId: g.tenant_id,
+      personId: g.person_id,
+      agentId: g.agent_id,
+      actorId: g.agent_id,
+      grantId: g.id,
+      details: GrantDetails.parse(g.details),
+      defaultChannelId: g.default_channel_id,
+    };
+  }
+
+  /** A person acting directly, through the dashboard or API, holds every right over their own memory. */
+  callerForPerson(p: Person, channelId: string | null = null): Caller {
+    return {
+      tenantId: p.tenantId,
+      personId: p.id,
+      agentId: null,
+      actorId: p.id,
+      grantId: null,
+      details: DIRECT_PERSON_DETAILS,
+      defaultChannelId: channelId,
+    };
+  }
+
+  private async countPrincipals(q: Queryable, tenantId: string, kind: "person" | "agent") {
+    const [r] = await q.query<{ n: number }>(
+      "select count(*)::int as n from principal where tenant_id = $1 and kind = $2",
+      [tenantId, kind],
+    );
+    return r?.n ?? 0;
+  }
+
+  /** Adds a person (a contact the agent talks with) or an agent to the tenant. */
+  async createPrincipal(actor: Person, input: { kind: "person" | "agent"; displayName: string }) {
+    requireAdmin(actor);
+    return this.db.tx(async (q) => {
+      const plan = await lockTenantPlan(q, actor.tenantId);
+      const limit = input.kind === "agent" ? plan.maxAgents : plan.maxPeople;
+      if ((await this.countPrincipals(q, actor.tenantId, input.kind)) >= limit) {
+        throw new LimitReached(`the ${plan.name} plan allows ${limit} ${input.kind}s`);
+      }
+      const [p] = await q.query<{ id: string }>(
+        "insert into principal (tenant_id, kind, display_name) values ($1, $2, $3) returning id",
+        [actor.tenantId, input.kind, input.displayName],
+      );
+      return p!.id;
+    });
+  }
+
+  async listPrincipals(actor: Person) {
+    return this.db.query(
+      "select id, kind, display_name, role, email, created_at from principal where tenant_id = $1 order by created_at",
+      [actor.tenantId],
+    );
+  }
+
+  private async createChannelIn(q: Queryable, tenantId: string, name: string, kind: ChannelKind, members: string[]) {
+    const [c] = await q.query<{ id: string }>(
+      "insert into channel (tenant_id, name, kind) values ($1, $2, $3) returning id",
+      [tenantId, name, kind],
+    );
+    await this.setMembersIn(q, tenantId, c!.id, members);
+    return c!.id;
+  }
+
+  private async setMembersIn(q: Queryable, tenantId: string, channelId: string, members: string[]) {
+    const unique = [...new Set(members)];
+    const valid = await q.query<{ id: string }>(
+      "select id from principal where tenant_id = $1 and kind = 'person' and id = any($2::uuid[])",
+      [tenantId, unique],
+    );
+    if (valid.length !== unique.length) throw new BadRequest("every channel member must be a person in this account");
+    await q.query("delete from channel_member where channel_id = $1", [channelId]);
+    for (const id of unique) {
+      await q.query("insert into channel_member (channel_id, principal_id) values ($1, $2)", [channelId, id]);
+    }
+  }
+
+  async createChannel(actor: Person, input: { name: string; kind: ChannelKind; memberIds: string[] }) {
+    requireAdmin(actor);
+    const members = [...new Set([actor.id, ...input.memberIds])];
+    checkChannelSize(input.kind, members.length);
+    return this.db.tx((q) => this.createChannelIn(q, actor.tenantId, input.name, input.kind, members));
+  }
+
+  /**
+   * Changes who is in a channel. Old memories keep the audience they were recorded with,
+   * so a new member never sees what was said before they joined.
+   */
+  async setChannelMembers(actor: Person, channelId: string, memberIds: string[]) {
+    requireAdmin(actor);
+    await this.db.tx(async (q) => {
+      const [c] = await q.query<{ kind: ChannelKind }>("select kind from channel where id = $1 and tenant_id = $2", [channelId, actor.tenantId]);
+      if (!c) throw new NotFound();
+      checkChannelSize(c.kind, new Set(memberIds).size);
+      await this.setMembersIn(q, actor.tenantId, channelId, memberIds);
+      await appendEvent(q, {
+        tenantId: actor.tenantId, actorId: actor.id, op: "channel_members_set",
+        detail: { channel_id: channelId, members: [...new Set(memberIds)].sort() },
+      });
+    });
+  }
+
+  /**
+   * Channels a caller may list. People acting directly manage the whole account, so they see
+   * every channel; an agent sees only channels its person is in.
+   */
+  async channelsFor(caller: Caller) {
+    return this.db.query<{ id: string; name: string; kind: ChannelKind; created_at: string; member_ids: string[] }>(
+      `select c.id, c.name, c.kind, c.created_at,
+              coalesce(array_agg(m.principal_id) filter (where m.principal_id is not null), '{}') as member_ids
+       from channel c left join channel_member m on m.channel_id = c.id
+       where c.tenant_id = $1
+         and ($2::uuid is null or exists (select 1 from channel_member x where x.channel_id = c.id and x.principal_id = $2))
+       group by c.id order by c.created_at`,
+      [caller.tenantId, caller.agentId ? caller.personId : null],
+    );
+  }
+
+  /** Records who may read a resource on a resource server (built-in relationship store). */
+  async setResourceAccess(actor: Person, input: { resourceServer: string; resourceId: string; principalIds: string[] }) {
+    requireAdmin(actor);
+    await this.db.tx(async (q) => {
+      await q.query(
+        "delete from resource_access where tenant_id = $1 and resource_server = $2 and resource_id = $3",
+        [actor.tenantId, input.resourceServer, input.resourceId],
+      );
+      for (const pid of new Set(input.principalIds)) {
+        await q.query(
+          `insert into resource_access (tenant_id, resource_server, resource_id, principal_id)
+           select $1, $2, $3, id from principal where id = $4 and tenant_id = $1`,
+          [actor.tenantId, input.resourceServer, input.resourceId, pid],
+        );
+      }
+      await appendEvent(q, {
+        tenantId: actor.tenantId, actorId: actor.id, op: "resource_access_set",
+        detail: { resource_server: input.resourceServer, resource_id: input.resourceId, principals: [...new Set(input.principalIds)].sort() },
+      });
+    });
+  }
+
+  /** Issues a token that lets one agent act for one person. The token is shown once. */
+  async issueGrant(
+    actor: Person,
+    input: { agentId: string; personId?: string; details: unknown; defaultChannelId?: string; expiresInDays?: number },
+  ) {
+    requireAdmin(actor);
+    const details = GrantDetails.parse(input.details ?? {});
+    const personId = input.personId ?? actor.id;
+    const t = newToken("mdt_agent");
+    const id = await this.db.tx(async (q) => {
+      const ps = await q.query<{ id: string; kind: string }>(
+        "select id, kind from principal where tenant_id = $1 and id = any($2::uuid[])",
+        [actor.tenantId, [input.agentId, personId]],
+      );
+      if (ps.find((p) => p.id === input.agentId)?.kind !== "agent") throw new BadRequest("agentId must be an agent");
+      if (ps.find((p) => p.id === personId)?.kind !== "person") throw new BadRequest("personId must be a person");
+      if (input.defaultChannelId) {
+        const [m] = await q.query(
+          `select 1 from channel_member m join channel c on c.id = m.channel_id
+           where m.channel_id = $1 and m.principal_id = $2 and c.tenant_id = $3`,
+          [input.defaultChannelId, personId, actor.tenantId],
+        );
+        if (!m) throw new BadRequest("the person must be a member of the default channel");
+      }
+      const [g] = await q.query<{ id: string }>(
+        `insert into agent_grant (tenant_id, person_id, agent_id, details, default_channel_id, token_hash, token_prefix, expires_at)
+         values ($1, $2, $3, $4, $5, $6, $7, case when $8::int is null then null else now() + make_interval(days => $8::int) end)
+         returning id`,
+        [actor.tenantId, personId, input.agentId, JSON.stringify(details), input.defaultChannelId ?? null, t.hash, t.display, input.expiresInDays ?? null],
+      );
+      await appendEvent(q, {
+        tenantId: actor.tenantId, actorId: actor.id, op: "grant_issued", recordId: null,
+        detail: { grant_id: g!.id, agent_id: input.agentId, person_id: personId, details },
+      });
+      return g!.id;
+    });
+    return { id, token: t.token, details };
+  }
+
+  async listGrants(actor: Person) {
+    return this.db.query(
+      `select id, person_id, agent_id, details, default_channel_id, token_prefix, created_at, expires_at, revoked_at, last_used_at
+       from agent_grant where tenant_id = $1 order by created_at desc`,
+      [actor.tenantId],
+    );
+  }
+
+  async revokeGrant(actor: Person, grantId: string) {
+    requireAdmin(actor);
+    await this.db.tx(async (q) => {
+      const rows = await q.query(
+        "update agent_grant set revoked_at = now() where id = $1 and tenant_id = $2 and revoked_at is null returning id",
+        [grantId, actor.tenantId],
+      );
+      if (!rows.length) throw new NotFound();
+      await appendEvent(q, { tenantId: actor.tenantId, actorId: actor.id, op: "grant_revoked", detail: { grant_id: grantId } });
+    });
+  }
+}
+
+function checkChannelSize(kind: ChannelKind, n: number) {
+  if (kind === "owner_only" && n !== 1) throw new BadRequest("an owner_only channel has one member");
+  if (kind === "direct" && n !== 2) throw new BadRequest("a direct channel has two members");
+}
+
+export function requireAdmin(p: Person) {
+  if (p.role === "member") throw new Forbidden("only an owner or admin can do that");
+}

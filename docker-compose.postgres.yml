@@ -1,0 +1,30 @@
+# Mordant with a separate Postgres. Use this for more data or more users.
+services:
+  mordant:
+    image: ghcr.io/textorhq/mordant:latest
+    build: .
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      DATABASE_URL: postgres://mordant:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/mordant
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8080}
+      SIGNUP: ${SIGNUP:-first_user}
+    depends_on:
+      postgres:
+        condition: service_healthy
+  postgres:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: mordant
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: mordant
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mordant"]
+      interval: 5s
+      retries: 10
+volumes:
+  pgdata:

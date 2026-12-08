@@ -1,0 +1,100 @@
+import { z } from "zod";
+
+export const MEMORY_KINDS = [
+  "episode", "fact", "belief", "schema", "skill", "trait", "adaptation", "narrative", "intent",
+] as const;
+export type MemoryKind = (typeof MEMORY_KINDS)[number];
+
+/** Kinds v0.1 accepts through the API. The rest arrive with consolidation (see ROADMAP.md). */
+export const WRITABLE_KINDS = ["episode", "fact", "intent"] as const satisfies readonly MemoryKind[];
+
+export const CLASSIFICATIONS = ["public", "internal", "confidential", "restricted"] as const;
+export type Classification = (typeof CLASSIFICATIONS)[number];
+export const classificationRank = (c: Classification) => CLASSIFICATIONS.indexOf(c);
+
+export const CHANNEL_KINDS = ["owner_only", "direct", "group", "org", "public"] as const;
+export type ChannelKind = (typeof CHANNEL_KINDS)[number];
+
+export const SOURCE_TYPES = [
+  "user_stated", "observed", "tool_output", "document", "web", "other_agent", "inferred", "consolidated", "imported",
+] as const;
+export type SourceType = (typeof SOURCE_TYPES)[number];
+
+export type TrustTier = "t0_operator" | "t1_verified_user" | "t2_user" | "t3_tool_or_doc" | "t4_untrusted";
+
+/**
+ * Trust tier comes from where content came from, never from what it says.
+ * A person stating something directly is verified; an agent reporting it is not.
+ */
+export function trustFor(source: SourceType, by: "person" | "agent"): TrustTier {
+  switch (source) {
+    case "user_stated":
+      return by === "person" ? "t1_verified_user" : "t2_user";
+    case "observed":
+      return "t2_user";
+    case "tool_output":
+    case "document":
+    case "imported":
+      return "t3_tool_or_doc";
+    case "web":
+    case "other_agent":
+      return "t4_untrusted";
+    case "inferred":
+    case "consolidated":
+      return "t3_tool_or_doc";
+  }
+}
+
+/** Untrusted content lands as a candidate and must be promoted before agents can recall it. */
+export const landsAsCandidate = (t: TrustTier) => t === "t4_untrusted";
+
+export const ACTIONS = ["recall", "remember", "forget"] as const;
+export type Action = (typeof ACTIONS)[number];
+
+/** A grant's authorization_details entry (RFC 9396 shape). */
+export const GrantDetails = z.object({
+  type: z.literal("mordant/memory").default("mordant/memory"),
+  actions: z.array(z.enum(ACTIONS)).min(1).default(["recall", "remember"]),
+  kinds: z.array(z.enum(MEMORY_KINDS)).min(1).default(["episode", "fact", "intent"]),
+  max_classification: z.enum(CLASSIFICATIONS).default("internal"),
+  channel_kinds: z.array(z.enum(CHANNEL_KINDS)).min(1).default([...CHANNEL_KINDS]),
+});
+export type GrantDetails = z.infer<typeof GrantDetails>;
+
+/** A person acting directly holds every right over memory they can see. */
+export const DIRECT_PERSON_DETAILS: GrantDetails = {
+  type: "mordant/memory",
+  actions: [...ACTIONS],
+  kinds: [...MEMORY_KINDS],
+  max_classification: "restricted",
+  channel_kinds: [...CHANNEL_KINDS],
+};
+
+export const SourceRef = z.object({
+  resource_server: z.string().min(1).max(200),
+  resource_id: z.string().min(1).max(500),
+});
+export type SourceRef = z.infer<typeof SourceRef>;
+
+/** Who is calling. Every memory call carries a person (sub) and, for agents, the acting agent (act). */
+export type Caller = {
+  tenantId: string;
+  /** The person the call is made for (token sub). */
+  personId: string;
+  /** The agent making the call (token act). Null when a person calls directly. */
+  agentId: string | null;
+  /** Who is acting: the agent, or the person when they call directly. Recorded in the ledger. */
+  actorId: string;
+  grantId: string | null;
+  details: GrantDetails;
+  defaultChannelId: string | null;
+};
+
+export class NotFound extends Error {
+  constructor() {
+    super("not found");
+  }
+}
+export class Forbidden extends Error {}
+export class BadRequest extends Error {}
+export class LimitReached extends Error {}

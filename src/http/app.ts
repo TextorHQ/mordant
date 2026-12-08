@@ -9,7 +9,7 @@ import { z, ZodError } from "zod";
 import type { Ctx } from "../context.js";
 import { BadRequest, CHANNEL_KINDS, Forbidden, LimitReached, NotFound, type Caller } from "../domain.js";
 import { requireAdmin, type Person } from "../services/accounts.js";
-import { ForgetInput, Reason } from "../services/memory.js";
+import { ForgetInput, Reason, type MindInput } from "../services/memory.js";
 import { verifyLedger } from "../services/ledger.js";
 import { VERSION } from "../version.js";
 import { handleMcp } from "./mcp.js";
@@ -230,6 +230,18 @@ export function createApp(ctx: Ctx) {
     c.header("content-disposition", 'attachment; filename="mordant-export.json"');
     return c.json({ exported_at: new Date().toISOString(), version: VERSION, memories: await ctx.memories.exportAll(me(c).tenantId) });
   });
+
+  // ---- the mind (a person looking at their own memory; agents use recall) ----
+  const csv = (v: string | undefined) => (v ? v.split(",") : undefined);
+  app.get("/v1/mind", authPerson, async (c) => {
+    const q = c.req.query();
+    return c.json(
+      await ctx.memories.mind(me(c), {
+        ...Page.parse(q), query: q.query, kinds: csv(q.kinds) as MindInput["kinds"], statuses: csv(q.statuses) as MindInput["statuses"],
+      }),
+    );
+  });
+  app.get("/v1/mind/:id", authPerson, async (c) => c.json(await ctx.memories.mindItem(me(c), idParam(c))));
 
   // ---- memory (agents and people) ----
   app.post("/v1/memories", authAny, async (c) => c.json(await ctx.memories.remember(c.get("caller"), await c.req.json()), 201));

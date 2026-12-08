@@ -30,6 +30,14 @@ Viewers come from channel membership on the server. Nothing in the request body 
 
 `test/leak.test.ts` holds the leak tests, including a randomized sweep that checks every admitted memory against an independent oracle and requires zero forbidden items.
 
+## The mind view
+
+Recall is for agents: it returns only current memories, in one channel. The mind view is for people. `GET /v1/mind` lists every memory the signed-in person may see for themselves, in any state: active, candidate, faded, or superseded. `GET /v1/mind/:id` returns one memory with its whole story: the versions before and after it, what it was built from, what was built from it, and every ledger event that touched it.
+
+Nothing is hidden from the person a memory belongs to. A memory that was replaced is still there, marked `archived`, with a link to what replaced it. This is why correcting a memory supersedes it and does not delete it.
+
+The mind view applies the recall rule with one viewer: the person was in the memory's audience, and can still read every source. `Memories.mind()` and `Memories.mindItem()` filter inside the query. It takes a person's session, never an agent token. `test/mind.test.ts` covers it.
+
 ## Data model
 
 See `src/db/migrations/`. Key tables:

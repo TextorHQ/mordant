@@ -1,8 +1,8 @@
 import { z } from "zod";
 import type { Db, Queryable } from "../db/index.js";
 import {
-  BadRequest, CLASSIFICATIONS, Forbidden, LimitReached, MEMORY_KINDS, NotFound, SourceRef, SOURCE_TYPES, WRITABLE_KINDS,
-  classificationRank, landsAsCandidate, trustFor, type Action, type Caller, type ChannelKind, type MemoryKind,
+  BadRequest, CLASSIFICATIONS, Forbidden, LimitReached, MEMORY_KINDS, NotFound, SELF_KINDS, SourceRef, SOURCE_TYPES, WORLD_KINDS, WRITABLE_KINDS,
+  classificationRank, isSelfKind, landsAsCandidate, trustFor, type Action, type Caller, type ChannelKind, type MemoryKind,
 } from "../domain.js";
 import { canonicalJson, sha256 } from "./crypto.js";
 import { appendEvent } from "./ledger.js";
@@ -19,7 +19,10 @@ const ChannelId = z.string().uuid().optional().describe("Channel to work in. Def
 export const RememberInput = z.object({
   content: z.string().min(1).max(20_000),
   kind: z.enum(WRITABLE_KINDS).default("episode")
-    .describe("episode: what happened. fact: a claim about the world (may supersede an older fact). intent: a commitment or reminder."),
+    .describe(
+      "episode: what happened. fact: a claim about the world (may supersede an older fact). intent: a commitment or reminder. " +
+      "trait, adaptation, narrative: a proposal about who you are (see the `self` tool). The person approves it before it counts.",
+    ),
   channel_id: ChannelId,
   classification: z.enum(CLASSIFICATIONS).optional(),
   source_type: z.enum(SOURCE_TYPES).default("user_stated")
@@ -38,10 +41,13 @@ export type RememberInput = z.input<typeof RememberInput>;
 export const RecallInput = z.object({
   query: z.string().max(1_000).default("").describe("Words to search for. Empty returns the most recent memories."),
   channel_id: ChannelId,
-  kinds: z.array(z.enum(WRITABLE_KINDS)).optional(),
+  kinds: z.array(z.enum(WORLD_KINDS)).optional(),
   limit: z.number().int().min(1).max(100).default(10),
 });
 export type RecallInput = z.input<typeof RecallInput>;
+
+export const SelfInput = z.object({ channel_id: ChannelId });
+export type SelfInput = z.input<typeof SelfInput>;
 
 export const ForgetInput = z.object({
   id: z.string().uuid(),
@@ -180,7 +186,11 @@ export class Memories {
       throw new Forbidden(`this grant allows at most ${caller.details.max_classification}`);
     }
     const trust = trustFor(input.source_type, caller.agentId === null ? "person" : "agent");
-    const status = landsAsCandidate(trust) ? "candidate" : "active";
+    const self = isSelfKind(input.kind);
+    if (self && !caller.agentId) throw new BadRequest(`a ${input.kind} describes an agent, so an agent proposes it`);
+    if (self && landsAsCandidate(trust)) throw new Forbidden("an agent's self is never built from untrusted sources");
+    // A change to who the agent is always waits for a person.
+    const status = self || landsAsCandidate(trust) ? "candidate" : "active";
 
     return this.db.tx(async (q) => {
       const channel = await this.channelFor(q, caller, input.channel_id);
@@ -253,7 +263,7 @@ export class Memories {
     q: Queryable,
     caller: Caller,
     channel: Channel,
-    opts: { query: string; kinds?: readonly MemoryKind[]; limit: number; ids?: string[] },
+    opts: { query: string; kinds?: readonly MemoryKind[]; limit: number; ids?: string[]; agentId?: string },
   ): Promise<RecalledMemory[]> {
     const allowed: readonly MemoryKind[] = caller.details.kinds;
     const kinds = (opts.kinds ?? allowed).filter((k) => allowed.includes(k));
@@ -274,6 +284,7 @@ export class Memories {
          and (m.valid_to is null or m.valid_to > now())
          and (tsq.q is null or m.search @@ tsq.q)
          and ($7::uuid[] is null or m.id = any($7::uuid[]))
+         and ($9::uuid is null or m.agent_id = $9)
          -- 1. audience
          and (
            a.kind = 'public'
@@ -291,8 +302,20 @@ export class Memories {
                  and ra.resource_server = s->>'resource_server' and ra.resource_id = s->>'resource_id')))
        order by score desc, m.recorded_at desc
        limit $8`,
-      [caller.tenantId, kinds, channel.memberIds, opts.query.trim(), maxRank, publicOnly, opts.ids ?? null, opts.limit],
+      [caller.tenantId, kinds, channel.memberIds, opts.query.trim(), maxRank, publicOnly, opts.ids ?? null, opts.limit, opts.agentId ?? null],
     );
+  }
+
+  /** Every read by an agent is written down: who asked, who would see the answer, what was admitted. */
+  private async logDecision(q: Queryable, caller: Caller, channel: Channel, query: string, items: RecalledMemory[]) {
+    const ids = items.map((i) => i.id);
+    const contextHash = sha256(canonicalJson(items.map((i) => ({ id: i.id, content: i.content }))));
+    await q.query(
+      `insert into access_decision (tenant_id, grant_id, subject_id, actor_id, channel_id, viewer_ids, query, admitted_ids, policy_version, context_hash)
+       values ($1, $2, $3, $4, $5, $6::uuid[], $7, $8::uuid[], $9, $10)`,
+      [caller.tenantId, caller.grantId, caller.personId, caller.actorId, channel.id, channel.memberIds, query, ids, POLICY_VERSION, contextHash],
+    );
+    return contextHash;
   }
 
   async recall(caller: Caller, raw: RecallInput) {
@@ -300,7 +323,7 @@ export class Memories {
     const input = RecallInput.parse(raw);
     return this.db.tx(async (q) => {
       const channel = await this.channelFor(q, caller, input.channel_id);
-      const items = await this.admitted(q, caller, channel, { query: input.query, kinds: input.kinds, limit: input.limit });
+      const items = await this.admitted(q, caller, channel, { query: input.query, kinds: input.kinds ?? WORLD_KINDS, limit: input.limit });
       const ids = items.map((i) => i.id);
       if (ids.length) {
         await q.query(
@@ -308,13 +331,25 @@ export class Memories {
           [ids],
         );
       }
-      const contextHash = sha256(canonicalJson(items.map((i) => ({ id: i.id, content: i.content }))));
-      await q.query(
-        `insert into access_decision (tenant_id, grant_id, subject_id, actor_id, channel_id, viewer_ids, query, admitted_ids, policy_version, context_hash)
-         values ($1, $2, $3, $4, $5, $6::uuid[], $7, $8::uuid[], $9, $10)`,
-        [caller.tenantId, caller.grantId, caller.personId, caller.actorId, channel.id, channel.memberIds, input.query, ids, POLICY_VERSION, contextHash],
-      );
+      const contextHash = await this.logDecision(q, caller, channel, input.query, items);
       return { items, context_hash: contextHash, policy_version: POLICY_VERSION };
+    });
+  }
+
+  /**
+   * Who this agent is in this channel: its approved traits, how it works with these people, and its story.
+   * It passes the same recall rule as everything else, so a self formed with one audience stays with it.
+   */
+  async self(caller: Caller, raw: SelfInput = {}) {
+    this.requireAction(caller, "recall");
+    if (!caller.agentId) throw new BadRequest("only an agent has a self to read");
+    const input = SelfInput.parse(raw);
+    return this.db.tx(async (q) => {
+      const channel = await this.channelFor(q, caller, input.channel_id);
+      const items = await this.admitted(q, caller, channel, { query: "", kinds: SELF_KINDS, limit: 100, agentId: caller.agentId! });
+      await this.logDecision(q, caller, channel, "(self)", items);
+      const of = (kind: string) => items.filter((i) => i.kind === kind).map(({ id, content, recorded_at }) => ({ id, content, recorded_at }));
+      return { traits: of("trait"), adaptations: of("adaptation"), narrative: of("narrative")[0] ?? null };
     });
   }
 
@@ -466,17 +501,27 @@ export class Memories {
     if (rows.length) await appendEvent(q, { tenantId, actorId, op: "supersede", recordId: oldId, detail: { by: newId } });
   }
 
-  /** Owner promotes a candidate (untrusted write) so agents can recall it. It replaces the memory it named only now. */
+  /** Owner promotes a candidate (an untrusted write, or a change to an agent's self). It replaces the memory it named only now. */
   async promote(tenantId: string, actorId: string, id: string) {
     await this.db.tx(async (q) => {
-      const rows = await q.query<{ supersedes: string | null }>(
+      const [m] = await q.query<{ supersedes: string | null; kind: MemoryKind; agent_id: string | null; audience_id: string }>(
         `update memory_record m set status = 'active', supersedes = null from memory_record old
-         where old.id = m.id and m.id = $1 and m.tenant_id = $2 and m.status = 'candidate' returning old.supersedes`,
+         where old.id = m.id and m.id = $1 and m.tenant_id = $2 and m.status = 'candidate'
+         returning old.supersedes, m.kind, m.agent_id, m.audience_id`,
         [id, tenantId],
       );
-      if (!rows.length) throw new NotFound();
+      if (!m) throw new NotFound();
       await appendEvent(q, { tenantId, actorId, op: "promote", recordId: id });
-      if (rows[0]!.supersedes) await this.supersede(q, tenantId, actorId, rows[0]!.supersedes, id);
+      if (m.supersedes) await this.supersede(q, tenantId, actorId, m.supersedes, id);
+      if (m.kind === "narrative") {
+        // An agent has one story per audience. The new one takes the place of the old.
+        const older = await q.query<{ id: string }>(
+          `select id from memory_record where tenant_id = $1 and kind = 'narrative' and status = 'active'
+             and agent_id = $2 and audience_id = $3 and id <> $4`,
+          [tenantId, m.agent_id, m.audience_id, id],
+        );
+        for (const o of older) await this.supersede(q, tenantId, actorId, o.id, id);
+      }
     });
   }
 

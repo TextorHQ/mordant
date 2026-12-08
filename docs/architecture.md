@@ -52,6 +52,15 @@ The kinds are grouped and named as the research groups them (`ui.js`): Experienc
 
 The Speak button uses the browser's own speech recognition when it has one. Mordant does not send audio anywhere. Some browsers send it to their vendor's service, and the button says so.
 
+## The self
+
+Three kinds hold who an agent is: `trait`, `adaptation` and `narrative` (McAdams' three levels of personality; Conway's self-memory system). They are ordinary memory records, so the recall check, the ledger and the mind view cover them with no special case. Four things differ:
+
+- Only an agent writes them, and always as a `candidate`. A person promotes them. This is the "gated proposal" of the schema.
+- Untrusted sources are refused outright, so injected text can't become a trait.
+- `Memories.self()` reads them through `admitted()` with one more filter, the calling agent. `recall` leaves them out.
+- Promoting a narrative supersedes the agent's earlier narrative for that audience.
+
 ## Data model
 
 See `src/db/migrations/`. Key tables:

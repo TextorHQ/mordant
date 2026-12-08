@@ -41,7 +41,7 @@ Memory that agents can rely on and people can trust: not locked to one vendor, s
 
 - Consolidation ("sleep") job: per-audience summaries, contradiction detection, labels joined from every input
 - Belief, schema and skill kinds; declassification as an explicit, logged act
-- Trait, adaptation and narrative kinds with drift bands and persona probes
+- Drift bands and persona probes for traits (the trait, adaptation and narrative kinds themselves are in)
 
 ## Hosted service
 

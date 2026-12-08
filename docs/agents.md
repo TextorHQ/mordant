@@ -31,12 +31,29 @@ Tools:
 
 | Tool | Does |
 | --- | --- |
+| `self` | Read who the agent is in this channel: its traits, how it works with these people, and its story. Call it when a session starts. |
 | `recall` | Search memories everyone in the channel may see. |
-| `remember` | Store an `episode`, `fact` or `intent`. Its audience is the channel's members right now. |
+| `remember` | Store an `episode`, `fact` or `intent`. Its audience is the channel's members right now. A `trait`, `adaptation` or `narrative` is a proposal about the agent itself. |
 | `forget` | Delete a memory visible in the channel, and everything derived from it. Needs `forget` in the grant. |
 | `list_channels` | Channels the agent's person belongs to. |
 
 If the grant has a default channel, tools use it when `channel_id` is left out.
+
+### The agent's self
+
+Memory gives an agent more than facts. It gives it a self that lasts between sessions, in three layers that change at different speeds:
+
+| Kind | What it is | Example |
+| --- | --- | --- |
+| `trait` | A steady disposition: tone, directness, caution, limits. | "I say plainly when I am not sure." |
+| `adaptation` | How the agent works with one person or group. | "With Dana I keep answers to two lines." |
+| `narrative` | The agent's story of who it is and how it has changed. One at a time; older versions are kept as history. | "I began as Owen's coding partner…" |
+
+The agent proposes a change with `remember`. It waits as a candidate until a person agrees, in Mind. Then `self` returns it. Three rules hold:
+
+- A self is never built from untrusted sources (`web`, `other_agent`). Those writes are refused.
+- A self stays with the audience it was formed with, by the same recall check as every memory. What an agent became with you alone, it is not in front of others.
+- `recall` does not return these kinds. `self` does, and only the calling agent's own.
 
 ## REST
 

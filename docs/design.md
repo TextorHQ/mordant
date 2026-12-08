@@ -19,7 +19,7 @@ Some things are the same on every platform. Everything else belongs to the platf
 
 | Ours, the same everywhere | Theirs, native on each platform |
 | --- | --- |
-| Paper, ink, the accent and the five dyes | Navigation: tab bar, navigation bar, rail, back |
+| Paper, ink and the five dyes | Navigation: tab bar, navigation bar, rail, back |
 | Serif for memory text | The sans face for all other text, and its sizes |
 | The stitch, the thread and the weave | Buttons, fields, switches, menus, sheets, dialogs |
 | The ink main button | Bar and sheet materials, such as Liquid Glass |
@@ -38,17 +38,17 @@ Every colour has a light and a dark value. The app follows the system setting.
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `paper` | `#fbf8f2` | `#17150f` | The ground of every screen |
-| `raised` | `#f3eee4` | `#201d16` | Fields, the selected row, code |
-| `line` | `#e4ddd0` | `#3a352d` | Hairlines and the thread |
-| `ink` | `#1d1b16` | `#ece6da` | Text, and the fill of the main button |
-| `muted` | `#6b6457` | `#a59d8f` | Labels, times, research terms |
-| `accent` | `#7a3b12` | `#e09a62` | Links, focus, the selected place |
-| `accent-low` | `#f1e2d3` | `#3b2515` | A wash behind accent text |
-| `accent-high` | `#55280b` | `#f4cba6` | Accent text on `accent-low` |
-| `on-accent` | `#fbf8f2` | `#17150f` | Text on an accent fill |
-| `ok` | `#2f6b3a` | `#7cc48a` | The word Current, and success |
-| `bad` | `#9b2c2c` | `#e58a8a` | Errors, and recording in progress |
+| `paper` | `#f5f5f2` | `#111110` | The ground of every screen |
+| `raised` | `#ebebe7` | `#1b1b19` | Fields, the selected row, code |
+| `line` | `#dadad4` | `#30302d` | Hairlines and the thread |
+| `ink` | `#141414` | `#e9e9e4` | Text, and the fill of the main button |
+| `muted` | `#5d5d58` | `#a1a19a` | Labels, times, research terms |
+| `accent` | `#141414` | `#e9e9e4` | Links, focus, the selected place. The same value as `ink` |
+| `accent-low` | `#e3e3de` | `#262624` | The selected item's ground, one step past `raised` |
+| `accent-high` | `#141414` | `#e9e9e4` | Text on `accent-low` |
+| `on-accent` | `#f5f5f2` | `#111110` | Text on an accent fill |
+| `ok` | `#2a6a3c` | `#7cc48a` | The word Current, and success |
+| `bad` | `#a12a2a` | `#e58a8a` | Errors, and recording in progress |
 
 The five dyes, one for each family of memory:
 
@@ -66,9 +66,9 @@ Rules:
 - The kind's name is written beside every stitch, so the screen reads the same without colour.
 - Do not use a dye for anything that is not a memory of that family. Not for charts, tags, avatars or buttons.
 - `ok` and `bad` colour a word. They never replace it.
-- The palette is kin to Textor's Walnut palette and is not the same. Mordant's paper is lighter and its accent redder.
+- The palette is neutral black ink on grey-white paper, and has no accent hue. `accent` has the same value as `ink`. It exists so that iOS and Android have a tint to name. A link is ink with an underline.
 
-Measured, and checked by `test/design.test.ts`: every text colour is at least 4.5:1 on `paper` and on `raised` in both themes. Every dye is at least 3:1 on both. The lowest text pair is `muted` on `raised` in light, 5.06:1. The lowest dye is weld on `raised` in light, 4.03:1.
+Measured, and checked by `test/design.test.ts`: every text colour is at least 4.5:1 on `paper` and on `raised` in both themes. Every dye is at least 3:1 on both. The lowest text pair is `ok` on `raised` in light, 5.45:1. The lowest dye is weld on `raised` in light, 3.90:1.
 
 ## Type
 
@@ -244,5 +244,5 @@ The design skills in [`.claude/skills`](../.claude/skills/README.md) check layou
 - The weave is not built on any platform.
 - The cut-offs between the four depths of strength are not set.
 - There is no logo and no app icon.
-- A field's border is `line`, which is 1.27:1 on paper. The field is told apart by its `raised` fill and its label. If that is too faint in use, the border moves to `muted`.
+- A field's border is `line`, which is 1.29:1 on paper. The field is told apart by its `raised` fill and its label. If that is too faint in use, the border moves to `muted`.
 - No Xcode or Android build has read the generated colour files yet.

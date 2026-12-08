@@ -1,35 +1,32 @@
 # Design language
 
-A mordant fixes dye in cloth. Mordant fixes memory in an agent. The look comes from that trade: paper, ink and five dyes.
+A mordant is the substance that fixes dye in cloth. Mordant takes its colours and the names of its parts from dyeing and weaving.
 
-This page is the rule for every Mordant screen: the web app, the docs, the iOS app and the Android app. The values live in [`design/tokens.json`](../design/tokens.json). `npm test` fails when a stylesheet or a native colour file drifts from it.
+This page is the rule for every Mordant screen: the web app, the docs, the iOS app and the Android app. The values are in [`design/tokens.json`](../design/tokens.json). `npm test` fails when a stylesheet or a native colour file differs from it.
 
-## The feel
+## Rules
 
-Quiet, bookish and exact. A person should feel they are reading their own notebook, not operating a database.
-
-Six rules make that feel. Each one comes from a principle of the product.
-
-1. **Dye means memory.** Colour is never decoration. Each of the five families of memory has one dye, and a dye appears only on that family's memories.
-2. **Memory speaks in serif. The app speaks in the system's voice.** What a person or an agent remembered is set in serif. Every label, button and menu uses the platform's own sans.
-3. **Nothing is hidden and nothing is thrown away.** A replaced memory stays in the thread, struck through. A state is always a word, never a colour alone.
-4. **Time is a thread.** Memories hang on one line in the order they were made, each tied on with a knot.
-5. **Use the research term.** Each kind shows its plain name with the term from the literature beside it: Episodes, episodic memory.
-6. **Less.** Flat paper, hairlines, one accent. No shadows, gradients, pictures or icons that the screen can do without.
+1. Colour means memory. Each of the five families of memory has one dye. A dye appears only on memories of its family, and nowhere as decoration.
+2. Memory text is serif. Everything the app itself says is in the platform's sans.
+3. A replaced memory stays on screen, struck through. Nothing is removed from a list to tidy it.
+4. A state is always written as a word. Colour and line style repeat the word and never replace it.
+5. Each kind shows its plain name with the research term beside it, for example "Episodes, episodic memory".
+6. No shadows, gradients, pictures, pills or cards. A screen is text on paper, with dyed thread to show family, state and strength.
 
 ## Ours and theirs
 
-This is how Mordant looks like itself and still feels native. Some things are ours on every platform. Everything else belongs to the platform, and we take it as it comes.
+Some things are the same on every platform. Everything else belongs to the platform, and we use it as it comes.
 
 | Ours, the same everywhere | Theirs, native on each platform |
 | --- | --- |
-| Paper, ink, the accent and the five dyes | Navigation: tab bar, navigation bar, rail, back |
+| Paper, ink and the five dyes | Navigation: tab bar, navigation bar, rail, back |
 | Serif for memory text | The sans face for all other text, and its sizes |
-| The mark, the thread and the knot | Buttons, fields, switches, menus, sheets, dialogs |
+| The stitch, the thread and the weave | Buttons, fields, switches, menus, sheets, dialogs |
 | The ink main button | Bar and sheet materials, such as Liquid Glass |
 | The words: kinds, research terms, states | Icons: SF Symbols and Material Symbols |
-| How a replaced memory looks | Gestures, haptics, keyboard and dictation |
-| One short motion when a memory is kept | All other motion and transitions |
+| How a replaced memory looks | Filters and pickers |
+| One short motion when a memory is kept | Gestures, haptics, keyboard and dictation |
+| | All other motion and transitions |
 | | Corner shapes of controls |
 | | Text size, contrast and motion settings |
 
@@ -41,17 +38,17 @@ Every colour has a light and a dark value. The app follows the system setting.
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `paper` | `#fbf8f2` | `#17150f` | The ground of every screen |
-| `raised` | `#f3eee4` | `#201d16` | Fields, the selected row, code |
-| `line` | `#e4ddd0` | `#3a352d` | Hairlines and the thread |
-| `ink` | `#1d1b16` | `#ece6da` | Text, and the fill of the main button |
-| `muted` | `#6b6457` | `#a59d8f` | Labels, times, research terms |
-| `accent` | `#7a3b12` | `#e09a62` | Links, focus, the selected place |
-| `accent-low` | `#f1e2d3` | `#3b2515` | A wash behind accent text |
-| `accent-high` | `#55280b` | `#f4cba6` | Accent text on `accent-low` |
-| `on-accent` | `#fbf8f2` | `#17150f` | Text on an accent fill |
-| `ok` | `#2f6b3a` | `#7cc48a` | The word Current, and success |
-| `bad` | `#9b2c2c` | `#e58a8a` | Errors, and recording in progress |
+| `paper` | `#f5f5f2` | `#111110` | The ground of every screen |
+| `raised` | `#ebebe7` | `#1b1b19` | Fields, the selected row, code |
+| `line` | `#dadad4` | `#30302d` | Hairlines and the thread |
+| `ink` | `#141414` | `#e9e9e4` | Text, and the fill of the main button |
+| `muted` | `#5d5d58` | `#a1a19a` | Labels, times, research terms |
+| `accent` | `#141414` | `#e9e9e4` | Links, focus, the selected place. The same value as `ink` |
+| `accent-low` | `#e3e3de` | `#262624` | The selected item's ground, one step past `raised` |
+| `accent-high` | `#141414` | `#e9e9e4` | Text on `accent-low` |
+| `on-accent` | `#f5f5f2` | `#111110` | Text on an accent fill |
+| `ok` | `#2a6a3c` | `#7cc48a` | The word Current, and success |
+| `bad` | `#a12a2a` | `#e58a8a` | Errors, and recording in progress |
 
 The five dyes, one for each family of memory:
 
@@ -65,19 +62,19 @@ The five dyes, one for each family of memory:
 
 Rules:
 
-- A dye is a mark or a rule, never text and never a fill behind text. Weld is too pale to read as small text on paper.
-- A dye never stands alone. The kind's name sits beside every mark, so the screen reads the same without colour.
+- A dye colours thread: a stitch, or a cell of the weave. It is never text and never a fill behind text. Weld is too pale to read as small text on paper.
+- The kind's name is written beside every stitch, so the screen reads the same without colour.
 - Do not use a dye for anything that is not a memory of that family. Not for charts, tags, avatars or buttons.
 - `ok` and `bad` colour a word. They never replace it.
-- The palette is kin to Textor's Walnut palette and is not the same. Mordant's paper is lighter and its accent redder.
+- The palette is neutral black ink on grey-white paper, and has no accent hue. `accent` has the same value as `ink`. It exists so that iOS and Android have a tint to name. A link is ink with an underline.
 
-Measured, and checked by `test/design.test.ts`: every text colour is at least 4.5:1 on `paper` and on `raised` in both themes. Every dye is at least 3:1 on both. The lowest text pair is `muted` on `raised` in light, 5.06:1. The lowest dye is weld on `raised` in light, 4.03:1.
+Measured, and checked by `test/design.test.ts`: every text colour is at least 4.5:1 on `paper` and on `raised` in both themes. Every dye is at least 3:1 on both. The lowest text pair is `ok` on `raised` in light, 5.45:1. The lowest dye is weld on `raised` in light, 3.90:1.
 
 ## Type
 
-Three voices, and each has one job.
+There are three faces.
 
-| Voice | Web | iOS | Android | Used for |
+| Face | Web | iOS | Android | Used for |
 | --- | --- | --- | --- | --- |
 | Serif | `ui-serif`, Iowan Old Style, Palatino, Georgia | New York, the system serif | The system serif, Noto Serif on most phones | Memory text, the ramble field, the ask field, page titles, the name Mordant |
 | Sans | `system-ui` | San Francisco | The system sans | Labels, buttons, navigation, times, states |
@@ -85,7 +82,7 @@ Three voices, and each has one job.
 
 No font files ship. Each platform draws its own faces, so text looks native and loads at once.
 
-On the web, body text is 16px on a 1.55 line. A memory on its own page is 1.3rem. Meta lines are 12.5px to 13px sans in `muted`. Section labels are 0.8rem sans, weight 600, upper case, tracked 0.09em.
+On the web, body text is 16px on a 1.55 line. A memory on its own page is 1.3rem. Meta lines are 12.5px to 13px sans in `muted`. Section labels are 13px sans, weight 600, in `muted`, in sentence case.
 
 On iOS and Android, never set a size in points. Pick a text style and let the person's text size setting scale it:
 
@@ -98,62 +95,105 @@ On iOS and Android, never set a size in points. Pick a text style and let the pe
 | Research term | `caption` | `bodySmall` |
 | Section header | The list's own header style | `titleSmall` |
 
-Do not force upper case on a native section header. Use the header the platform gives.
+A native section header is the one the platform gives.
 
 ## Space and shape
 
 - Spacing steps are 4, 8, 12, 16, 24, 32 and 40. Points on iOS, dp on Android, px on the web.
 - Text runs no wider than 680px. On a tablet or a desktop, centre the column and leave the rest as paper.
-- A hairline is 1px. The rule down the side of an open memory is 3px, in the family's dye.
-- The mark is a 10px disc.
-- On the web a control has a 6px corner, and chips and state pills are fully round. On iOS and Android, controls keep the platform's own corners.
+- A hairline is 1px. A stitch is 3px wide.
+- On the web a control has a 6px corner. On iOS and Android, controls keep the platform's own corners.
 - Touch targets are at least 44px on the web, 44pt on iOS and 48dp on Android.
-- There are no shadows. Depth comes from `raised` and from hairlines.
 
 ## The parts
 
-**Mark.** A disc of dye. It says which family a memory belongs to. The kind's name always sits beside it.
+### Stitch
 
-**Thread and knot.** The thread is a `line` hairline down the leading edge. Each memory is a knot: its mark sits on the thread, with a ring of paper around it so the thread seems to pass behind. The meta line reads time, then kind, then state. The memory's text follows, in serif, clamped to three lines. Days are section headers on the thread.
+A stitch is a length of thread, 3px wide, in the dye of a memory's family. It is the only coloured shape in the product. A stitch 14px long sits before a kind's name in a list of kinds.
 
-**Memory.** On its own screen a memory has a 3px dye rule on its leading edge, the text large in serif, then where it came from, its earlier versions and its events. Versions and events are threads too.
+### Thread
 
-**State.** A pill with a word in it: Current, Replaced, Waiting or Faded. Current uses `ok` and Waiting uses `accent`. A replaced memory is also struck through and set in `muted`. It is never removed from the thread.
+The thread is the list of memories in the order they were made, newest first. A 1px `line` hairline runs down the leading edge. Beside each memory, the thread is a stitch as tall as that memory. Days are section labels.
 
-**Kind label.** The plain name, and under it the research term in `muted`: Skills, procedural memory.
+Each memory has a meta line in sans: time, kind, then state if it is not current. Under it is the memory in serif, cut off after three lines.
 
-**Main button.** Ink fill, paper text. One to a screen. Every other button is plain.
+The stitch shows the state as well as the family:
 
-**Ask.** A serif field on `raised` that reads "Ask your memory".
+| State | Stitch | Text |
+| --- | --- | --- |
+| Current | Solid dye | Ink |
+| Waiting | Dashed dye: the memory is a candidate and has not been promoted | Ink |
+| Replaced | No dye. The hairline shows through | `muted`, struck through |
+| Faded | Dye at depth 1 (see Strength) | `muted` |
 
-**Ramble.** A large serif field on `raised`, and little else on the screen. While recording, the control turns `bad` and says so in words.
+The state is also written in the meta line, in lower case: "10:22 PM · Fact · replaced". Current memories show no state word.
 
-**Forgetting.** There is no swipe to delete and no delete button in a list. Forgetting sits at the foot of a memory's own screen, set apart by a hairline, and asks before it acts.
+### Memory
+
+On its own screen a memory has one stitch down its leading edge, as tall as its text. The text is large and serif and is never cut off. Below it, in sans: where the memory came from, what it replaced, who can recall it, how often it has been recalled, its earlier versions and its events. Versions and events are threads with undyed stitches.
+
+Forgetting is at the foot of this screen, under a hairline, and asks before it acts. There is no swipe to delete and no delete button in a list.
+
+### Strength
+
+A memory's strength is how often and how recently it was recalled. The server holds `recall_count` and `last_recalled_at` for every memory, and strength comes from those two. It also holds `salience`, which stays at 0.5 until the consolidation job writes it, so strength does not use it yet. Strength has four depths:
+
+| Depth | Fill | Meaning |
+| --- | --- | --- |
+| 1 | Dye at 25% | Never recalled, or faded |
+| 2 | Dye at 50% | Recalled once or twice |
+| 3 | Dye at 75% | Recalled several times |
+| 4 | Dye at 100% | Recalled often, or in the last day |
+
+The cut-offs between depths are not set yet. They need real recall data.
+
+Depth appears only in the weave. A cell there keeps a 1px border in full dye at every depth, so a pale cell is still 3:1 against paper. The count is written out on the memory's own screen.
+
+### Weave
+
+The weave is the second view of Mind. It shows which memories are linked, and which are recalled most.
+
+- Each row is one memory. Rows are in the same order as the thread, and each starts with the same stitch.
+- Each column is a subject: a person or agent that memories are about. Columns are 1px hairlines with the subject's name at the top. The most recalled subjects come first.
+- Where a memory is about a subject, the crossing is a filled cell, 12px square, in the memory's dye at the depth of its strength.
+- A memory that was made from other memories is joined to them by a hairline bracket in the leading margin. So is a memory and the one that replaced it.
+- Choosing a column lists the memories on it. Choosing a row opens the memory. Choosing a cell opens the memory with that subject marked.
+
+Two memories are linked when they share a column or a bracket. The server already holds these links as `subject_ids`, `derived_from` and `superseded_by`. It has no topics or places yet. When it does, they become columns.
+
+On a phone the first column of text stays fixed and the subject columns scroll sideways. A screen reader gets the weave as a table: one row per memory, one column per subject, with the strength read as a number.
+
+The weave is a grid and not a drawing of dots joined by lines. A grid keeps the order of the thread, it stays readable with hundreds of memories, and it works as a native table on both phones.
+
+### Other parts
+
+- **Kind label.** The plain name, and under it the research term in `muted`: "Skills, procedural memory".
+- **Main button.** Ink fill, paper text. One to a screen. Every other button is plain.
+- **Ask.** A serif field on `raised` that reads "Ask your memory".
+- **Ramble.** A large serif field on `raised`, with the main button under it. While the app is listening, the speak button reads "Stop listening" and takes the `bad` colour.
 
 ## Motion
 
-Mordant moves once on purpose. When a memory is kept, its mark soaks in: it fades from `line` to its dye over 220ms. That is the dye taking.
-
-Presses and hovers on the web take 120ms. Everything else moves the way the platform moves. When the person has asked for less motion, the mark appears at once.
+When a memory is kept, its stitch changes from `line` to its dye over 220ms. With reduced motion it changes at once. Presses and hovers on the web take 120ms. All other motion is the platform's.
 
 ## Words
 
 - Kinds, families and states use the same words on every platform. They are in the tables above.
-- Sentence case everywhere. No exclamation marks. No emoji.
-- Name an action by what it does, in plain words: "Keep it", "Replace with this", "Forget this memory". Follow Textor's rule to [say it plainly](https://github.com/TextorHQ/values/blob/main/VALUES.md#7-say-it-plainly).
-- The name is Mordant, set in serif at regular weight, tracked 0.02em. There is no logo yet.
+- Sentence case everywhere, section labels included. No exclamation marks. No emoji.
+- Name an action by what it does: "Keep it", "Replace with this", "Forget this memory". Follow Textor's rule to [say it plainly](https://github.com/TextorHQ/values/blob/main/VALUES.md#7-say-it-plainly).
+- The name is Mordant, set in serif at regular weight. There is no logo yet.
 
 ## Web
 
-The web app (`src/http/public/app.css`) and the docs site (`site/src/styles/tokens.css`) declare the colours as CSS custom properties with `light-dark()`. The top bar holds the name and three places: Ramble, Mind and Settings. Below 760px the kind list turns into a row of chips.
+The web app (`src/http/public/app.css`) and the docs site (`site/src/styles/tokens.css`) declare the colours as CSS custom properties with `light-dark()`. The top bar holds the name and three places: Ramble, Mind and Settings. Filters are plain text links. The current one is in ink with a 2px ink underline.
 
 ## iOS
 
 Build with SwiftUI, for iOS 26 and later. Copy `design/ios/Mordant.xcassets` into the app. It holds every colour with its light and dark value, and it names the accent `AccentColor`, so the app tint is ours with no code. The dyes are `DyeExperience`, `DyeKnowledge`, `DyeCapability`, `DyeSelf` and `DyeFuture`.
 
-- **Places.** A `TabView` with Ramble, Mind and Settings. Ask is the search tab (`Tab(role: .search)`), so it sits where iOS puts search.
+- **Places.** A `TabView` with Ramble, Mind and Settings. Ask is the search tab (`Tab(role: .search)`), so it sits where iOS puts search. Mind has a segmented `Picker` for Thread and Weave, and a `Menu` to filter by kind.
 - **Bars and sheets.** Leave them to the system. Do not set a bar background or tint a bar with a dye. Liquid Glass is the system's layer and paper is ours: content scrolls on `Paper` under the glass. In iOS 27 a person can set glass from clear to tinted, and standard bars follow that for free.
-- **Lists.** Hide the list's own background and put `Paper` behind it. A row in the thread is our knot, not a system cell with a chevron.
+- **Lists.** Hide the list's own background and put `Paper` behind it. A row in the thread is ours, with its stitch. It is not a system cell with a chevron.
 - **Type.** `.fontDesign(.serif)` on memory text and titles, with a text style from the table above. Nothing else sets a font.
 - **Buttons.** The main button is `.borderedProminent` tinted `Ink`. All others are system buttons in the app tint.
 - **Icons.** SF Symbols, in the tab bar and toolbars only.
@@ -165,7 +205,7 @@ Build with SwiftUI, for iOS 26 and later. Copy `design/ios/Mordant.xcassets` int
 Build with Jetpack Compose and Material 3. Copy `design/android/res` into the app. It holds every colour as `mordant_*`, with the dark values under `values-night`.
 
 - **Theme.** A fixed `ColorScheme`, light and dark, from the table below. Dynamic colour is off: a palette taken from the wallpaper would sit beside the dyes and blur what they mean.
-- **Places.** `NavigationSuiteScaffold` with Ramble, Mind and Settings. It shows a navigation bar on a phone and a rail on a wide screen. Ask is a `SearchBar` at the top of Mind.
+- **Places.** `NavigationSuiteScaffold` with Ramble, Mind and Settings. It shows a navigation bar on a phone and a rail on a wide screen. Ask is a `SearchBar` at the top of Mind. Mind has a segmented button row for Thread and Weave, and Material filter chips for kinds.
 - **Screens.** Draw edge to edge. Support predictive back. Lay out for any size and either orientation: Android 17 no longer lets an app opt out on large screens.
 - **Type.** `FontFamily.Serif` on memory text and titles, with a type role from the table above. Everything else keeps the Material default.
 - **Buttons.** The main button is a filled `Button` with `ink` as its container and `paper` as its content. All others are Material buttons as they come.
@@ -194,13 +234,15 @@ The dyes are not in the colour scheme. Give them to the app through a `Compositi
 1. Edit `design/tokens.json`.
 2. Run `npm run design`. It rewrites the iOS colour sets and the Android colour files.
 3. Change the same values in the two stylesheets.
-4. Run `npm test`. `test/design.test.ts` fails if a stylesheet or a native file disagrees with the tokens, or if a colour falls below its contrast floor.
+4. Run `npm test`. `test/design.test.ts` fails if a stylesheet or a native file differs from the tokens, or if a colour falls below its contrast floor.
 
-The design skills in [`.claude/skills`](../.claude/skills/README.md) check the rest: layout lines, copy and icons.
+The design skills in [`.claude/skills`](../.claude/skills/README.md) check layout lines, copy and icons.
 
-## Not settled yet
+## Not done yet
 
-- **A logo and an app icon.** The name is set in type for now.
-- **Field borders.** A field's border is `line`, which is 1.27:1 on paper. The field is told apart by its `raised` fill and its label. If that proves too faint, the border moves to `muted`.
-- **The mark's soak.** The web app does not animate it yet.
-- **The native files are not yet built into an app.** They follow Apple's and Google's file formats and are checked for drift, and no Xcode or Android build has read them yet.
+- The web app still draws a dot for each memory, outlined pills for states, chips for filters and upper-case section labels. It needs to move to the stitch, state words and plain filters.
+- The weave is not built on any platform.
+- The cut-offs between the four depths of strength are not set.
+- There is no logo and no app icon.
+- A field's border is `line`, which is 1.29:1 on paper. The field is told apart by its `raised` fill and its label. If that is too faint in use, the border moves to `muted`.
+- No Xcode or Android build has read the generated colour files yet.

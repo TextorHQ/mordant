@@ -134,6 +134,22 @@ On its own screen a memory has one stitch down its leading edge, as tall as its 
 
 Forgetting is at the foot of this screen, under a hairline, and asks before it acts. There is no swipe to delete and no delete button in a list.
 
+### Traces
+
+A memory is its gist, and can also be kept in other forms. Each form is a trace. The gist is what a list, the thread and the weave show. The traces are on the memory's own screen only, under the heading "Also kept as", on a thread with undyed stitches.
+
+| Trace | Name shown | Research term | How it is set |
+| --- | --- | --- | --- |
+| `verbatim` | Exact words | verbatim trace | Serif, whole, line breaks kept |
+| `gist` | Gist | gist trace | Serif |
+| `pointer` | Where to find it | transactive memory | "Not held here." in sans, then the place in mono |
+
+- The label line is in sans: the name in `ink`, then in `muted` the research term and only what differs. A trace that is not text names its form ("document"). A trace made after the event says who made it: "made later by claude".
+- Exact words are memory text, so they are serif. They are never cut off, tidied or put in quotation marks.
+- A trace has no dye and no state word. It belongs to its memory and shares that memory's state.
+- Pictures and sound are not stored yet. When they are, a picture is shown whole at the width of the text, with the gist as its text alternative. Sound gets the platform's own player and never plays by itself.
+- What was around a memory (who, where, when, why, a sense, a feeling) is written as rows of words in "About this memory". No icon stands for a sense or a feeling.
+
 ### Strength
 
 A memory's strength is how often and how recently it was recalled. The server holds `recall_count` and `last_recalled_at` for every memory, and strength comes from those two. It also holds `salience`, which stays at 0.5 until the consolidation job writes it, so strength does not use it yet. Strength has four depths:
@@ -240,6 +256,8 @@ The design skills in [`.claude/skills`](../.claude/skills/README.md) check layou
 
 ## Not done yet
 
+- Traces show on the web only. The Android and iOS memory screens do not list them yet.
+- A list does not yet say that a memory keeps its exact words.
 - The weave is built on the web (`src/http/public/weave.js`) on Android (`android/app/src/main/kotlin/app/mordant/MindScreen.kt`) and on iOS (`ios/Mordant/MindView.swift`).
 - On iOS the screen title is the navigation bar's own, in the system sans, because bars are left to the system. The serif title rule holds on the web and Android.
 - The iOS build reads `design/ios/Mordant.xcassets` in place.

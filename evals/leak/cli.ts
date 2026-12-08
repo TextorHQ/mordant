@@ -1,0 +1,24 @@
+import { loadConfig } from "../../src/config.js";
+import { createContext } from "../../src/context.js";
+import { flags, report } from "../scorecard.js";
+import { score } from "./bench.js";
+import { generate, STEPS_PER_SCENARIO } from "./generate.js";
+import { MordantSystem } from "./mordant.js";
+
+const f = flags();
+const scenarios = Number(f.scenarios ?? 200);
+const firstSeed = Number(f.seed ?? 1);
+
+const ctx = await createContext({ config: loadConfig({ SIGNUP: "open" }), inMemory: true });
+const seeds = Array.from({ length: scenarios }, (_, i) => firstSeed + i);
+const result = await score(
+  seeds.map(generate),
+  (s) => MordantSystem.create(ctx, s.world, `leak-${s.seed}`),
+);
+await ctx.db.close();
+
+report("leak", { scenarios, first_seed: firstSeed, steps_per_scenario: STEPS_PER_SCENARIO }, result);
+if (result.leaked > 0 || result.returned < result.permitted) {
+  console.error(`\n${result.leaked} leaked, ${result.permitted - result.returned} missed. Replay with --seed <n> --scenarios 1.`);
+  process.exit(1);
+}

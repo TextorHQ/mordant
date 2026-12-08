@@ -17,6 +17,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - run: npm run eval:leak
       - run: npm run build
   docker:
     runs-on: ubuntu-latest

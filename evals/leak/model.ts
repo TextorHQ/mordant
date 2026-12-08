@@ -36,6 +36,7 @@ export type Step =
       op: "remember"; grant: number; channel: number; kind: Kind; classification: Classification;
       /** Came from the web: lands as a candidate until the owner promotes it. Never set on a Self kind. */
       untrusted: boolean;
+      /** Resources the memory rests on, whether it names them as sources or points at them with a trace. */
       sources: number[];
       supersedes?: number;
       /** Memories this one is built from, as consolidation does. */

@@ -1,6 +1,6 @@
 // The mind: walk through every memory you may see, in any state, or ask for one.
 import { weave } from "./weave.js";
-import { api, day, FAMILIES, familyOf, guard, h, knot, KINDS, SOURCES, STATES, stateWord, stitch, time, when } from "./ui.js";
+import { api, day, FAMILIES, familyOf, FIDELITIES, guard, h, knot, KINDS, SOURCES, STATES, stateWord, stitch, time, when } from "./ui.js";
 
 const WRITABLE = ["episode", "fact", "intent"];
 const STATE_FILTERS = [
@@ -80,7 +80,7 @@ export async function mindView(ctx, params) {
 
 export async function memoryView(ctx, id, params = new URLSearchParams()) {
   const marked = params.get("subject");
-  const { memory: m, versions, derived_from, derived_into, events } = await api(`/v1/mind/${id}`);
+  const { memory: m, traces, versions, derived_from, derived_into, events } = await api(`/v1/mind/${id}`);
   const err = h("div", { class: "err", role: "alert" });
   const mine = m.owner_id === ctx.me.id;
   // A correction keeps the same audience, so it is written in the channel with the same people.
@@ -112,6 +112,15 @@ export async function memoryView(ctx, id, params = new URLSearchParams()) {
         h("span", { class: "knot-meta" }, when(v.recorded_at), " · ", stateWord(v.status), v.id === current ? " · this one" : ""),
         v.status === "tombstoned" ? h("span", { class: "muted" }, "Forgotten. Its content was erased.")
           : v.id === current ? h("span", {}, v.content) : h("a", { href: `#/mind/${v.id}` }, v.content))));
+
+  // The memory above is the gist. These are the other forms it is kept in.
+  const traceList = h("ol", { class: "versions traces" }, traces.map((t) =>
+    h("li", {},
+      h("span", { class: "knot-meta" }, FIDELITIES[t.fidelity]?.name ?? t.fidelity, " · ", t.modality,
+        t.origin === "derived" ? ` · made later by ${t.derived_by}` : "", " ", h("small", {}, FIDELITIES[t.fidelity]?.science)),
+      t.fidelity === "pointer"
+        ? h("span", {}, FIDELITIES.pointer.says, " ", h("code", {}, `${t.locator.resource_server}:${t.locator.resource_id}${t.locator.anchor ? ` § ${t.locator.anchor}` : ""}`))
+        : h("span", { class: "trace-text" }, t.content))));
 
   const correct = canCorrect
     ? h("details", { class: "act" },
@@ -160,6 +169,8 @@ export async function memoryView(ctx, id, params = new URLSearchParams()) {
     m.superseded_by ? h("p", { class: "note" }, "A newer memory replaced this one. ", h("a", { href: `#/mind/${m.superseded_by}` }, "See what replaced it.")) : "",
     err, promote, correct,
     h("section", {}, h("h2", {}, "About this memory"), about),
+    traces.length ? h("section", {}, h("h2", {}, "Also kept as"),
+      h("p", { class: "muted" }, "What you read above is the gist. An agent gets the gist, and asks for these when it needs them."), traceList) : "",
     versions.length > 1 ? h("section", {}, h("h2", {}, "How it changed"), versionList(versions, m.id)) : "",
     derived_from.length ? h("section", {}, h("h2", {}, "Built from"), versionList(derived_from)) : "",
     derived_into.length ? h("section", {}, h("h2", {}, "Built into"), versionList(derived_into)) : "",

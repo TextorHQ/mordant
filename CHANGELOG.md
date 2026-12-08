@@ -20,6 +20,7 @@ All notable changes are listed here, built from Conventional Commit messages. Th
 - evals: a leak benchmark that checks recall against an independent model of the rule, run in CI, and a LongMemEval retrieval runner
 - web app with Ramble mode, the mind view and settings, replacing the single-page dashboard
 - docs site on GitHub Pages, built from the Markdown in this repository
+- traces: a memory is its gist plus the other forms it is kept in. `remember` takes `traces` (exact words, a later gist, or a pointer to where the thing is), `recall` returns the gist and takes `verbatim` for the exact words, and a pointer is recalled only where every viewer can read what it points at
 
 ### Bug Fixes
 

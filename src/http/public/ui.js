@@ -103,6 +103,13 @@ export const STATES = {
   tombstoned: { name: "Forgotten", says: "Its content was erased on request." },
 };
 
+/** The forms a memory can be kept in. `science` is the term from memory research. */
+export const FIDELITIES = {
+  verbatim: { name: "Exact words", science: "verbatim trace", says: "Kept as it was said or written." },
+  gist: { name: "Gist", science: "gist trace", says: "The meaning, not the wording." },
+  pointer: { name: "Pointer", science: "transactive memory", says: "Not held here. This is where it is." },
+};
+
 export const SOURCES = {
   user_stated: "said by a person", observed: "observed", tool_output: "from a tool", document: "from a document", web: "from the web",
   other_agent: "from another agent", inferred: "inferred", consolidated: "consolidated", imported: "imported",

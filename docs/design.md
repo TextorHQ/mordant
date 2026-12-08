@@ -240,7 +240,9 @@ The design skills in [`.claude/skills`](../.claude/skills/README.md) check layou
 
 ## Not done yet
 
-- The weave is built on the web (`src/http/public/weave.js`) and on Android (`android/app/src/main/kotlin/app/mordant/MindScreen.kt`), not yet on iOS.
+- The weave is built on the web (`src/http/public/weave.js`) on Android (`android/app/src/main/kotlin/app/mordant/MindScreen.kt`) and on iOS (`ios/Mordant/MindView.swift`).
+- On iOS the screen title is the navigation bar's own, in the system sans, because bars are left to the system. The serif title rule holds on the web and Android.
+- The iOS build reads `design/ios/Mordant.xcassets` in place. The iOS app has not run on a phone.
 - The cut-offs between the four depths of strength are a first guess: never recalled, once or twice, three to nine times, and ten or more or in the last day. They need real recall data.
 - Few memories name a subject yet, so the weave has few columns. Agents are now told to set `subject_ids`.
 - A field's border is `line`, which is 1.29:1 on paper. The field is told apart by its `raised` fill and its label. If that is too faint in use, the border moves to `muted`.

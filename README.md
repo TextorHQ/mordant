@@ -53,7 +53,7 @@ The agent gets four tools: `recall`, `remember`, `forget` and `list_channels`. S
 
 ## Apps
 
-The web app is served by the server itself. A native Android app is in [`android/`](android/README.md). A native iOS app is planned.
+The web app is served by the server itself. The native apps are in [`android/`](android/README.md) and [`ios/`](ios/README.md).
 
 ## Develop
 

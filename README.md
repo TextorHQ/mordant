@@ -51,6 +51,10 @@ Open <http://localhost:8080> and create your account. The first account becomes 
 
 The agent gets four tools: `recall`, `remember`, `forget` and `list_channels`. See [docs/agents.md](docs/agents.md) for other clients and the REST API.
 
+## Apps
+
+The web app is served by the server itself. A native Android app is in [`android/`](android/README.md). A native iOS app is planned.
+
 ## Develop
 
 ```sh

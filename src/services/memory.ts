@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Db, Queryable } from "../db/index.js";
 import {
   BadRequest, CLASSIFICATIONS, Forbidden, LimitReached, MEMORY_KINDS, NotFound, SELF_KINDS, SourceRef, SOURCE_TYPES, WORLD_KINDS, WRITABLE_KINDS,
-  classificationRank, isSelfKind, landsAsCandidate, trustFor, type Action, type Caller, type ChannelKind, type MemoryKind,
+  classificationRank, isSelfKind, landsAsCandidate, trustFor, type Action, type Caller, type ChannelKind, type Classification, type MemoryKind,
 } from "../domain.js";
 import { canonicalJson, sha256 } from "./crypto.js";
 import { appendEvent } from "./ledger.js";
@@ -35,6 +35,8 @@ export const RememberInput = z.object({
   payload: z.record(z.string(), z.unknown()).default({}),
   confidence: z.number().min(0).max(1).optional(),
   supersedes: z.string().uuid().optional().describe("ID of a memory you own, from this channel, that this one replaces."),
+  derived_from: z.array(z.string().uuid()).max(50).default([])
+    .describe("IDs of the memories this one was built from, all from this channel. Set it when you consolidate, with source_type consolidated."),
 });
 export type RememberInput = z.input<typeof RememberInput>;
 
@@ -47,6 +49,14 @@ export const RecallInput = z.object({
 export type RecallInput = z.input<typeof RecallInput>;
 
 export const SelfInput = z.object({ channel_id: ChannelId });
+
+export const ConsolidateInput = z.object({
+  channel_id: ChannelId,
+  replayed: z.array(z.string().uuid()).max(100).default([])
+    .describe("IDs of episodes from an earlier batch that you have finished with, whether or not they held anything worth keeping."),
+  limit: z.number().int().min(1).max(50).default(20),
+});
+export type ConsolidateInput = z.input<typeof ConsolidateInput>;
 export type SelfInput = z.input<typeof SelfInput>;
 
 export const ForgetInput = z.object({
@@ -212,6 +222,25 @@ export class Memories {
       // The audience is everyone present in the channel right now, bound by the server.
       const audienceId = await this.audienceFor(q, caller.tenantId, channel.kind, channel.memberIds);
 
+      // A derived memory is built within one audience and keeps the strictest label of what it was built from.
+      // Its inputs passed the recall check, so that label is within the grant.
+      let label = classification;
+      let sourceRefs = input.source_refs;
+      const derivedFrom = [...new Set(input.derived_from)];
+      if (derivedFrom.length) {
+        const visible = await this.admitted(q, caller, channel, { ids: derivedFrom, limit: derivedFrom.length, query: "" });
+        if (visible.length !== derivedFrom.length) throw new NotFound();
+        const inputs = await q.query<{ audience_id: string; classification: Classification; source_trust: string; source_refs: SourceRef[] }>(
+          "select audience_id, classification, source_trust, source_refs from memory_record where id = any($1::uuid[])",
+          [derivedFrom],
+        );
+        if (inputs.some((i) => i.audience_id !== audienceId)) throw new Forbidden("build a memory only from memories recorded with this same audience");
+        if (self && inputs.some((i) => i.source_trust === "t4_untrusted")) throw new Forbidden("an agent's self is never built from untrusted sources");
+        for (const i of inputs) if (classificationRank(i.classification) > classificationRank(label)) label = i.classification;
+        const refs = new Map([...input.source_refs, ...inputs.flatMap((i) => i.source_refs)].map((r) => [`${r.resource_server}\u0000${r.resource_id}`, r]));
+        sourceRefs = [...refs.values()];
+      }
+
       // Superseding replaces a memory for everyone who could see it, so only its owner may,
       // and only with the same audience: a replacement can never narrow or widen who sees it.
       let supersedes: string | null = null;
@@ -228,16 +257,16 @@ export class Memories {
         `insert into memory_record (
            tenant_id, owner_id, agent_id, writer_id, kind, status, content_text, payload,
            valid_from, valid_to, source_type, source_trust, content_hash,
-           audience_id, subject_ids, source_refs, classification, sensitive_tags, label, confidence, supersedes)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::uuid[], $16, $17, $18::text[], $19, $20, $21)
+           audience_id, subject_ids, source_refs, classification, sensitive_tags, label, confidence, supersedes, derived_from)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::uuid[], $16, $17, $18::text[], $19, $20, $21, $22::uuid[])
          returning id, recorded_at`,
         [
           caller.tenantId, caller.personId, caller.agentId, caller.actorId,
           input.kind, status, input.content, JSON.stringify(input.payload),
           input.valid_from ?? null, input.valid_to ?? null, input.source_type, trust, sha256(input.content),
-          audienceId, input.subject_ids, JSON.stringify(input.source_refs), classification, input.sensitive_tags,
-          JSON.stringify({ confidentiality: [classification], integrity: trust }), input.confidence ?? null,
-          status === "candidate" ? supersedes : null,
+          audienceId, input.subject_ids, JSON.stringify(sourceRefs), label, input.sensitive_tags,
+          JSON.stringify({ confidentiality: [label], integrity: trust }), input.confidence ?? null,
+          status === "candidate" ? supersedes : null, derivedFrom,
         ],
       );
       // A candidate replaces nothing until its owner promotes it.
@@ -246,10 +275,10 @@ export class Memories {
         tenantId: caller.tenantId, actorId: caller.actorId, op: "remember", recordId: m!.id,
         detail: {
           grant_id: caller.grantId, person_id: caller.personId, kind: input.kind, status, audience_id: audienceId,
-          channel_id: channel.id, classification,
+          channel_id: channel.id, classification: label, ...(derivedFrom.length ? { derived_from: derivedFrom } : {}),
         },
       });
-      return { id: m!.id, status, kind: input.kind, classification, audience_id: audienceId, recorded_at: m!.recorded_at };
+      return { id: m!.id, status, kind: input.kind, classification: label, audience_id: audienceId, recorded_at: m!.recorded_at };
     });
   }
 
@@ -263,7 +292,11 @@ export class Memories {
     q: Queryable,
     caller: Caller,
     channel: Channel,
-    opts: { query: string; kinds?: readonly MemoryKind[]; limit: number; ids?: string[]; agentId?: string },
+    opts: {
+      query: string; kinds?: readonly MemoryKind[]; limit: number; ids?: string[];
+      /** Narrow further: one agent's own, one person's own, what consolidation has not replayed, one exact audience. */
+      agentId?: string; ownerId?: string; unconsolidated?: boolean; audienceId?: string;
+    },
   ): Promise<RecalledMemory[]> {
     const allowed: readonly MemoryKind[] = caller.details.kinds;
     const kinds = (opts.kinds ?? allowed).filter((k) => allowed.includes(k));
@@ -285,6 +318,9 @@ export class Memories {
          and (tsq.q is null or m.search @@ tsq.q)
          and ($7::uuid[] is null or m.id = any($7::uuid[]))
          and ($9::uuid is null or m.agent_id = $9)
+         and ($10::uuid is null or m.owner_id = $10)
+         and (not $11 or m.consolidated_at is null)
+         and ($12::uuid is null or m.audience_id = $12)
          -- 1. audience
          and (
            a.kind = 'public'
@@ -302,7 +338,8 @@ export class Memories {
                  and ra.resource_server = s->>'resource_server' and ra.resource_id = s->>'resource_id')))
        order by score desc, m.recorded_at desc
        limit $8`,
-      [caller.tenantId, kinds, channel.memberIds, opts.query.trim(), maxRank, publicOnly, opts.ids ?? null, opts.limit, opts.agentId ?? null],
+      [caller.tenantId, kinds, channel.memberIds, opts.query.trim(), maxRank, publicOnly, opts.ids ?? null, opts.limit, opts.agentId ?? null,
+        opts.ownerId ?? null, opts.unconsolidated ?? false, opts.audienceId ?? null],
     );
   }
 
@@ -350,6 +387,39 @@ export class Memories {
       await this.logDecision(q, caller, channel, "(self)", items);
       const of = (kind: string) => items.filter((i) => i.kind === kind).map(({ id, content, recorded_at }) => ({ id, content, recorded_at }));
       return { traits: of("trait"), adaptations: of("adaptation"), narrative: of("narrative")[0] ?? null };
+    });
+  }
+
+  /**
+   * Consolidation, the slow half of two-speed memory. Rambles and events are stored fast, as raw
+   * episodes. Later the agent replays them and keeps what lasts: facts, intents, and proposals about itself.
+   *
+   * This hands over the person's own episodes that have not been replayed, newest first, and marks
+   * the ones the agent has finished with. The agent writes what it learned with `remember` and `derived_from`.
+   */
+  async consolidate(caller: Caller, raw: ConsolidateInput = {}) {
+    this.requireAction(caller, "recall");
+    this.requireAction(caller, "remember");
+    const input = ConsolidateInput.parse(raw);
+    return this.db.tx(async (q) => {
+      const channel = await this.channelFor(q, caller, input.channel_id);
+      // Only episodes recorded with exactly this audience: what is built from them must stay with it.
+      const audienceId = await this.audienceFor(q, caller.tenantId, channel.kind, channel.memberIds);
+      const mine = { kinds: ["episode"] as const, ownerId: caller.personId, unconsolidated: true, audienceId, query: "" };
+      const replayed = [...new Set(input.replayed)];
+      if (replayed.length) {
+        const seen = await this.admitted(q, caller, channel, { ...mine, ids: replayed, limit: replayed.length });
+        if (seen.length !== replayed.length) throw new NotFound();
+        await q.query("update memory_record set consolidated_at = now() where id = any($1::uuid[])", [replayed]);
+        await appendEvent(q, { tenantId: caller.tenantId, actorId: caller.actorId, op: "consolidate", detail: { replayed, channel_id: channel.id } });
+      }
+      const batch = await this.admitted(q, caller, channel, { ...mine, limit: input.limit + 1 });
+      const items = batch.slice(0, input.limit);
+      await this.logDecision(q, caller, channel, "(consolidate)", items);
+      return {
+        episodes: items.map(({ id, content, recorded_at, source_type, payload }) => ({ id, content, recorded_at, source_type, payload })),
+        more: batch.length > input.limit,
+      };
     });
   }
 

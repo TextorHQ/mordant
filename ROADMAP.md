@@ -39,7 +39,7 @@ Memory that agents can rely on and people can trust: not locked to one vendor, s
 
 ## v0.5 — memory that learns safely
 
-- Consolidation ("sleep") job: per-audience summaries, contradiction detection, labels joined from every input
+- Consolidation: replay by the agent with labels joined from every input is in. Next: a scheduled "sleep" for agents that are not connected, contradiction detection, fading
 - Belief, schema and skill kinds; declassification as an explicit, logged act
 - Drift bands and persona probes for traits (the trait, adaptation and narrative kinds themselves are in)
 

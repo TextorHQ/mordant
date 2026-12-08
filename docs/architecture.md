@@ -52,6 +52,12 @@ The kinds are grouped and named as the research groups them (`ui.js`): Experienc
 
 The Speak button uses the browser's own speech recognition when it has one. Mordant does not send audio anywhere. Some browsers send it to their vendor's service, and the button says so.
 
+## Consolidation
+
+Two-speed memory (McClelland, McNaughton and O'Reilly 1995): episodes are written fast and raw, and structure is found later by replay. `Memories.consolidate()` hands an agent its person's unreplayed episodes for one audience and marks the ones it has finished (`consolidated_at`). The agent writes what it learned with `remember` and `derived_from`.
+
+The server does no inference. It enforces the rules on derived memory inside `remember`: every input must pass the recall check, share the new memory's audience, and its classification and source references are joined onto the result. So information can't flow to a wider audience through consolidation.
+
 ## The self
 
 Three kinds hold who an agent is: `trait`, `adaptation` and `narrative` (McAdams' three levels of personality; Conway's self-memory system). They are ordinary memory records, so the recall check, the ledger and the mind view cover them with no special case. Four things differ:

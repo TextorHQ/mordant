@@ -32,6 +32,12 @@ npm run dev
 - Add a migration for any schema change. Never edit a released one.
 - Keep dependencies few.
 
+## Dependencies
+
+Every version in this repository is exact: npm packages (no `^` or `~`), Docker images, and GitHub Actions (a full commit hash, with the release in a comment). `.npmrc` sets `save-exact`, so `npm install <package>` does the right thing.
+
+Dependabot opens a pull request for each update. Don't bump versions by hand inside another change.
+
 ## Commits and pull requests
 
 - Commit messages use lowercase [Conventional Commits](https://www.conventionalcommits.org): `feat: add belief kind`, `fix: reject empty channel ids`, `docs: explain grants`. The changelog is built from them.

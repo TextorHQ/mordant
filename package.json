@@ -20,19 +20,19 @@
     "cli": "tsx src/cli.ts"
   },
   "dependencies": {
-    "@electric-sql/pglite": "^0.6.1",
-    "@hono/node-server": "^2.1.11",
-    "@modelcontextprotocol/sdk": "^1.32.2",
-    "hono": "^4.13.23",
-    "pg": "^8.23.1",
-    "stripe": "^23.2.0",
-    "zod": "^4.6.7"
+    "@electric-sql/pglite": "0.6.3",
+    "@hono/node-server": "2.1.11",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "hono": "4.13.24",
+    "pg": "8.23.1",
+    "stripe": "23.3.0",
+    "zod": "4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
-    "@types/pg": "^8.23.1",
-    "tsx": "^4.23.15",
-    "typescript": "^7.0.2",
-    "vitest": "^5.1.2"
+    "@types/node": "26.6.11",
+    "@types/pg": "8.23.1",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
   }
 }

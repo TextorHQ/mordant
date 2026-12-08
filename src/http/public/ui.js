@@ -110,6 +110,10 @@ export const FIDELITIES = {
   pointer: { name: "Pointer", science: "transactive memory", says: "Not held here. This is where it is." },
 };
 
+/** The situation a memory was formed in, one word for each kind of cue, and how sure each cue is. */
+export const CUES = { where: "Where", when: "When", what: "What was going on", why: "Why", how: "How", sense: "Sensed", feeling: "Felt" };
+export const CUE_ORIGINS = { observed: "seen by Mordant", stated: "said by a person", inferred: "judged by the agent" };
+
 export const SOURCES = {
   user_stated: "said by a person", observed: "observed", tool_output: "from a tool", document: "from a document", web: "from the web",
   other_agent: "from another agent", inferred: "inferred", consolidated: "consolidated", imported: "imported",

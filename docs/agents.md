@@ -76,6 +76,26 @@ A memory's `content` is its gist: what it means. `remember` also takes `traces`,
 
 `recall` returns each memory's gist and a list of its traces without their content. Set `verbatim: true` to get the content. An agent should quote a person only from a verbatim trace. If there is none, it should give the meaning and say it does not have the exact words.
 
+### The situation
+
+`remember` takes `cues`: the situation the memory was formed in.
+
+```json
+{
+  "kind": "episode",
+  "content": "Alice showed me how to prune the roses.",
+  "cues": [
+    { "dimension": "where", "value": "her back garden" },
+    { "dimension": "sense", "value": "smell of cut grass" },
+    { "dimension": "feeling", "value": "calm" }
+  ]
+}
+```
+
+The dimensions are `where`, `when`, `what`, `why`, `how`, `sense` and `feeling`. A memory has at most one feeling. Who was there is not a cue: the channel sets it. The server adds one cue of its own, the channel the memory was recorded in.
+
+`recall` returns each memory's cues. A question also matches cue words, so "cut grass" finds the memory above. To recall by situation alone, pass `cue`, such as `{ "dimension": "where", "value": "her back garden" }`.
+
 ### The agent's self
 
 Memory gives an agent more than facts. It gives it a self that lasts between sessions, in three layers that change at different speeds:

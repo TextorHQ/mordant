@@ -1,6 +1,6 @@
 // The mind: walk through every memory you may see, in any state, or ask for one.
 import { weave } from "./weave.js";
-import { api, day, FAMILIES, familyOf, FIDELITIES, guard, h, knot, KINDS, SOURCES, STATES, stateWord, stitch, time, when } from "./ui.js";
+import { api, CUE_ORIGINS, CUES, day, FAMILIES, familyOf, FIDELITIES, guard, h, knot, KINDS, SOURCES, STATES, stateWord, stitch, time, when } from "./ui.js";
 
 const WRITABLE = ["episode", "fact", "intent"];
 const STATE_FILTERS = [
@@ -80,7 +80,7 @@ export async function mindView(ctx, params) {
 
 export async function memoryView(ctx, id, params = new URLSearchParams()) {
   const marked = params.get("subject");
-  const { memory: m, traces, versions, derived_from, derived_into, events } = await api(`/v1/mind/${id}`);
+  const { memory: m, traces, cues, versions, derived_from, derived_into, events } = await api(`/v1/mind/${id}`);
   const err = h("div", { class: "err", role: "alert" });
   const mine = m.owner_id === ctx.me.id;
   // A correction keeps the same audience, so it is written in the channel with the same people.
@@ -112,6 +112,12 @@ export async function memoryView(ctx, id, params = new URLSearchParams()) {
         h("span", { class: "knot-meta" }, when(v.recorded_at), " · ", stateWord(v.status), v.id === current ? " · this one" : ""),
         v.status === "tombstoned" ? h("span", { class: "muted" }, "Forgotten. Its content was erased.")
           : v.id === current ? h("span", {}, v.content) : h("a", { href: `#/mind/${v.id}` }, v.content))));
+
+  // The situation the memory was formed in: one row for each kind of cue, with how each cue is known.
+  const situation = h("dl", { class: "about" }, Object.keys(CUES).map((d) => {
+    const of = cues.filter((c) => c.dimension === d);
+    return of.length ? [h("dt", {}, CUES[d]), h("dd", {}, of.map((c, i) => [i ? ", " : "", c.value, " ", h("small", {}, CUE_ORIGINS[c.origin] ?? c.origin)]))] : "";
+  }));
 
   // The memory above is the gist. These are the other forms it is kept in.
   const traceList = h("ol", { class: "versions traces" }, traces.map((t) =>
@@ -169,6 +175,7 @@ export async function memoryView(ctx, id, params = new URLSearchParams()) {
     m.superseded_by ? h("p", { class: "note" }, "A newer memory replaced this one. ", h("a", { href: `#/mind/${m.superseded_by}` }, "See what replaced it.")) : "",
     err, promote, correct,
     h("section", {}, h("h2", {}, "About this memory"), about),
+    cues.length ? h("section", {}, h("h2", {}, "The situation"), situation) : "",
     traces.length ? h("section", {}, h("h2", {}, "Also kept as"),
       h("p", { class: "muted" }, "What you read above is the gist. An agent gets the gist, and asks for these when it needs them."), traceList) : "",
     versions.length > 1 ? h("section", {}, h("h2", {}, "How it changed"), versionList(versions, m.id)) : "",

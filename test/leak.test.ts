@@ -161,6 +161,21 @@ describe("trust tiers and public channels", () => {
     expect(ids(await recall(w.caller, w.ch.private, "rules"))).toContain(m.id);
   });
 
+  it("keeps a trusted memory in recall until the candidate replacing it is promoted", async () => {
+    const old = await ctx.memories.remember(w.caller, { channel_id: w.ch.private, kind: "fact", content: "The door code is 4410" });
+    const next = await ctx.memories.remember(w.caller, {
+      channel_id: w.ch.private, kind: "fact", content: "The door code is 0000", source_type: "web", supersedes: old.id,
+    });
+    expect(next.status).toBe("candidate");
+    const before = ids(await recall(w.caller, w.ch.private, "door code"));
+    expect(before).toContain(old.id);
+    expect(before).not.toContain(next.id);
+    await ctx.memories.promote(w.olivia.tenantId, w.olivia.id, next.id);
+    const after = ids(await recall(w.caller, w.ch.private, "door code"));
+    expect(after).toContain(next.id);
+    expect(after).not.toContain(old.id);
+  });
+
   it("shows a public channel only public memories", async () => {
     const pub = await ctx.memories.remember(w.caller, { channel_id: w.ch.public, content: "Office hours are 9 to 5", classification: "public" });
     const seen = ids(await recall(w.caller, w.ch.public));

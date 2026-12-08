@@ -18,3 +18,8 @@ All notable changes are listed here, built from Conventional Commit messages. Th
 - evals: a leak benchmark that checks recall against an independent model of the rule, run in CI, and a LongMemEval retrieval runner
 - web app with Ramble mode, the mind view and settings, replacing the single-page dashboard
 - docs site on GitHub Pages, built from the Markdown in this repository
+
+### Bug Fixes
+
+- a candidate no longer archives the memory it supersedes until its owner promotes it
+

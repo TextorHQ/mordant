@@ -32,7 +32,7 @@ Tools:
 | Tool | Does |
 | --- | --- |
 | `self` | Read who the agent is in this channel: its traits, how it works with these people, and its story. Call it when a session starts. |
-| `recall` | Search memories everyone in the channel may see. |
+| `recall` | Search memories everyone in the channel may see. Ask in plain words: a memory that shares any word matches, and the closest come first. |
 | `remember` | Store an `episode`, `fact` or `intent`. Its audience is the channel's members right now. A `trait`, `adaptation` or `narrative` is a proposal about the agent itself. |
 | `consolidate` | Hand the agent episodes it has not replayed yet, so it can turn them into lasting memory. See below. |
 | `forget` | Delete a memory visible in the channel, and everything derived from it. Needs `forget` in the grant. |

@@ -5,8 +5,19 @@ export const MEMORY_KINDS = [
 ] as const;
 export type MemoryKind = (typeof MEMORY_KINDS)[number];
 
-/** Kinds v0.1 accepts through the API. The rest arrive with consolidation (see ROADMAP.md). */
-export const WRITABLE_KINDS = ["episode", "fact", "intent"] as const satisfies readonly MemoryKind[];
+/** What recall searches: what happened, what is true, what is owed. */
+export const WORLD_KINDS = ["episode", "fact", "intent"] as const satisfies readonly MemoryKind[];
+
+/**
+ * The Self family: who the agent is. A trait is a steady disposition, an adaptation is how it
+ * works with one person or group, and the narrative is its story of itself. The agent proposes
+ * them and a person approves them. They are read with `self`, not `recall`.
+ */
+export const SELF_KINDS = ["trait", "adaptation", "narrative"] as const satisfies readonly MemoryKind[];
+export const isSelfKind = (k: MemoryKind): k is (typeof SELF_KINDS)[number] => (SELF_KINDS as readonly MemoryKind[]).includes(k);
+
+/** Kinds the API accepts. Belief, schema and skill arrive with consolidation (see ROADMAP.md). */
+export const WRITABLE_KINDS = [...WORLD_KINDS, ...SELF_KINDS] as const satisfies readonly MemoryKind[];
 
 export const CLASSIFICATIONS = ["public", "internal", "confidential", "restricted"] as const;
 export type Classification = (typeof CLASSIFICATIONS)[number];
@@ -55,7 +66,7 @@ export type Action = (typeof ACTIONS)[number];
 export const GrantDetails = z.object({
   type: z.literal("mordant/memory").default("mordant/memory"),
   actions: z.array(z.enum(ACTIONS)).min(1).default(["recall", "remember"]),
-  kinds: z.array(z.enum(MEMORY_KINDS)).min(1).default(["episode", "fact", "intent"]),
+  kinds: z.array(z.enum(MEMORY_KINDS)).min(1).default([...WRITABLE_KINDS]),
   max_classification: z.enum(CLASSIFICATIONS).default("internal"),
   channel_kinds: z.array(z.enum(CHANNEL_KINDS)).min(1).default([...CHANNEL_KINDS]),
 });

@@ -97,7 +97,7 @@ export const familyOf = (kind) => FAMILIES.find((f) => f.kinds.includes(kind))?.
 export const STATES = {
   active: { name: "Current", says: "Agents can recall this." },
   archived: { name: "Replaced", says: "A newer memory took its place. Agents no longer recall it." },
-  candidate: { name: "Waiting", says: "From a source that is not trusted yet. Agents can't recall it until it is promoted." },
+  candidate: { name: "Waiting", says: "Waiting for you: from a source that is not trusted yet, or an agent's proposal about itself. Agents can't use it until you agree." },
   faded: { name: "Faded", says: "Unused for a long time. Still here, but agents don't recall it by default." },
   contested: { name: "Contested", says: "Another memory disagrees with it." },
   tombstoned: { name: "Forgotten", says: "Its content was erased on request." },

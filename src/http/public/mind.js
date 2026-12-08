@@ -132,10 +132,14 @@ export async function memoryView(ctx, id) {
           }) }, "Forget this memory"))
     : "";
 
+  const ofSelf = ["trait", "adaptation", "narrative"].includes(m.kind) && m.agent_id;
   const promote = m.status === "candidate" && ctx.me.role !== "member"
     ? h("div", { class: "act" },
-        h("button", { onclick: guard(err, async () => { await api(`/v1/admin/memories/${m.id}/promote`, { method: "POST" }); ctx.redraw(); }) }, "Trust it"),
-        h("p", { class: "muted" }, "Agents will be able to recall it."))
+        h("button", { onclick: guard(err, async () => { await api(`/v1/admin/memories/${m.id}/promote`, { method: "POST" }); ctx.redraw(); }) },
+          ofSelf ? `Make it part of ${ctx.name(m.agent_id)}` : "Trust it"),
+        h("p", { class: "muted" }, ofSelf
+          ? `${ctx.name(m.agent_id)} proposed this about itself. Once you agree, it reads this as part of who it is${m.kind === "narrative" ? ", in place of its story so far" : ""}.`
+          : "Agents will be able to recall it."))
     : "";
 
   const OPS = { remember: "Remembered", supersede: "Replaced", promote: "Trusted", forget: "Forgotten", cascade_forget: "Forgotten with its source" };

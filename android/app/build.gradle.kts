@@ -5,7 +5,10 @@ plugins {
 
 android {
     namespace = "app.mordant"
-    compileSdk = 37
+    // Compose 1.13 needs the 37.1 APIs.
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "app.mordant"

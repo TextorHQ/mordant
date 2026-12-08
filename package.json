@@ -17,7 +17,8 @@
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "cli": "tsx src/cli.ts"
+    "cli": "tsx src/cli.ts",
+    "design": "node scripts/design-tokens.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "0.6.3",

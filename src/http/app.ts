@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Hono, type Context } from "hono";
@@ -241,6 +241,7 @@ export function createApp(ctx: Ctx) {
       }),
     );
   });
+  app.get("/v1/mind/summary", authPerson, async (c) => c.json(await ctx.memories.mindSummary(me(c))));
   app.get("/v1/mind/:id", authPerson, async (c) => c.json(await ctx.memories.mindItem(me(c), idParam(c))));
 
   // ---- memory (agents and people) ----
@@ -269,11 +270,15 @@ export function createApp(ctx: Ctx) {
     return c.json(await ctx.billing.webhook(await c.req.text(), sig));
   });
 
-  // ---- dashboard ----
-  const indexHtml = readFileSync(join(publicDir, "index.html"), "utf8");
-  const appJs = readFileSync(join(publicDir, "app.js"), "utf8");
-  app.get("/", (c) => c.html(indexHtml));
-  app.get("/app.js", (c) => c.body(appJs, 200, { "content-type": "text/javascript; charset=utf-8" }));
+  // ---- web app ----
+  const types: Record<string, string> = { html: "text/html", js: "text/javascript", css: "text/css", svg: "image/svg+xml" };
+  const assets = new Map(
+    readdirSync(publicDir).map((name) => [
+      name === "index.html" ? "/" : `/${name}`,
+      { body: readFileSync(join(publicDir, name), "utf8"), type: `${types[name.split(".").pop()!] ?? "text/plain"}; charset=utf-8` },
+    ]),
+  );
+  for (const [path, asset] of assets) app.get(path, (c) => c.body(asset.body, 200, { "content-type": asset.type }));
 
   return app;
 }

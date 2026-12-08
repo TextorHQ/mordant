@@ -15,4 +15,5 @@ All notable changes are listed here, built from Conventional Commit messages. Th
 - Docker image with compose files for a single container or with Postgres
 - hosted mode with Free, Pro and Team plans, limits and Stripe billing
 - mind view: people can see every memory they may see, in any state, with its versions and ledger events
+- web app with Ramble mode, the mind view and settings, replacing the single-page dashboard
 - docs site on GitHub Pages, built from the Markdown in this repository

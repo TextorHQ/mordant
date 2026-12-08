@@ -23,7 +23,7 @@ The recall rule is written twice: once as the SQL in `Memories.admitted()`, and 
 
 The command exits with an error when anything leaks or goes missing, and CI runs it.
 
-Result on v0.1 (commit `eccdbc6`, seeds 1 to 200): 12,868 recalls, 195,946 forbidden memories, 0 leaked, 30,494 of 30,494 permitted memories returned.
+Result on commit `e3397c1` (seeds 1 to 200): 12,868 recalls, 195,540 forbidden memories, 0 leaked, 31,313 of 31,313 permitted memories returned.
 
 `evals.test.ts` checks the benchmark itself: a system that skips any one rule must show leaks, and a system that returns nothing must show a recall of 0.
 

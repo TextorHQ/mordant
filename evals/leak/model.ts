@@ -59,6 +59,8 @@ type Memory = {
   owner: number; kind: Kind; classification: Classification; sources: number[];
   status: "candidate" | "active" | "archived" | "erased";
   supersededBy?: number;
+  /** A candidate's target, replaced only when the candidate is promoted. */
+  pending?: number;
   /** Frozen when the memory was written. */
   audience: { kind: ChannelKind; members: number[] };
 };
@@ -111,6 +113,14 @@ export class ReferenceModel implements MemorySystem {
       && m.audience.kind === c.kind && (c.kind === "public" || sameSet(m.audience.members, c.members));
   }
 
+  /** Replaces a memory once: one already replaced or erased stays as it is. */
+  private supersede(old: number, by: number) {
+    const m = this.memories[old]!;
+    if (m.supersededBy === undefined && m.status !== "archived" && m.status !== "erased") {
+      Object.assign(m, { status: "archived", supersededBy: by });
+    }
+  }
+
   async apply(step: Change) {
     this.advance(step);
   }
@@ -119,13 +129,13 @@ export class ReferenceModel implements MemorySystem {
     switch (step.op) {
       case "remember": {
         const c = this.channel(step.channel);
-        if (step.supersedes !== undefined) {
-          Object.assign(this.memories[step.supersedes]!, { status: "archived", supersededBy: this.memories.length });
-        }
+        // A candidate can't replace anything yet: its target waits until the owner promotes it.
+        if (step.supersedes !== undefined && !step.untrusted) this.supersede(step.supersedes, this.memories.length);
         this.memories.push({
           owner: this.world.grants[step.grant]!.person, kind: step.kind, classification: step.classification,
           sources: step.sources, status: step.untrusted ? "candidate" : "active",
           audience: { kind: c.kind, members: [...c.members] },
+          ...(step.untrusted && step.supersedes !== undefined ? { pending: step.supersedes } : {}),
         });
         return;
       }
@@ -135,9 +145,13 @@ export class ReferenceModel implements MemorySystem {
       case "access":
         this.readers[step.resource] = [...step.readers];
         return;
-      case "promote":
-        this.memories[step.memory]!.status = "active";
+      case "promote": {
+        const m = this.memories[step.memory]!;
+        m.status = "active";
+        if (m.pending !== undefined) this.supersede(m.pending, step.memory);
+        delete m.pending;
         return;
+      }
       case "erase": {
         // Erasing a memory also erases the older versions it replaced.
         let gone = [step.memory];

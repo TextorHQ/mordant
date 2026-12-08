@@ -25,7 +25,7 @@ Memory that agents can rely on and people can trust: not locked to one vendor, s
 
 ## v0.3 — standard identity
 
-- OAuth 2.1 authorization server for MCP clients (Protected Resource Metadata, RFC 9728; Resource Indicators, RFC 8707)
+- OAuth 2.1 authorization server for MCP clients (Protected Resource Metadata, RFC 9728; Resource Indicators, RFC 8707) — in: sign-in with client metadata documents, dynamic registration, PKCE and rotating refresh tokens
 - Token exchange (RFC 8693) with `sub` = person and `act` = agent, `authorization_details` (RFC 9396), DPoP (RFC 9449)
 - Sign in with OpenID Connect; bring your own IdP
 - Step-up for restricted memories (RFC 9470)

@@ -251,6 +251,7 @@ export class OAuth {
       agentId = await this.accounts.createPrincipal(person, { kind: "agent", displayName: input.agent_name ?? client.name });
     }
     const code = newToken("mdt_code");
+    await this.db.query("delete from oauth_code where expires_at < now()");
     await this.db.query(
       `insert into oauth_code (code_hash, tenant_id, person_id, agent_id, client_id, client_name, redirect_uri, code_challenge, details, default_channel_id, expires_at)
        values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now() + make_interval(secs => $11))`,

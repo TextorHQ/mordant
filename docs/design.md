@@ -240,7 +240,6 @@ The design skills in [`.claude/skills`](../.claude/skills/README.md) check layou
 
 ## Not done yet
 
-- The web app still draws a dot for each memory, outlined pills for states, chips for filters and upper-case section labels. It needs to move to the stitch, state words and plain filters.
 - The weave is not built on any platform.
 - The cut-offs between the four depths of strength are not set.
 - There is no logo and no app icon.

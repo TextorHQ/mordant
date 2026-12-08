@@ -109,6 +109,8 @@ export type MindMemory = {
   valid_to: string | null;
   superseded_by: string | null;
   derived_from: string[];
+  subject_ids: string[];
+  salience: number;
   owner_id: string;
   agent_id: string | null;
   writer_id: string;
@@ -121,7 +123,7 @@ export type MindMemory = {
 
 const MIND_COLUMNS = `m.id, m.kind, m.status, m.content_text as content, m.payload, m.classification,
   m.source_type, m.source_trust, m.source_refs, m.recorded_at, m.valid_from, m.valid_to, m.superseded_by,
-  m.derived_from, m.owner_id, m.agent_id, m.writer_id, m.confidence, m.recall_count, m.last_recalled_at,
+  m.derived_from, m.subject_ids, m.salience, m.owner_id, m.agent_id, m.writer_id, m.confidence, m.recall_count, m.last_recalled_at,
   a.kind as audience_kind,
   (select array_agg(am.principal_id) from audience_member am where am.audience_id = m.audience_id) as audience_member_ids`;
 

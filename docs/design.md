@@ -140,7 +140,7 @@ Presses and hovers on the web take 120ms. Everything else moves the way the plat
 
 - Kinds, families and states use the same words on every platform. They are in the tables above.
 - Sentence case everywhere. No exclamation marks. No emoji.
-- Say what happened in plain words: "Kept", "Replaced by a newer memory". Follow Textor's rule to [say it plainly](https://github.com/TextorHQ/values/blob/main/VALUES.md#7-say-it-plainly).
+- Name an action by what it does, in plain words: "Keep it", "Replace with this", "Forget this memory". Follow Textor's rule to [say it plainly](https://github.com/TextorHQ/values/blob/main/VALUES.md#7-say-it-plainly).
 - The name is Mordant, set in serif at regular weight, tracked 0.02em. There is no logo yet.
 
 ## Web

@@ -1,4 +1,5 @@
 // The mind: walk through every memory you may see, in any state, or ask for one.
+import { weave } from "./weave.js";
 import { api, day, FAMILIES, familyOf, guard, h, knot, KINDS, SOURCES, STATES, stateWord, stitch, time, when } from "./ui.js";
 
 const WRITABLE = ["episode", "fact", "intent"];
@@ -25,6 +26,9 @@ export async function mindView(ctx, params) {
   const kind = params.get("kind") ?? "";
   const state = params.get("state") ?? "";
   const q = params.get("q") ?? "";
+  const view = params.get("view") === "weave" ? "weave" : "";
+  const subject = params.get("subject") ?? "";
+  const here = { kind, state, q, view, subject };
   const query = new URLSearchParams({ limit: "200" });
   if (kind) query.set("kinds", kind);
   if (state) query.set("statuses", state);
@@ -35,19 +39,23 @@ export async function mindView(ctx, params) {
   const total = summary.filter((r) => !state || r.status === state).reduce((n, r) => n + r.n, 0);
 
   const map = h("nav", { class: "map", "aria-label": "Kinds of memory" },
-    h("a", { class: `map-all ${kind ? "" : "on"}`, href: href({ state, q }), "aria-current": kind ? false : "true" }, "All memory ", h("b", {}, total)),
+    h("a", { class: `map-all ${kind ? "" : "on"}`, href: href({ ...here, kind: "" }), "aria-current": kind ? false : "true" }, "All memory ", h("b", {}, total)),
     FAMILIES.map((f) => h("div", { class: "family" },
       h("h3", {}, stitch(f.kinds[0]), f.name),
-      f.kinds.map((k) => h("a", { class: kind === k ? "on" : "", href: href({ kind: k, state, q }), "aria-current": kind === k ? "true" : false, title: KINDS[k].says },
+      f.kinds.map((k) => h("a", { class: kind === k ? "on" : "", href: href({ ...here, kind: k }), "aria-current": kind === k ? "true" : false, title: KINDS[k].says },
         KINDS[k].plural, " ", h("b", {}, count(k)), h("small", {}, KINDS[k].science))))),
   );
 
-  const ask = h("form", { class: "ask", role: "search", onsubmit: (e) => { e.preventDefault(); location.hash = href({ kind, state, q: e.target.q.value.trim() }); } },
+  const ask = h("form", { class: "ask", role: "search", onsubmit: (e) => { e.preventDefault(); location.hash = href({ ...here, q: e.target.q.value.trim() }); } },
     h("input", { name: "q", type: "search", value: q, placeholder: "Ask your memory", "aria-label": "Ask your memory" }),
     h("button", {}, "Ask"));
 
   const states = h("div", { class: "filters", role: "group", "aria-label": "State" },
-    STATE_FILTERS.map((s) => h("a", { class: state === s.id ? "on" : "", href: href({ kind, state: s.id, q }), "aria-current": state === s.id ? "true" : false, title: STATES[s.id]?.says }, s.name)));
+    STATE_FILTERS.map((s) => h("a", { class: state === s.id ? "on" : "", href: href({ ...here, state: s.id }), "aria-current": state === s.id ? "true" : false, title: STATES[s.id]?.says }, s.name)));
+
+  const views = h("div", { class: "filters", role: "group", "aria-label": "View" },
+    [{ id: "", name: "Thread" }, { id: "weave", name: "Weave" }].map((v) =>
+      h("a", { class: view === v.id ? "on" : "", href: href({ ...here, view: v.id, subject: "" }), "aria-current": view === v.id ? "true" : false }, v.name)));
 
   const days = new Map();
   for (const m of memories) {
@@ -63,14 +71,15 @@ export async function mindView(ctx, params) {
   return h("div", { class: "page mind" },
     h("div", { class: "mind-side" }, h("h1", {}, "Mind"), map),
     h("div", { class: "mind-main" },
-      ask, states,
+      ask, h("div", { class: "filter-rows" }, views, states),
       kind ? h("p", { class: "lede" }, h("b", {}, KINDS[kind].plural), ` (${KINDS[kind].science}). `, KINDS[kind].says) : "",
       q ? h("p", { class: "muted" }, `${memories.length} ${memories.length === 1 ? "memory matches" : "memories match"} “${q}”, best match first.`) : "",
-      thread),
+      view === "weave" ? weave(memories, ctx, { subject, href: (p) => href({ ...here, ...p }) }) : thread),
   );
 }
 
-export async function memoryView(ctx, id) {
+export async function memoryView(ctx, id, params = new URLSearchParams()) {
+  const marked = params.get("subject");
   const { memory: m, versions, derived_from, derived_into, events } = await api(`/v1/mind/${id}`);
   const err = h("div", { class: "err", role: "alert" });
   const mine = m.owner_id === ctx.me.id;
@@ -87,6 +96,9 @@ export async function memoryView(ctx, id) {
     fact("True from", m.valid_from && when(m.valid_from)),
     fact("True until", m.valid_to && when(m.valid_to)),
     fact("Who was there", audience(m, ctx)),
+    fact("About", (m.subject_ids ?? []).length
+      ? m.subject_ids.map((id, i) => [i ? ", " : "", id === marked ? h("mark", {}, id === ctx.me.id ? "you" : ctx.name(id)) : id === ctx.me.id ? "you" : ctx.name(id)])
+      : ""),
     fact("Came from", [SOURCES[m.source_type] ?? m.source_type, m.agent_id ? `, written by ${ctx.name(m.agent_id)}` : "",
       (m.source_refs ?? []).map((s) => h("code", {}, ` ${s.resource_server}:${s.resource_id}`))]),
     fact("Sensitivity", m.classification),

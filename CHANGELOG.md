@@ -21,6 +21,7 @@ All notable changes are listed here, built from Conventional Commit messages. Th
 - web app with Ramble mode, the mind view and settings, replacing the single-page dashboard
 - docs site on GitHub Pages, built from the Markdown in this repository
 - traces: a memory is its gist plus the other forms it is kept in. `remember` takes `traces` (exact words, a later gist, or a pointer to where the thing is), `recall` returns the gist and takes `verbatim` for the exact words, and a pointer is recalled only where every viewer can read what it points at
+- native Android app (`android/`, Jetpack Compose): sign in to a server, Ramble, Mind with the thread and the weave, a memory's whole story with correct, trust and forget, and read-only settings
 
 ### Bug Fixes
 

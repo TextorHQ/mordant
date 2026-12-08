@@ -240,7 +240,7 @@ The design skills in [`.claude/skills`](../.claude/skills/README.md) check layou
 
 ## Not done yet
 
-- The weave is built on the web only (`src/http/public/weave.js`).
+- The weave is built on the web (`src/http/public/weave.js`) and on Android (`android/app/src/main/kotlin/app/mordant/MindScreen.kt`), not yet on iOS.
 - The cut-offs between the four depths of strength are a first guess: never recalled, once or twice, three to nine times, and ten or more or in the last day. They need real recall data.
 - Few memories name a subject yet, so the weave has few columns. Agents are now told to set `subject_ids`.
 - A field's border is `line`, which is 1.29:1 on paper. The field is told apart by its `raised` fill and its label. If that is too faint in use, the border moves to `muted`.

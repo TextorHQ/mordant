@@ -41,7 +41,7 @@ export const RememberInput = z.object({
 export type RememberInput = z.input<typeof RememberInput>;
 
 export const RecallInput = z.object({
-  query: z.string().max(1_000).default("").describe("Words to search for. Empty returns the most recent memories."),
+  query: z.string().max(1_000).default("").describe("What you want to know, as a question or as words. Memories that share any word match, best first. Empty returns the most recent."),
   channel_id: ChannelId,
   kinds: z.array(z.enum(WORLD_KINDS)).optional(),
   limit: z.number().int().min(1).max(100).default(10),
@@ -134,6 +134,15 @@ const VISIBLE_TO_PERSON = `(
       select 1 from resource_access ra
       where ra.tenant_id = m.tenant_id and ra.principal_id = $2
         and ra.resource_server = s->>'resource_server' and ra.resource_id = s->>'resource_id'))`;
+
+/**
+ * Turns the text in parameter `n` into a search that matches a memory sharing any of its words.
+ * Results are ranked by how much they share. So a question in plain words finds its answer, and
+ * nobody has to pick keywords. Null when the text has no words worth searching for.
+ */
+const anyWord = (n: number) =>
+  `select case when numnode(q) = 0 then null else replace(q::text, '&', '|')::tsquery end as q
+   from (select plainto_tsquery('english', $${n}) as q) words`;
 
 type Channel = { id: string; kind: ChannelKind; memberIds: string[] };
 
@@ -304,7 +313,7 @@ export class Memories {
     const maxRank = publicOnly ? 0 : classificationRank(caller.details.max_classification);
     return q.query<RecalledMemory>(
       `with viewers as (select unnest($3::uuid[]) as pid),
-            tsq as (select case when $4 = '' then null else websearch_to_tsquery('english', $4) end as q)
+            tsq as (${anyWord(4)})
        select m.id, m.kind, m.content_text as content, m.classification, m.source_type,
               m.recorded_at, m.valid_from, m.valid_to, m.confidence, m.payload,
               coalesce(ts_rank(m.search, tsq.q), 0)::float8 as score
@@ -479,7 +488,7 @@ export class Memories {
   async mind(person: Viewer, raw: MindInput = {}): Promise<MindMemory[]> {
     const input = MindInput.parse(raw);
     return this.db.query<MindMemory>(
-      `with tsq as (select case when $3 = '' then null else websearch_to_tsquery('english', $3) end as q)
+      `with tsq as (${anyWord(3)})
        select ${MIND_COLUMNS}
        from memory_record m cross join tsq
        join audience a on a.id = m.audience_id

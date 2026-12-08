@@ -22,7 +22,7 @@ export function load(path: string): Question[] {
 
 /**
  * How the question becomes a recall query.
- * - verbatim: the question as asked. Recall today needs every word to match.
+ * - verbatim: the question as asked. Recall matches on any of its words.
  * - any_word: the question's words joined with "or", as an agent might rewrite it.
  */
 export const ARMS = {

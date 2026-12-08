@@ -23,5 +23,6 @@ All notable changes are listed here, built from Conventional Commit messages. Th
 
 ### Bug Fixes
 
+- recall and the mind search match a memory that shares any word with the query, ranked by how much it shares; before, every word had to match, so a plain question usually found nothing
 - a candidate no longer archives the memory it supersedes until its owner promotes it
 

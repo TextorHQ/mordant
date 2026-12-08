@@ -148,7 +148,14 @@ A memory is its gist, and can also be kept in other forms. Each form is a trace.
 - Exact words are memory text, so they are serif. They are never cut off, tidied or put in quotation marks.
 - A trace has no dye and no state word. It belongs to its memory and shares that memory's state.
 - Pictures and sound are not stored yet. When they are, a picture is shown whole at the width of the text, with the gist as its text alternative. Sound gets the platform's own player and never plays by itself.
-- What was around a memory (who, where, when, why, a sense, a feeling) is written as rows of words in "About this memory". No icon stands for a sense or a feeling.
+
+### The situation
+
+What was around a memory is on its own screen, in a part named "The situation", between "About this memory" and "Also kept as". It is rows of words in sans: Where, When, What was going on, Why, How, Sensed, Felt. A row with nothing in it is left out.
+
+- After each value, in `muted`, is how it is known: "said by a person", "seen by Mordant" or "judged by the agent".
+- No icon, colour or dye stands for a sense or a feeling. A feeling is a word.
+- A list, the thread and the weave do not show the situation.
 
 ### Strength
 
@@ -256,7 +263,7 @@ The design skills in [`.claude/skills`](../.claude/skills/README.md) check layou
 
 ## Not done yet
 
-- Traces show on the web only. The Android and iOS memory screens do not list them yet.
+- Traces and the situation show on the web only. The Android and iOS memory screens do not list them yet.
 - A list does not yet say that a memory keeps its exact words.
 - The weave is built on the web (`src/http/public/weave.js`) on Android (`android/app/src/main/kotlin/app/mordant/MindScreen.kt`) and on iOS (`ios/Mordant/MindView.swift`).
 - On iOS the screen title is the navigation bar's own, in the system sans, because bars are left to the system. The serif title rule holds on the web and Android.

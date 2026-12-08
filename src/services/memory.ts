@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Db, Queryable } from "../db/index.js";
 import {
-  BadRequest, CLASSIFICATIONS, Forbidden, LimitReached, NotFound, SourceRef, SOURCE_TYPES, WRITABLE_KINDS,
+  BadRequest, CLASSIFICATIONS, Forbidden, LimitReached, MEMORY_KINDS, NotFound, SourceRef, SOURCE_TYPES, WRITABLE_KINDS,
   classificationRank, landsAsCandidate, trustFor, type Action, type Caller, type ChannelKind, type MemoryKind,
 } from "../domain.js";
 import { canonicalJson, sha256 } from "./crypto.js";
@@ -63,6 +63,61 @@ export type RecalledMemory = {
   payload: Record<string, unknown>;
   score: number;
 };
+
+/** A person looking at their own mind. Not an agent, and not acting in a channel. */
+export type Viewer = { id: string; tenantId: string };
+
+export const MEMORY_STATUSES = ["candidate", "active", "contested", "faded", "archived"] as const;
+
+export const MindInput = z.object({
+  query: z.string().max(1_000).default(""),
+  kinds: z.array(z.enum(MEMORY_KINDS)).optional(),
+  statuses: z.array(z.enum(MEMORY_STATUSES)).optional(),
+  limit: z.number().int().min(1).max(500).default(50),
+  offset: z.number().int().min(0).default(0),
+});
+export type MindInput = z.input<typeof MindInput>;
+
+export type MindMemory = {
+  id: string;
+  kind: string;
+  status: string;
+  content: string;
+  payload: Record<string, unknown>;
+  classification: string;
+  source_type: string;
+  source_trust: string;
+  source_refs: unknown[];
+  recorded_at: string;
+  valid_from: string | null;
+  valid_to: string | null;
+  superseded_by: string | null;
+  derived_from: string[];
+  owner_id: string;
+  agent_id: string | null;
+  writer_id: string;
+  confidence: number | null;
+  recall_count: number;
+  last_recalled_at: string | null;
+  audience_kind: string;
+  audience_member_ids: string[] | null;
+};
+
+const MIND_COLUMNS = `m.id, m.kind, m.status, m.content_text as content, m.payload, m.classification,
+  m.source_type, m.source_trust, m.source_refs, m.recorded_at, m.valid_from, m.valid_to, m.superseded_by,
+  m.derived_from, m.owner_id, m.agent_id, m.writer_id, m.confidence, m.recall_count, m.last_recalled_at,
+  a.kind as audience_kind,
+  (select array_agg(am.principal_id) from audience_member am where am.audience_id = m.audience_id) as audience_member_ids`;
+
+/** The recall rule for one viewer, $2: in the audience, and able to read every source now. */
+const VISIBLE_TO_PERSON = `(
+    a.kind = 'public'
+    or exists (select 1 from audience_member am where am.audience_id = m.audience_id and am.principal_id = $2))
+  and not exists (
+    select 1 from jsonb_array_elements(m.source_refs) s where not exists (
+      select 1 from resource_access ra
+      where ra.tenant_id = m.tenant_id and ra.principal_id = $2
+        and ra.resource_server = s->>'resource_server' and ra.resource_id = s->>'resource_id'))`;
 
 type Channel = { id: string; kind: ChannelKind; memberIds: string[] };
 
@@ -313,6 +368,71 @@ export class Memories {
       }
     }
     return { forgotten: removed };
+  }
+
+  /**
+   * The mind view: every memory one person may see for themselves, in any state.
+   * Superseded, faded and candidate memories are all here. Nothing is hidden.
+   * The viewer is the signed-in person alone, so the check is the recall rule with one viewer:
+   * they were in the audience, and they can still read every source.
+   */
+  async mind(person: Viewer, raw: MindInput = {}): Promise<MindMemory[]> {
+    const input = MindInput.parse(raw);
+    return this.db.query<MindMemory>(
+      `with tsq as (select case when $3 = '' then null else websearch_to_tsquery('english', $3) end as q)
+       select ${MIND_COLUMNS}
+       from memory_record m cross join tsq
+       join audience a on a.id = m.audience_id
+       where m.tenant_id = $1 and m.status <> 'tombstoned' and ${VISIBLE_TO_PERSON}
+         and ($4::text[] is null or m.kind = any($4::text[]))
+         and ($5::text[] is null or m.status = any($5::text[]))
+         and (tsq.q is null or m.search @@ tsq.q)
+       order by coalesce(ts_rank(m.search, tsq.q), 0) desc, m.recorded_at desc
+       limit $6 offset $7`,
+      [person.tenantId, person.id, input.query.trim(), input.kinds ?? null, input.statuses ?? null, input.limit, input.offset],
+    );
+  }
+
+  /**
+   * One memory with its whole story: the versions before and after it, what it was built from,
+   * what was built from it, and every ledger event that touched it.
+   * Missing and not-visible both answer "not found".
+   */
+  async mindItem(person: Viewer, id: string) {
+    const visible = (ids: string[]) =>
+      this.db.query<MindMemory>(
+        `select ${MIND_COLUMNS} from memory_record m join audience a on a.id = m.audience_id
+         where m.tenant_id = $1 and m.id = any($3::uuid[]) and ${VISIBLE_TO_PERSON}
+         order by m.recorded_at`,
+        [person.tenantId, person.id, ids],
+      );
+    const [memory] = await visible([id]);
+    if (!memory || memory.status === "tombstoned") throw new NotFound();
+
+    // Every version in this memory's chain, older and newer, through superseded_by.
+    const chain = await this.db.query<{ id: string }>(
+      `with recursive chain as (
+         select id, superseded_by from memory_record where tenant_id = $1 and id = $2
+         union
+         select r.id, r.superseded_by from memory_record r join chain c
+           on r.tenant_id = $1 and (r.superseded_by = c.id or r.id = c.superseded_by)
+       ) select id from chain`,
+      [person.tenantId, id],
+    );
+    const derived = await this.db.query<{ id: string }>(
+      "select id from memory_record where tenant_id = $1 and derived_from && array[$2]::uuid[]",
+      [person.tenantId, id],
+    );
+    const [versions, derivedFrom, derivedInto, events] = await Promise.all([
+      visible(chain.map((r) => r.id)),
+      visible(memory.derived_from),
+      visible(derived.map((r) => r.id)),
+      this.db.query<{ seq: string; at: string; actor_id: string | null; op: string; detail: unknown }>(
+        "select seq, at, actor_id, op, detail from event_log where tenant_id = $1 and record_id = $2 order by seq",
+        [person.tenantId, id],
+      ),
+    ]);
+    return { memory, versions, derived_from: derivedFrom, derived_into: derivedInto, events };
   }
 
   /** Owner review: every memory in the account, including candidates waiting for promotion. */

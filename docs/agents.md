@@ -55,6 +55,15 @@ curl -X DELETE "$URL/v1/memories/$ID" -H "Authorization: Bearer $TOKEN"
 
 Recall answers carry `context_hash`, the SHA-256 of exactly what was returned, which matches the audit log.
 
+People can look at their own memory with a session token. Agents can't use these routes:
+
+```sh
+# Everything you may see, in any state. Filter with query, kinds and statuses.
+curl "$URL/v1/mind?kinds=fact&statuses=archived" -H "Authorization: Bearer $SESSION"
+# One memory with its versions, sources and ledger events.
+curl "$URL/v1/mind/$ID" -H "Authorization: Bearer $SESSION"
+```
+
 ## Grants
 
 `authorization_details` follows the RFC 9396 shape:

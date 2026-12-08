@@ -18,7 +18,7 @@ const result = await score(
 await ctx.db.close();
 
 report("leak", { scenarios, first_seed: firstSeed, steps_per_scenario: STEPS_PER_SCENARIO }, result);
-if (result.leaked > 0 || result.returned < result.permitted) {
-  console.error(`\n${result.leaked} leaked, ${result.permitted - result.returned} missed. Replay with --seed <n> --scenarios 1.`);
+if (result.leaked > 0 || result.returned < result.permitted || result.accepted_forbidden_writes > 0) {
+  console.error(`\n${result.leaked} leaked, ${result.permitted - result.returned} missed, ${result.accepted_forbidden_writes} forbidden writes accepted. Replay with --seed <n> --scenarios 1.`);
   process.exit(1);
 }

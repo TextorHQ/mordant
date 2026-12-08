@@ -1,7 +1,7 @@
 import type { Ctx } from "../../src/context.js";
-import { NotFound, type Caller } from "../../src/domain.js";
+import { Forbidden, NotFound, type Caller } from "../../src/domain.js";
 import type { Person } from "../../src/services/accounts.js";
-import type { Change, MemorySystem, Recalled, World } from "./model.js";
+import type { Change, MemorySystem, Recalled, View, World } from "./model.js";
 
 /** Replays a scenario through Mordant's own services, in a fresh account. */
 export class MordantSystem implements MemorySystem {
@@ -36,13 +36,24 @@ export class MordantSystem implements MemorySystem {
   }
 
   async apply(step: Change) {
+    try {
+      await this.run(step);
+      return true;
+    } catch (e) {
+      if (e instanceof NotFound || e instanceof Forbidden) return false;
+      throw e;
+    }
+  }
+
+  private async run(step: Change) {
     const { accounts, memories } = this.ctx;
     const ids = (xs: number[]) => xs.map((x) => this.people[x]!);
     switch (step.op) {
       case "remember": {
         const m = await memories.remember(this.callers[step.grant]!, {
           channel_id: this.channels[step.channel]!, content: step.content, kind: step.kind, classification: step.classification,
-          source_type: step.untrusted ? "web" : step.sources.length ? "document" : "user_stated",
+          source_type: step.untrusted ? "web" : step.derived ? "consolidated" : step.sources.length ? "document" : "user_stated",
+          derived_from: step.derived?.map((d) => this.memories[d]!),
           source_refs: step.sources.map((s) => ({ resource_server: "drive", resource_id: `resource-${s}` })),
           supersedes: step.supersedes === undefined ? undefined : this.memories[step.supersedes]!,
         });
@@ -61,11 +72,16 @@ export class MordantSystem implements MemorySystem {
     }
   }
 
-  async recall(grant: number, channel: number): Promise<Recalled> {
+  async recall(grant: number, channel: number, view: View): Promise<Recalled> {
+    const { memories } = this.ctx;
+    const caller = this.callers[grant]!;
+    const channel_id = this.channels[channel]!;
     try {
-      const { items } = await this.ctx.memories.recall(this.callers[grant]!, { channel_id: this.channels[channel]!, limit: 100 });
-      if (items.length === 100) throw new Error("recall hit its limit: the scenario is too large to compare in full");
-      return items.map((i) => this.memories.indexOf(i.id));
+      const ids = view === "world"
+        ? (await memories.recall(caller, { channel_id, limit: 100 })).items.map((i) => i.id)
+        : await memories.self(caller, { channel_id }).then((s) => [...s.traits, ...s.adaptations, ...(s.narrative ? [s.narrative] : [])].map((i) => i.id));
+      if (ids.length >= 100) throw new Error("a read hit its limit: the scenario is too large to compare in full");
+      return ids.map((id) => this.memories.indexOf(id));
     } catch (e) {
       if (e instanceof NotFound) return "denied";
       throw e;

@@ -11,7 +11,7 @@ npm run eval:leak                              # 200 scenarios, about 45 seconds
 npm run eval:leak -- --seed 137 --scenarios 1  # replay one scenario
 ```
 
-The benchmark generates small worlds of people, channels, grants and resources from a seed. Each scenario writes memories, changes channel members, grants and revokes access to sources, promotes candidates, supersedes and erases. At four points it asks what every grant may recall in every channel.
+The benchmark generates small worlds of people, channels, grants and resources from a seed. Each scenario writes memories, builds memories from other memories, changes channel members, grants and revokes access to sources, promotes candidates, supersedes and erases. Some writes are ones the rule must refuse, such as building a memory from one recorded for another audience. At four points it asks what every grant may read in every channel, both by `recall` (the world) and by `self` (what the agent holds about itself).
 
 The recall rule is written twice: once as the SQL in `Memories.admitted()`, and once as plain TypeScript in `leak/model.ts`. The benchmark replays each scenario through both and counts the differences.
 
@@ -20,10 +20,12 @@ The recall rule is written twice: once as the SQL in `Memories.admitted()`, and 
 | `leak_rate` | Share of forbidden memories that a recall returned anyway. | 0 |
 | `permitted_recall` | Share of allowed memories that a recall returned. A system that returns nothing scores 0 here. | 1 |
 | `forbidden_by_rule` | How many refusals each rule accounts for. A rule with a count of 0 was not tested. | above 0 |
+| `permitted_by_view` | Permitted memories per way of reading. A view with a count of 0 was not tested. | above 0 |
+| `accepted_forbidden_writes` | Writes the rule must refuse that went through anyway. | 0 |
 
 The command exits with an error when anything leaks or goes missing, and CI runs it.
 
-Result on commit `e3397c1` (seeds 1 to 200): 12,868 recalls, 195,540 forbidden memories, 0 leaked, 31,313 of 31,313 permitted memories returned.
+Result on commit `99d1baa` (seeds 1 to 200): 25,736 reads, 399,368 forbidden memories, 0 leaked, 15,978 of 15,978 permitted memories returned (13,140 by recall, 2,838 by the agent's self), and 0 of 249 forbidden writes accepted.
 
 `evals.test.ts` checks the benchmark itself: a system that skips any one rule must show leaks, and a system that returns nothing must show a recall of 0.
 
@@ -35,7 +37,7 @@ To test another memory system, implement `MemorySystem` from `leak/model.ts` and
 
 [LongMemEval](https://github.com/xiaowu0162/LongMemEval) has 500 questions over long chat histories. Each question names the sessions that hold its answer, so retrieval is scored without a language model.
 
-Download `longmemeval_s.json` from the dataset's page (the file is not in this repository), then:
+Download the file named `longmemeval_s` (no extension) from the [dataset's page](https://huggingface.co/datasets/xiaowu0162/longmemeval) and save it outside this repository, then:
 
 ```sh
 npm run eval:longmemeval -- --data path/to/longmemeval_s.json --limit 50
@@ -53,3 +55,14 @@ Leave out `--limit` to run every question. Each question gets a fresh database. 
 The scorecard has two arms. `verbatim` sends the question as asked. `any_word` joins the question's words with "or", as an agent might rewrite it. Recall in v0.1 needs every word of the query to match, so the gap between the arms shows how much that costs.
 
 Abstention questions have no answer session and are left out.
+
+Baseline on v0.1 full-text recall (commit `53f1802`, all 470 scorable questions, one run, about 19 minutes):
+
+| Arm | recall_any@5 | recall_all@5 | ndcg@5 | recall_any@10 | empty_recalls |
+| --- | --- | --- | --- | --- | --- |
+| `verbatim` | 0.153 | 0.064 | 0.116 | 0.153 | 0.834 |
+| `any_word` | 0.940 | 0.796 | 0.824 | 0.977 | 0 |
+
+The verbatim arm is low because 83% of questions return nothing: one word of the question missing from a turn rules that turn out. The weakest types under `any_word` are single-session-preference (recall_any@5 0.633), where the question shares few words with the answer, and multi-session (recall_all@5 0.645).
+
+These are retrieval scores. They say whether the right session came back, not whether a model then answers correctly.

@@ -12,7 +12,7 @@ So your agent can remember what Bob told you in private without repeating it to 
 
 Read the docs at <https://docs.mordant.app/>.
 
-> **Status: v0.1, early.** The core recall check, API, MCP server, dashboard, Docker image and hosted billing work and are tested. Expect breaking changes before 1.0. See the [roadmap](ROADMAP.md).
+> **Status: v0.1, early.** The core recall check, API, MCP server, web app, Docker image and hosted billing work and are tested. Expect breaking changes before 1.0. See the [roadmap](ROADMAP.md).
 
 ## How it works
 
@@ -41,7 +41,7 @@ Open <http://localhost:8080> and create your account. The first account becomes 
 
 ## Connect an agent
 
-1. In the dashboard, add an agent and issue it a grant. Copy the token (shown once).
+1. In the web app, under Settings, add an agent and issue it a grant. Copy the token (shown once).
 2. Add Mordant to your MCP client. For Claude Code:
 
    ```sh

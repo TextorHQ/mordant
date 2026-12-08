@@ -115,10 +115,19 @@ describe("self-hosted HTTP API", () => {
     expect((await call("POST", "/v1/recall", agentToken, { query: "" })).status).toBe(401);
   });
 
-  it("serves the dashboard", async () => {
+  it("serves the web app and every file it loads", async () => {
     const res = await app.request("/");
     expect(res.status).toBe(200);
-    expect(await res.text()).toContain("<title>Mordant</title>");
+    const html = await res.text();
+    expect(html).toContain("<title>Mordant</title>");
+    const wanted = new Map([["/app.css", "text/css"], ["/favicon.svg", "image/svg+xml"]]);
+    for (const m of ["app", "ui", "ramble", "mind", "settings"]) wanted.set(`/${m}.js`, "text/javascript");
+    for (const [path, type] of wanted) {
+      const asset = await app.request(path);
+      expect(asset.status, path).toBe(200);
+      expect(asset.headers.get("content-type"), path).toContain(type);
+    }
+    expect((await app.request("/../../package.json")).status).toBe(404);
   });
 });
 

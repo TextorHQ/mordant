@@ -1,0 +1,76 @@
+// Ramble: say what is on your mind and keep it. Each ramble is stored whole, as an episode.
+import { api, day, fill, guard, h, time } from "./ui.js";
+
+const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
+
+export async function rambleView(ctx) {
+  const mine = ctx.channels.filter((c) => c.member_ids.includes(ctx.me.id) && c.kind !== "public");
+  const justMe = mine.find((c) => c.kind === "owner_only") ?? mine[0];
+  const err = h("div", { class: "err", role: "alert" });
+  const kept = h("div", { class: "thread", "aria-live": "polite" });
+
+  const text = h("textarea", {
+    id: "ramble-text", rows: "7", placeholder: "Say what's on your mind. Don't tidy it.", "aria-label": "Your ramble", required: true, maxlength: "20000",
+  });
+  const where = h("select", { "aria-label": "Who was there" },
+    mine.map((c) => h("option", { value: c.id, selected: c.id === justMe?.id }, c.kind === "owner_only" ? "Just me" : c.name)));
+
+  let listening = null;
+  const mic = Recognition
+    ? h("button", { type: "button", class: "ghost", "aria-pressed": "false", title: "Uses your browser's speech recognition. Your browser may send audio to its own service.",
+        onclick: () => {
+          if (listening) return listening.stop();
+          const rec = new Recognition();
+          rec.continuous = true;
+          rec.interimResults = false;
+          rec.lang = navigator.language;
+          rec.onresult = (e) => {
+            for (let i = e.resultIndex; i < e.results.length; i++) {
+              const said = e.results[i][0].transcript.trim();
+              if (said) text.value = `${text.value}${text.value && !/\s$/.test(text.value) ? " " : ""}${said}`;
+            }
+          };
+          rec.onerror = (e) => { err.textContent = e.error === "not-allowed" ? "The microphone is blocked for this page." : `Speech stopped: ${e.error}.`; };
+          rec.onend = () => { listening = null; mic.textContent = "Speak"; mic.setAttribute("aria-pressed", "false"); };
+          rec.start();
+          listening = rec;
+          mic.textContent = "Stop listening";
+          mic.setAttribute("aria-pressed", "true");
+        } }, "Speak")
+    : null;
+
+  const drawKept = async () => {
+    const recent = (await api("/v1/mind?kinds=episode&limit=100")).filter((m) => m.payload?.mode === "ramble" && m.writer_id === ctx.me.id).slice(0, 12);
+    fill(kept,
+      recent.length ? h("h2", {}, "Lately") : "",
+      recent.map((m) => h("a", { class: `knot ${m.status === "archived" ? "past" : ""}`, href: `#/mind/${m.id}` },
+        h("span", { class: "mark f-experience", "aria-hidden": "true" }),
+        h("span", { class: "knot-meta" }, `${day(m.recorded_at)}, ${time(m.recorded_at)}`),
+        h("span", { class: "knot-text" }, m.content))),
+    );
+  };
+
+  const form = h("form", { class: "ramble", onsubmit: guard(err, async () => {
+      listening?.stop();
+      await api("/v1/memories", { method: "POST", body: { content: text.value.trim(), kind: "episode", channel_id: where.value, source_type: "user_stated", payload: { mode: "ramble" } } });
+      text.value = "";
+      text.focus();
+      await drawKept();
+    }) },
+    text,
+    h("div", { class: "row" },
+      h("button", {}, "Keep it"),
+      mic,
+      mine.length > 1 ? h("label", { class: "inline" }, "Who was there ", where) : "",
+    ),
+    err,
+  );
+
+  await drawKept();
+  return h("div", { class: "page narrow" },
+    h("h1", {}, "Ramble"),
+    h("p", { class: "lede" }, "Think out loud. Each ramble is kept whole, as an episode: what you said, when, and who was there."),
+    form,
+    kept,
+  );
+}

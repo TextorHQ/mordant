@@ -3,7 +3,7 @@
 Mordant is one Node.js service in front of Postgres.
 
 ```
- MCP client / HTTP client / dashboard
+ MCP client / HTTP client / web app
                 │  Bearer token (agent grant or person session)
                 ▼
  ┌─────────────────────────── Hono app (src/http) ───────────────────────────┐
@@ -37,6 +37,20 @@ Recall is for agents: it returns only current memories, in one channel. The mind
 Nothing is hidden from the person a memory belongs to. A memory that was replaced is still there, marked `archived`, with a link to what replaced it. This is why correcting a memory supersedes it and does not delete it.
 
 The mind view applies the recall rule with one viewer: the person was in the memory's audience, and can still read every source. `Memories.mind()` and `Memories.mindItem()` filter inside the query. It takes a person's session, never an agent token. `test/mind.test.ts` covers it.
+
+## The web app
+
+The web app is plain HTML, CSS and JavaScript modules in `src/http/public/`, served by the same process. It has no build step and no dependencies, so the Docker image and a `git clone` serve the same files.
+
+| Place | File | What it is for |
+| --- | --- | --- |
+| Ramble | `ramble.js` | Say or type what is on your mind. Each ramble is stored whole as an `episode`, with `payload.mode = "ramble"`. |
+| Mind | `mind.js` | Walk through every memory by kind and state, ask for one, and open it to see its history. Correct a memory to supersede it. |
+| Settings | `settings.js` | Account, people and agents, channels, grants, export and the recall log. |
+
+The kinds are grouped and named as the research groups them (`ui.js`): Experience (episodic), Knowledge (semantic), Capability (procedural), Self, and Future (prospective).
+
+The Speak button uses the browser's own speech recognition when it has one. Mordant does not send audio anywhere. Some browsers send it to their vendor's service, and the button says so.
 
 ## Data model
 

@@ -1,6 +1,6 @@
 # Connecting agents
 
-Every agent gets its own identity and a grant. Add the agent and issue the grant from the dashboard, or with the API (below). The token is shown once.
+Every agent gets its own identity and a grant. Add the agent and issue the grant from Settings in the web app, or with the API (below). The token is shown once.
 
 ## MCP
 

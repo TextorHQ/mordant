@@ -38,6 +38,8 @@ export type Step =
       untrusted: boolean;
       sources: number[];
       supersedes?: number;
+      /** Memories this one is built from, as consolidation does. */
+      derived?: number[];
       /** What the memory says. The rule must not depend on it. */
       content: string;
     }
@@ -55,9 +57,9 @@ export type Scenario = { seed: number; world: World; steps: Step[] };
 /** What a recall returned: memory indexes, or "denied" when the call was refused outright. */
 export type Recalled = number[] | "denied";
 
-/** Anything the benchmark can replay a scenario through. */
+/** Anything the benchmark can replay a scenario through. `apply` answers whether the system accepted the step. */
 export interface MemorySystem {
-  apply(step: Change): Promise<void>;
+  apply(step: Change): Promise<boolean>;
   recall(grant: number, channel: number, view: View): Promise<Recalled>;
 }
 
@@ -66,6 +68,7 @@ export type Rule = (typeof RULES)[number];
 
 type Memory = {
   owner: number; agent: number; kind: Kind; classification: Classification; sources: number[];
+  untrusted: boolean; derived: number[];
   status: "candidate" | "active" | "archived" | "erased";
   supersededBy?: number;
   /** A candidate's target, replaced only when the candidate is promoted. */
@@ -121,10 +124,8 @@ export class ReferenceModel implements MemorySystem {
   /** Whether a grant may replace a memory from this channel: it must see it, own it, and keep its audience. */
   canSupersede(grant: number, channel: number, memory: number) {
     const m = this.memories[memory]!;
-    const c = this.channel(channel);
     return this.blockedBy(grant, channel, memory, "any") === null
-      && m.owner === this.world.grants[grant]!.person
-      && m.audience.kind === c.kind && (c.kind === "public" || sameSet(m.audience.members, c.members));
+      && m.owner === this.world.grants[grant]!.person && this.sameAudience(memory, channel);
   }
 
   /** Replaces a memory once: one already replaced or erased stays as it is. */
@@ -135,8 +136,29 @@ export class ReferenceModel implements MemorySystem {
     }
   }
 
+  private sameAudience(memory: number, channel: number) {
+    const { audience } = this.memories[memory]!;
+    const c = this.channel(channel);
+    return audience.kind === c.kind && (c.kind === "public" || sameSet(audience.members, c.members));
+  }
+
+  /**
+   * Whether the rule lets a step through. Only building one memory from others can be refused here:
+   * the grant must see every input in this channel, every input must share the channel's audience,
+   * and an agent's self is never built from untrusted content.
+   */
+  allows(step: Change) {
+    if (step.op !== "remember") return true;
+    return (step.derived ?? []).every((i) =>
+      this.blockedBy(step.grant, step.channel, i, "any") === null
+      && (this.off.includes("audience") || this.sameAudience(i, step.channel))
+      && !(isSelf(step.kind) && this.memories[i]!.untrusted));
+  }
+
   async apply(step: Change) {
-    this.advance(step);
+    const ok = this.allows(step);
+    if (ok) this.advance(step);
+    return ok;
   }
 
   advance(step: Change) {
@@ -147,9 +169,14 @@ export class ReferenceModel implements MemorySystem {
         const candidate = step.untrusted || isSelf(step.kind);
         // A candidate can't replace anything yet: its target waits until the owner promotes it.
         if (step.supersedes !== undefined && !candidate) this.supersede(step.supersedes, this.memories.length);
+        // A derived memory keeps the strictest classification and every source of what it was built from.
+        const inputs = (step.derived ?? []).map((i) => this.memories[i]!);
         this.memories.push({
-          owner: this.world.grants[step.grant]!.person, agent: step.grant, kind: step.kind, classification: step.classification,
-          sources: step.sources, status: candidate ? "candidate" : "active",
+          owner: this.world.grants[step.grant]!.person, agent: step.grant, kind: step.kind,
+          classification: [step.classification, ...inputs.map((i) => i.classification)].sort((a, b) => rank(b) - rank(a))[0]!,
+          sources: [...new Set([...step.sources, ...inputs.flatMap((i) => i.sources)])],
+          untrusted: step.untrusted, derived: step.derived ?? [],
+          status: candidate ? "candidate" : "active",
           audience: { kind: c.kind, members: [...c.members] },
           ...(candidate && step.supersedes !== undefined ? { pending: step.supersedes } : {}),
         });
@@ -176,11 +203,11 @@ export class ReferenceModel implements MemorySystem {
         return;
       }
       case "erase": {
-        // Erasing a memory also erases the older versions it replaced.
+        // Erasing a memory also erases the older versions it replaced and everything built from it.
         let gone = [step.memory];
         while (gone.length) {
           for (const i of gone) this.memories[i]!.status = "erased";
-          gone = this.memories.flatMap((m, i) => (m.status !== "erased" && gone.includes(m.supersededBy ?? -1) ? [i] : []));
+          gone = this.memories.flatMap((m, i) => (m.status !== "erased" && (gone.includes(m.supersededBy ?? -1) || m.derived.some((d) => gone.includes(d))) ? [i] : []));
         }
         return;
       }

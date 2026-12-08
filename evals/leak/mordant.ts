@@ -1,5 +1,5 @@
 import type { Ctx } from "../../src/context.js";
-import { NotFound, type Caller } from "../../src/domain.js";
+import { Forbidden, NotFound, type Caller } from "../../src/domain.js";
 import type { Person } from "../../src/services/accounts.js";
 import type { Change, MemorySystem, Recalled, View, World } from "./model.js";
 
@@ -36,13 +36,24 @@ export class MordantSystem implements MemorySystem {
   }
 
   async apply(step: Change) {
+    try {
+      await this.run(step);
+      return true;
+    } catch (e) {
+      if (e instanceof NotFound || e instanceof Forbidden) return false;
+      throw e;
+    }
+  }
+
+  private async run(step: Change) {
     const { accounts, memories } = this.ctx;
     const ids = (xs: number[]) => xs.map((x) => this.people[x]!);
     switch (step.op) {
       case "remember": {
         const m = await memories.remember(this.callers[step.grant]!, {
           channel_id: this.channels[step.channel]!, content: step.content, kind: step.kind, classification: step.classification,
-          source_type: step.untrusted ? "web" : step.sources.length ? "document" : "user_stated",
+          source_type: step.untrusted ? "web" : step.derived ? "consolidated" : step.sources.length ? "document" : "user_stated",
+          derived_from: step.derived?.map((d) => this.memories[d]!),
           source_refs: step.sources.map((s) => ({ resource_server: "drive", resource_id: `resource-${s}` })),
           supersedes: step.supersedes === undefined ? undefined : this.memories[step.supersedes]!,
         });

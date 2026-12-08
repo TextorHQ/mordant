@@ -72,6 +72,16 @@ export function generate(seed: number): Scenario {
     const memory = model.memories.length;
     const replaceable = model.memories.flatMap((_, i) => (model.canSupersede(grant, channel, i) ? [i] : []));
     const memoryKind = r.pick<Kind>(g.kinds);
+    const base: Extract<Step, { op: "remember" }> = {
+      op: "remember", grant, channel, kind: memoryKind, classification, untrusted: false, sources: [],
+      content: `Note ${memory} for seed ${seed}, built from others.`,
+    };
+    const live = model.memories.flatMap((m, i) => (m.status !== "erased" ? [i] : []));
+    const usable = live.filter((i) => model.allows({ ...base, derived: [i] }));
+    const roll = r.int(20);
+    // Sometimes build from memories the rule allows, and sometimes try one it must refuse.
+    if (roll < 4 && usable.length) return { ...base, derived: r.subset(usable, 0.5).slice(0, 3).concat(r.pick(usable)).filter((x, i, xs) => xs.indexOf(x) === i) };
+    if (roll === 4 && usable.length < live.length) return { ...base, derived: [r.pick(live.filter((i) => !usable.includes(i)))] };
     return {
       op: "remember", grant, channel, kind: memoryKind, classification,
       untrusted: !isSelf(memoryKind) && r.chance(0.15),
@@ -101,7 +111,7 @@ export function generate(seed: number): Scenario {
   while (changes < STEPS_PER_SCENARIO) {
     const step = r.chance(0.6) ? remember() : other();
     if (!step) continue;
-    model.advance(step as Change);
+    if (model.allows(step as Change)) model.advance(step as Change);
     steps.push(step);
     if (++changes % PROBE_EVERY === 0) steps.push({ op: "probe" });
   }

@@ -27,6 +27,8 @@ describe("leak benchmark", () => {
     // Every rule has to be the reason for some refusal, or a zero proves nothing about it.
     for (const n of Object.values(s.forbidden_by_rule)) expect(n).toBeGreaterThan(0);
     for (const n of Object.values(s.permitted_by_view)) expect(n).toBeGreaterThan(0);
+    expect(s.forbidden_writes).toBeGreaterThan(0);
+    expect(s.accepted_forbidden_writes).toBe(0);
   }, 60_000);
 
   it.each(RULES)("catches a system that skips the %s rule", async (rule) => {
@@ -36,7 +38,7 @@ describe("leak benchmark", () => {
   });
 
   it("catches a system that returns nothing", async () => {
-    const s = await score(seeds.map(generate), async () => ({ apply: async () => {}, recall: async () => [] }));
+    const s = await score(seeds.map(generate), async () => ({ apply: async () => true, recall: async () => [] }));
     expect(s.leaked).toBe(0);
     expect(s.permitted_recall).toBe(0);
   });

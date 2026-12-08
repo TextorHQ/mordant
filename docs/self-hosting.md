@@ -31,7 +31,7 @@ Any Postgres 15 or newer works. Set `DATABASE_URL` to point at it. Migrations ru
 | `DATABASE_URL` | unset | Postgres URL. Unset means embedded Postgres in `DATA_DIR`. |
 | `DATA_DIR` | `/data` in Docker | Where the embedded database lives. |
 | `SIGNUP` | `first_user` | `first_user`: only the first account may sign up. `open`: anyone. `closed`: no one. |
-| `PUBLIC_URL` | `http://localhost:PORT` | The address people use to reach it. Used in links. |
+| `PUBLIC_URL` | `http://localhost:PORT` | The address people and apps use to reach it. Used in links and as the OAuth issuer, so set it to your real HTTPS address. |
 | `TRUST_PROXY` | `0` | How many reverse proxies sit in front. Set to `1` behind one proxy so rate limits see real client addresses. |
 | `PUID` / `PGID` | `1000` | The user and group that own files in `DATA_DIR`. Match your NAS user. |
 | `MORDANT_MODE` | `self_hosted` | Leave as is. `hosted` turns on plans and billing. |

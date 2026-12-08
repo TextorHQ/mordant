@@ -77,13 +77,13 @@ export async function settingsView(ctx) {
 
     h("section", {},
       h("h2", {}, "Agent grants"),
-      h("p", { class: "muted" }, "A grant lets one agent act for you. The token is shown once. Point any MCP client at ", h("code", {}, `${location.origin}/mcp`), "."),
+      h("p", { class: "muted" }, "A grant lets one agent act for you. Add ", h("code", {}, `${location.origin}/mcp`), " as a connector in Claude, ChatGPT, Grok or any MCP client and sign in there. Or make a token here; it is shown once."),
       tokenBox,
       table( h("tr", {}, h("th", {}, "Agent"), h("th", {}, "Allows"), h("th", {}, "Token"), h("th", {}, "Last used"), h("th", {})),
         grants.map((g) => h("tr", {},
           h("td", {}, name(g.agent_id)),
           h("td", {}, `${g.details.actions.join(", ")} · ${g.details.kinds.join(", ")} · ≤ ${g.details.max_classification}`),
-          h("td", {}, h("code", {}, `${g.token_prefix}…`)),
+          h("td", {}, g.client_name ? `signed in from ${g.client_name}` : h("code", {}, `${g.token_prefix}…`)),
           h("td", {}, g.revoked_at ? "revoked" : g.last_used_at ? new Date(g.last_used_at).toLocaleString() : "never"),
           h("td", {}, g.revoked_at ? "" : h("button", { class: "ghost", onclick: act("DELETE", `/v1/grants/${g.id}`) }, "Revoke"))))),
       agents.length ? h("form", { class: "row", onsubmit: guard(async (e) => {

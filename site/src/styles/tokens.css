@@ -1,0 +1,20 @@
+/* The palette and type of the Mordant dashboard, shared by the landing page and the docs. */
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(#fbf8f2, #17150f);
+  --ink: light-dark(#1d1b16, #ece6da);
+  --muted: light-dark(#6b6457, #a59d8f);
+  --line: light-dark(#e4ddd0, #3a352d);
+  --raised: light-dark(#f3eee4, #201d16);
+  --accent: light-dark(#7a3b12, #e09a62);
+  --accent-low: light-dark(#f1e2d3, #3b2515);
+  --accent-high: light-dark(#55280b, #f4cba6);
+  --on-accent: light-dark(#fbf8f2, #17150f);
+  --ok: light-dark(#2f6b3a, #7cc48a);
+  --bad: light-dark(#9b2c2c, #e58a8a);
+  --font-serif: ui-serif, "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }

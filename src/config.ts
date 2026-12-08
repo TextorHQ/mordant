@@ -1,0 +1,58 @@
+import { z } from "zod";
+
+const Env = z.object({
+  PORT: z.coerce.number().int().default(8080),
+  /** "self_hosted" runs without billing and unlimited plans. "hosted" enables sign-up and Stripe plans. */
+  MORDANT_MODE: z.enum(["self_hosted", "hosted"]).default("self_hosted"),
+  /** Postgres URL. When unset, Mordant runs embedded Postgres (PGlite) in DATA_DIR. */
+  DATABASE_URL: z.string().optional(),
+  DATA_DIR: z.string().default("./data"),
+  /**
+   * Who may sign up. "first_user" lets only the first account in (the admin), then closes.
+   * "open" lets anyone create an account. "closed" turns sign-up off.
+   */
+  SIGNUP: z.enum(["first_user", "open", "closed"]).optional(),
+  PUBLIC_URL: z.string().url().optional(),
+  /** How many reverse proxies sit in front of Mordant. Their X-Forwarded-For entries are trusted. */
+  TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+  STRIPE_SECRET_KEY: z.string().optional(),
+  STRIPE_WEBHOOK_SECRET: z.string().optional(),
+  STRIPE_PRICE_PRO: z.string().optional(),
+  STRIPE_PRICE_TEAM: z.string().optional(),
+  LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
+});
+
+export type Config = {
+  port: number;
+  mode: "self_hosted" | "hosted";
+  databaseUrl: string | undefined;
+  dataDir: string;
+  signup: "first_user" | "open" | "closed";
+  publicUrl: string;
+  trustProxy: number;
+  stripe:
+    | { secretKey: string; webhookSecret: string; prices: { pro?: string; team?: string } }
+    | undefined;
+};
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const e = Env.parse(env);
+  const stripe =
+    e.STRIPE_SECRET_KEY && e.STRIPE_WEBHOOK_SECRET
+      ? {
+          secretKey: e.STRIPE_SECRET_KEY,
+          webhookSecret: e.STRIPE_WEBHOOK_SECRET,
+          prices: { pro: e.STRIPE_PRICE_PRO, team: e.STRIPE_PRICE_TEAM },
+        }
+      : undefined;
+  return {
+    port: e.PORT,
+    mode: e.MORDANT_MODE,
+    databaseUrl: e.DATABASE_URL,
+    dataDir: e.DATA_DIR,
+    signup: e.SIGNUP ?? (e.MORDANT_MODE === "hosted" ? "open" : "first_user"),
+    publicUrl: e.PUBLIC_URL ?? `http://localhost:${e.PORT}`,
+    trustProxy: e.TRUST_PROXY,
+    stripe,
+  };
+}

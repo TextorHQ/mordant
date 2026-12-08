@@ -1,0 +1,35 @@
+import { afterAll, beforeAll, expect, it } from "vitest";
+import type { Ctx } from "../src/context.js";
+import { CHANNEL_KINDS, CLASSIFICATIONS, MEMORY_KINDS, SOURCE_TYPES } from "../src/domain.js";
+import { PLAN_IDS } from "../src/services/plans.js";
+import { testContext } from "./helpers.js";
+
+let ctx: Ctx;
+beforeAll(async () => {
+  ctx = await testContext();
+});
+afterAll(() => ctx.db.close());
+
+/** Every value TypeScript accepts must also pass the database's check constraint, and nothing else. */
+it.each([
+  ["memory_record", "kind", MEMORY_KINDS],
+  ["memory_record", "source_type", SOURCE_TYPES],
+  ["channel", "kind", CHANNEL_KINDS],
+  ["tenant", "plan", PLAN_IDS],
+] as const)("%s.%s matches its TypeScript enum", async (table, column, values) => {
+  const [row] = await ctx.db.query<{ def: string }>(
+    `select string_agg(pg_get_constraintdef(c.oid), ' ') as def
+     from pg_constraint c join pg_class t on t.oid = c.conrelid
+     where t.relname = $1 and c.contype = 'c' and pg_get_constraintdef(c.oid) like '%' || $2 || '%'`,
+    [table, column],
+  );
+  const inDb = [...row!.def.matchAll(/'([a-z_0-9]+)'::text/g)].map((m) => m[1]).sort();
+  expect(inDb).toEqual([...values].sort());
+});
+
+it("ranks classifications in the same order as TypeScript", async () => {
+  for (const [i, c] of CLASSIFICATIONS.entries()) {
+    const [r] = await ctx.db.query<{ n: number }>("select classification_rank($1) as n", [c]);
+    expect(r!.n).toBe(i);
+  }
+});

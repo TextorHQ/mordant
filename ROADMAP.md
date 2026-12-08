@@ -1,0 +1,54 @@
+# Roadmap
+
+Live status is on the [project board](https://github.com/TextorHQ/mordant/projects) and in [milestones](https://github.com/TextorHQ/mordant/milestones). This page explains the direction. Each item links to its issue once filed.
+
+## Goal
+
+Memory that agents can rely on and people can trust: not locked to one vendor, scoped so each person only hears what they may already know, and auditable. Run it yourself or use the hosted service; both run the same code.
+
+## v0.1 — foundation (now)
+
+- Recall check inside the search: audience, live sources, grant
+- Episode, fact, intent; candidates for untrusted writes
+- Hash-chained ledger and recall audit
+- REST + MCP, dashboard, export
+- Docker image (embedded or external Postgres)
+- Hosted plans and Stripe billing
+
+## v0.2 — trustworthy recall
+
+- Hybrid search: embeddings (pgvector) fused with full-text by reciprocal rank fusion, with an abstain signal
+- Recall-time confidence and fading (retrieval strength)
+- Point-in-time recall ("what did the agent know on date X")
+- Published multi-arch image on GHCR with signed releases
+- Leak benchmark harness (PiSAs- and MemLeak-style cases) in CI
+
+## v0.3 — standard identity
+
+- OAuth 2.1 authorization server for MCP clients (Protected Resource Metadata, RFC 9728; Resource Indicators, RFC 8707)
+- Token exchange (RFC 8693) with `sub` = person and `act` = agent, `authorization_details` (RFC 9396), DPoP (RFC 9449)
+- Sign in with OpenID Connect; bring your own IdP
+- Step-up for restricted memories (RFC 9470)
+
+## v0.4 — enterprise authorization
+
+- AuthZEN 1.0 PDP adapter; OpenFGA and SpiceDB backends for source and membership checks
+- Shared Signals / CAEP receiver for real-time revocation
+- SCIM provisioning, org admin roles, retention policies
+- Subject access, correction and deletion requests with receipts
+
+## v0.5 — memory that learns safely
+
+- Consolidation ("sleep") job: per-audience summaries, contradiction detection, labels joined from every input
+- Belief, schema and skill kinds; declassification as an explicit, logged act
+- Trait, adaptation and narrative kinds with drift bands and persona probes
+
+## Hosted service
+
+- Production deployment, status page, backups with point-in-time recovery
+- Usage metering and billing portal polish
+- Data residency options
+
+## Design background
+
+The design comes from two research notes, summarized in [docs/architecture.md](docs/architecture.md): how the brain sorts memory and how agent memory products compare, and how to authorize recall with today's identity standards (OAuth token exchange, AuthZEN, OpenFGA, CAEP, information-flow labels).

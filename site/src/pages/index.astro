@@ -1,0 +1,144 @@
+---
+import "../styles/tokens.css";
+import "../styles/landing.css";
+
+const base = import.meta.env.BASE_URL;
+const repo = "https://github.com/TextorHQ/mordant";
+const doc = (slug: string) => `${base}${slug}/`;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mordant: memory your agents can rely on</title>
+    <meta
+      name="description"
+      content="Open-source memory for any AI agent, scoped to whoever is listening. Run it yourself with Docker or connect any MCP client."
+    />
+    <link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
+  </head>
+  <body>
+    <header class="nav wrap">
+      <a class="wordmark" href={base}>Mordant</a>
+      <nav aria-label="Main">
+        <a href={doc("self-hosting")}>Docs</a>
+        <a href={repo}>GitHub</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero wrap" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <h1 id="hero-title">Memory your agents can rely on</h1>
+          <p class="lede">Shared memory for any agent, scoped to whoever is listening.</p>
+          <div class="actions">
+            <a class="button" href={doc("self-hosting")}>Run it yourself</a>
+            <a class="quiet" href={doc("agents")}>Connect an agent</a>
+          </div>
+        </div>
+
+        <figure class="demo" aria-labelledby="demo-caption">
+          <figcaption id="demo-caption">Try the rule</figcaption>
+          <blockquote class="memory">
+            <p>Bob is leaving the company in March.</p>
+            <footer>Told in your direct chat with Bob. Audience: you and Bob.</footer>
+          </blockquote>
+          <fieldset class="rooms">
+            <legend>Your agent answers in</legend>
+            <label><input type="radio" name="room" value="direct" checked /> Chat with Bob</label>
+            <label><input type="radio" name="room" value="group" /> Team chat with Alice and Bob</label>
+          </fieldset>
+          <p class="verdict" data-room="direct">
+            <strong class="ok">Recalled.</strong> Everyone listening, you and Bob, heard it first hand.
+          </p>
+          <p class="verdict" data-room="group">
+            <strong class="bad">Not found.</strong> Alice wasn’t there when Bob said it, so the agent never sees it.
+          </p>
+        </figure>
+      </section>
+
+      <section class="band wrap" aria-labelledby="rule-title">
+        <h2 id="rule-title">One rule, checked inside the search</h2>
+        <div class="band-body">
+          <p class="rule">
+            An agent may recall a memory only if every person who will see its answer could already see it, and the
+            agent’s grant covers it.
+          </p>
+          <dl class="checks">
+            <div>
+              <dt>Audience</dt>
+              <dd>The server freezes who was in the room when a memory was stored.</dd>
+            </div>
+            <div>
+              <dt>Sources</dt>
+              <dd>A memory drawn from a document follows that document’s permissions, live.</dd>
+            </div>
+            <div>
+              <dt>Grant</dt>
+              <dd>Each agent acts for one person, limited by action, kind and classification.</dd>
+            </div>
+            <div>
+              <dt>Silence</dt>
+              <dd>Missing and forbidden both answer “not found”, so nothing leaks by its absence.</dd>
+            </div>
+          </dl>
+          <a class="more" href={doc("architecture")}>How recall is checked</a>
+        </div>
+      </section>
+
+      <section class="band wrap" aria-labelledby="run-title">
+        <h2 id="run-title">Run it on your own hardware</h2>
+        <div class="band-body">
+          <p>One container with embedded Postgres, or bring your own. A laptop, a server or a NAS will do.</p>
+          <pre><code>curl -O https://raw.githubusercontent.com/TextorHQ/mordant/main/docker-compose.yml
+docker compose up -d</code></pre>
+          <p class="note">No release is tagged yet. Until then, clone the repository and run <code>docker compose up -d --build</code>.</p>
+          <a class="more" href={doc("self-hosting")}>Self-hosting guide</a>
+        </div>
+      </section>
+
+      <section class="band wrap" aria-labelledby="agents-title">
+        <h2 id="agents-title">Plug in any agent that speaks MCP</h2>
+        <div class="band-body">
+          <p>Each agent gets its own token and four tools. No vendor owns your memory, and you can export it all as JSON.</p>
+          <pre><code>claude mcp add --transport http mordant http://localhost:8080/mcp \
+  --header "Authorization: Bearer mdt_agent_..."</code></pre>
+          <dl class="tools">
+            <div><dt><code>recall</code></dt><dd>Search what everyone in the channel may see.</dd></div>
+            <div><dt><code>remember</code></dt><dd>Store an episode, a fact or an intent.</dd></div>
+            <div><dt><code>forget</code></dt><dd>Delete a memory and all that came from it.</dd></div>
+            <div><dt><code>list_channels</code></dt><dd>List the rooms the agent can answer in.</dd></div>
+          </dl>
+          <a class="more" href={doc("agents")}>Connect agents</a>
+        </div>
+      </section>
+
+      <section class="band wrap" aria-labelledby="open-title">
+        <h2 id="open-title">Built in the open</h2>
+        <div class="band-body">
+          <p>
+            Mordant is at version 0.1 and changing fast. The roadmap, the issues and the reasons behind each choice
+            are public. It is licensed under AGPL-3.0, so you can run, change and self-host it freely.
+          </p>
+          <ul class="links">
+            <li><a href={doc("roadmap")}>Roadmap</a></li>
+            <li><a href={doc("contributing")}>Contributing</a></li>
+            <li><a href={`${repo}/issues`}>Issues</a></li>
+          </ul>
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot wrap">
+      <span class="wordmark">Mordant</span>
+      <ul class="links">
+        <li><a href={doc("self-hosting")}>Docs</a></li>
+        <li><a href={repo}>GitHub</a></li>
+        <li><a href={doc("security")}>Security</a></li>
+        <li><a href={`${repo}/blob/main/LICENSE`}>AGPL-3.0</a></li>
+      </ul>
+    </footer>
+  </body>
+</html>

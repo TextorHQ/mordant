@@ -1,0 +1,38 @@
+# Keeps the issue queue tidy. A scheduled agent routine does the deeper triage
+# (reproducing bugs, asking for details, suggesting labels); see docs/maintaining.md.
+name: triage
+on:
+  issues:
+    types: [opened, reopened]
+  schedule:
+    - cron: "17 6 * * *"
+permissions:
+  issues: write
+jobs:
+  label-new:
+    if: github.event_name == 'issues'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Add needs-triage when no maintainer label is set
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.issue.number }}
+          LABELS: ${{ join(github.event.issue.labels.*.name, ',') }}
+        run: |
+          case ",$LABELS," in
+            *,needs-triage,*|*,triaged,*) exit 0 ;;
+          esac
+          gh issue edit "$NUMBER" --repo "$GITHUB_REPOSITORY" --add-label needs-triage
+  stale:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/stale@v9
+        with:
+          only-labels: needs-info
+          days-before-stale: 14
+          days-before-close: 7
+          stale-issue-message: "This issue has been waiting on more information for two weeks. It will close in 7 days unless someone adds details."
+          close-issue-message: "Closing for now since we couldn't get the details we need. Comment with them and we'll reopen."
+          days-before-pr-stale: -1
+          days-before-pr-close: -1

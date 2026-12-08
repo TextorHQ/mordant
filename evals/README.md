@@ -36,7 +36,7 @@ To test another memory system, implement `MemorySystem` from `leak/model.ts` and
 
 [LongMemEval](https://github.com/xiaowu0162/LongMemEval) has 500 questions over long chat histories. Each question names the sessions that hold its answer, so retrieval is scored without a language model.
 
-Download `longmemeval_s.json` from the dataset's page (the file is not in this repository), then:
+Download the file named `longmemeval_s` (no extension) from the [dataset's page](https://huggingface.co/datasets/xiaowu0162/longmemeval) and save it outside this repository, then:
 
 ```sh
 npm run eval:longmemeval -- --data path/to/longmemeval_s.json --limit 50
@@ -54,3 +54,14 @@ Leave out `--limit` to run every question. Each question gets a fresh database. 
 The scorecard has two arms. `verbatim` sends the question as asked. `any_word` joins the question's words with "or", as an agent might rewrite it. Recall in v0.1 needs every word of the query to match, so the gap between the arms shows how much that costs.
 
 Abstention questions have no answer session and are left out.
+
+Baseline on v0.1 full-text recall (commit `53f1802`, all 470 scorable questions, one run, about 19 minutes):
+
+| Arm | recall_any@5 | recall_all@5 | ndcg@5 | recall_any@10 | empty_recalls |
+| --- | --- | --- | --- | --- | --- |
+| `verbatim` | 0.153 | 0.064 | 0.116 | 0.153 | 0.834 |
+| `any_word` | 0.940 | 0.796 | 0.824 | 0.977 | 0 |
+
+The verbatim arm is low because 83% of questions return nothing: one word of the question missing from a turn rules that turn out. The weakest types under `any_word` are single-session-preference (recall_any@5 0.633), where the question shares few words with the answer, and multi-session (recall_all@5 0.645).
+
+These are retrieval scores. They say whether the right session came back, not whether a model then answers correctly.

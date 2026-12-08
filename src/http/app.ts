@@ -247,6 +247,7 @@ export function createApp(ctx: Ctx) {
   // ---- memory (agents and people) ----
   app.post("/v1/memories", authAny, async (c) => c.json(await ctx.memories.remember(c.get("caller"), await c.req.json()), 201));
   app.get("/v1/self", authAny, async (c) => c.json(await ctx.memories.self(c.get("caller"), { channel_id: c.req.query("channel_id") })));
+  app.post("/v1/consolidate", authAny, async (c) => c.json(await ctx.memories.consolidate(c.get("caller"), await c.req.json())));
   app.post("/v1/recall", authAny, async (c) => c.json(await ctx.memories.recall(c.get("caller"), await c.req.json())));
   app.delete("/v1/memories/:id", authAny, async (c) =>
     c.json(await ctx.memories.forget(c.get("caller"), { id: idParam(c), ...ForgetInput.pick({ channel_id: true, reason: true }).parse(c.req.query()) })),

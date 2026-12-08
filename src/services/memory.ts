@@ -393,6 +393,17 @@ export class Memories {
     );
   }
 
+  /** How many memories the person may see, by kind and state. The map of the mind. */
+  async mindSummary(person: Viewer) {
+    return this.db.query<{ kind: string; status: string; n: number }>(
+      `select m.kind, m.status, count(*)::int as n
+       from memory_record m join audience a on a.id = m.audience_id
+       where m.tenant_id = $1 and m.status <> 'tombstoned' and ${VISIBLE_TO_PERSON}
+       group by m.kind, m.status order by m.kind, m.status`,
+      [person.tenantId, person.id],
+    );
+  }
+
   /**
    * One memory with its whole story: the versions before and after it, what it was built from,
    * what was built from it, and every ledger event that touched it.

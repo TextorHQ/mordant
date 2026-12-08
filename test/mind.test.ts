@@ -115,6 +115,13 @@ describe("mind over HTTP", () => {
     expect(one.status).toBe(200);
     expect(((await one.json()) as { versions: unknown[] }).versions.length).toBe(2);
 
+    const summary = await get("/v1/mind/summary", session);
+    const counts = (await summary.json()) as { kind: string; status: string; n: number }[];
+    const all = (await (await get("/v1/mind?limit=500", session)).json()) as unknown[];
+    expect(counts.reduce((n, r) => n + r.n, 0)).toBe(all.length);
+    expect(counts).toContainEqual({ kind: "fact", status: "archived", n: 1 });
+
+    expect((await get("/v1/mind/summary", w.grant.token)).status).toBe(401);
     expect((await get("/v1/mind", w.grant.token)).status).toBe(401);
     expect((await get("/v1/mind?kinds=nonsense", session)).status).toBe(400);
   });

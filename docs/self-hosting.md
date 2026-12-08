@@ -46,7 +46,7 @@ Agents send bearer tokens, so put Mordant behind HTTPS before exposing it beyond
 
 ## Backups
 
-- **Embedded:** stop the container and copy `./data`. Or, while running, export from the dashboard.
+- **Embedded:** stop the container and copy `./data`. Or, while running, export from Settings in the web app.
 - **Postgres:** `pg_dump` as usual.
 
 Check the audit chain at any time:

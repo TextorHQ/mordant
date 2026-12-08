@@ -1,0 +1,116 @@
+// Settings: the account, people and agents, channels, grants and the recall log.
+import { api, formData, guard as sharedGuard, h } from "./ui.js";
+
+/** A just-issued token, kept across one redraw so it survives the refresh. */
+let shownToken = null;
+
+/** Tables scroll sideways on narrow screens instead of the page. */
+const table = (...rows) => h("div", { class: "scroll" }, h("table", {}, ...rows));
+
+export async function settingsView(ctx) {
+  const { me, people, channels } = ctx;
+  if (me.role === "member") return h("div", { class: "page" }, h("h1", {}, "Settings"), h("p", { class: "muted" }, "Only the account's owner and admins can change settings."));
+  const [grants, billing, decisions] = await Promise.all([api("/v1/grants"), api("/v1/billing"), api("/v1/admin/decisions?limit=20")]);
+  const name = (id) => people.find((p) => p.id === id)?.display_name ?? id.slice(0, 8);
+  const persons = people.filter((p) => p.kind === "person");
+  const agents = people.filter((p) => p.kind === "agent");
+  const reload = () => ctx.redraw();
+  const err = h("div", { class: "err", role: "alert" });
+  const guard = (fn) => sharedGuard(err, fn);
+  const act = (method, path) => guard(async () => { await api(path, { method }); reload(); });
+  const tokenBox = h("div", {}, shownToken ?? []);
+  shownToken = null;
+  const lim = (n) => n == null ? "∞" : n.toLocaleString();
+
+  return h("div", { class: "page" },
+    h("h1", {}, "Settings"),
+    err,
+    h("section", {},
+      h("h2", {}, "Account"),
+      h("div", { class: "stats" },
+        h("div", {}, h("b", {}, billing.plan_name), "plan"),
+        h("div", {}, h("b", {}, `${billing.usage.memories} / ${lim(billing.limits.memories)}`), "memories"),
+        h("div", {}, h("b", {}, `${billing.usage.agents} / ${lim(billing.limits.agents)}`), "agents"),
+        h("div", {}, h("b", {}, `${billing.usage.people} / ${lim(billing.limits.people)}`), "people"),
+      ),
+      billing.billing_enabled ? h("form", { class: "row" },
+        h("button", { onclick: guard(async () => { location.href = (await api("/v1/billing/checkout", { method: "POST", body: { plan: "pro" } })).url; }) }, "Upgrade to Pro"),
+        h("button", { class: "ghost", onclick: guard(async () => { location.href = (await api("/v1/billing/checkout", { method: "POST", body: { plan: "team" } })).url; }) }, "Upgrade to Team"),
+        h("button", { class: "ghost", onclick: guard(async () => { location.href = (await api("/v1/billing/portal", { method: "POST" })).url; }) }, "Manage billing"),
+      ) : "",
+      h("form", { class: "row" },
+        h("button", { class: "ghost", onclick: guard(async () => {
+          const data = await api("/v1/admin/export");
+          const a = h("a", { href: URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" })), download: "mordant-export.json" });
+          a.click();
+        }) }, "Export all memories"),
+        h("button", { class: "ghost", onclick: guard(async () => { const v = await api("/v1/admin/ledger/verify"); err.textContent = v.intact ? "Ledger intact." : `Ledger broken at event ${v.first_broken_seq}.`; }) }, "Verify ledger"),
+      ),
+    ),
+
+    h("section", {},
+      h("h2", {}, "People and agents"),
+      h("p", { class: "muted" }, "People are who your agents talk with. Each agent gets its own identity and its own grant."),
+      table( h("tr", {}, h("th", {}, "Name"), h("th", {}, "Kind"), h("th", {}, "ID")),
+        people.map((p) => h("tr", {}, h("td", {}, p.display_name, p.role === "owner" ? " (you)" : ""), h("td", {}, p.kind), h("td", {}, h("code", {}, p.id))))),
+      h("form", { class: "row", onsubmit: guard(async (e) => { const b = formData(e.target); await api("/v1/principals", { method: "POST", body: b }); reload(); }) },
+        h("input", { name: "display_name", placeholder: "Name", "aria-label": "Name", required: true }),
+        h("select", { name: "kind", "aria-label": "Kind" }, h("option", { value: "agent" }, "Agent"), h("option", { value: "person" }, "Person")),
+        h("button", {}, "Add")),
+    ),
+
+    h("section", {},
+      h("h2", {}, "Channels"),
+      h("p", { class: "muted" }, "A channel is where an agent talks. A memory recorded there is only recalled where everyone present was also there."),
+      table( h("tr", {}, h("th", {}, "Name"), h("th", {}, "Kind"), h("th", {}, "Members"), h("th", {}, "ID")),
+        channels.map((c) => h("tr", {}, h("td", {}, c.name), h("td", {}, h("span", { class: "pill" }, c.kind)), h("td", {}, c.member_ids.map(name).join(", ")), h("td", {}, h("code", {}, c.id))))),
+      h("form", { class: "row", onsubmit: guard(async (e) => {
+          const f = e.target;
+          const member_ids = [...f.querySelectorAll("input[type=checkbox]:checked")].map((x) => x.value);
+          await api("/v1/channels", { method: "POST", body: { name: f.name.value, kind: f.kind.value, member_ids } }); reload();
+        }) },
+        h("input", { name: "name", placeholder: "Channel name", "aria-label": "Channel name", required: true }),
+        h("select", { name: "kind", "aria-label": "Channel kind" }, ["group", "direct", "org", "public"].map((k) => h("option", { value: k }, k))),
+        persons.filter((p) => p.id !== me.id).map((p) => h("label", {}, h("input", { type: "checkbox", value: p.id }), " ", p.display_name)),
+        h("button", {}, "Create")),
+    ),
+
+    h("section", {},
+      h("h2", {}, "Agent grants"),
+      h("p", { class: "muted" }, "A grant lets one agent act for you. The token is shown once. Point any MCP client at ", h("code", {}, `${location.origin}/mcp`), "."),
+      tokenBox,
+      table( h("tr", {}, h("th", {}, "Agent"), h("th", {}, "Allows"), h("th", {}, "Token"), h("th", {}, "Last used"), h("th", {})),
+        grants.map((g) => h("tr", {},
+          h("td", {}, name(g.agent_id)),
+          h("td", {}, `${g.details.actions.join(", ")} · ${g.details.kinds.join(", ")} · ≤ ${g.details.max_classification}`),
+          h("td", {}, h("code", {}, `${g.token_prefix}…`)),
+          h("td", {}, g.revoked_at ? "revoked" : g.last_used_at ? new Date(g.last_used_at).toLocaleString() : "never"),
+          h("td", {}, g.revoked_at ? "" : h("button", { class: "ghost", onclick: act("DELETE", `/v1/grants/${g.id}`) }, "Revoke"))))),
+      agents.length ? h("form", { class: "row", onsubmit: guard(async (e) => {
+          const f = e.target;
+          const out = await api("/v1/grants", { method: "POST", body: {
+            agent_id: f.agent.value, default_channel_id: f.channel.value || undefined,
+            authorization_details: { actions: f.forget.checked ? ["recall", "remember", "forget"] : ["recall", "remember"], kinds: ["episode", "fact", "intent"], max_classification: f.max.value },
+          } });
+          const cfg = { mcpServers: { mordant: { type: "http", url: `${location.origin}/mcp`, headers: { Authorization: `Bearer ${out.token}` } } } };
+          shownToken = [h("p", {}, h("b", {}, "Copy this now. It won't be shown again.")), h("pre", {}, out.token), h("p", { class: "muted" }, "MCP client config:"), h("pre", {}, JSON.stringify(cfg, null, 2))];
+          reload();
+        }) },
+        h("select", { name: "agent", "aria-label": "Agent" }, agents.map((a) => h("option", { value: a.id }, a.display_name))),
+        h("select", { name: "channel", "aria-label": "Default channel" }, channels.filter((c) => c.member_ids.includes(me.id)).map((c) => h("option", { value: c.id }, `default: ${c.name}`))),
+        h("select", { name: "max", "aria-label": "Highest classification" }, ["internal", "public", "confidential", "restricted"].map((k) => h("option", { value: k }, `up to ${k}`))),
+        h("label", {}, h("input", { type: "checkbox", name: "forget" }), " may forget"),
+        h("button", {}, "Issue token")) : h("p", { class: "muted" }, "Add an agent above to issue a grant."),
+    ),
+
+    h("section", {},
+      h("h2", {}, "Recent recalls"),
+      h("p", { class: "muted" }, "Every recall is logged with who would see the answer and exactly what was admitted."),
+      table( h("tr", {}, h("th", {}, "When"), h("th", {}, "Agent"), h("th", {}, "Viewers"), h("th", {}, "Query"), h("th", {}, "Admitted")),
+        decisions.map((d) => h("tr", {},
+          h("td", {}, new Date(d.at).toLocaleString()), h("td", {}, name(d.actor_id)), h("td", {}, d.viewer_ids.map(name).join(", ")),
+          h("td", {}, d.query || "—"), h("td", {}, String(d.admitted_ids.length))))),
+    ),
+  );
+}
+

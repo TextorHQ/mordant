@@ -186,7 +186,7 @@ The agent proposes a change with `remember`. It waits as a candidate until a per
 
 ### Skills
 
-A skill is how to do something: the steps for a task that comes up again. Mordant keeps each one as a `SKILL.md` file in the [Agent Skills](https://agentskills.io) format, the format Claude, Codex and ChatGPT read. A skill belongs to the person, not to one agent, so every agent the person uses reads the same skills.
+A skill is how to do something: the steps for a task that comes up again. Mordant keeps each one as a `SKILL.md` file in the [Agent Skills](https://agentskills.io) format, the format Claude, Codex and ChatGPT read. A skill is in the mind of whoever wrote it, like any memory (see [Minds](#minds)). An agent reads its own skills, and those of the minds its grant reads.
 
 To write a skill, `remember` a memory of kind `skill`:
 
@@ -252,11 +252,41 @@ curl "$URL/v1/mind?kinds=fact&statuses=archived" -H "Authorization: Bearer $SESS
 curl "$URL/v1/mind/$ID" -H "Authorization: Bearer $SESSION"
 # Keep a fact of yours in mind, so it stands in every brief. DELETE lets it go.
 curl -X PUT "$URL/v1/mind/$ID/kept-in-mind" -H "Authorization: Bearer $SESSION"
+# One agent's mind: what it wrote. agent=person is what you wrote yourself. The summary takes it too.
+curl "$URL/v1/mind?agent=$AGENT" -H "Authorization: Bearer $SESSION"
+# Share one memory of yours with one agent. DELETE takes it back.
+curl -X PUT "$URL/v1/mind/$ID/shares/$AGENT" -H "Authorization: Bearer $SESSION"
 ```
 
 ## Showing memory in your own app
 
 An app can show a person's mind, and a card for one memory, inside a frame, with the same views as the web app. See [Embedding Mordant](embed.md).
+
+## Minds
+
+Each agent has a mind of its own: the memories it wrote. What a person writes directly is the person's own mind. By default a grant reads every mind, as grants did before minds existed. Set `minds` in the grant to give an agent its own mind alone:
+
+```json
+{ "minds": [] }
+```
+
+A list reads the agent's own mind, always and whole, and the minds it names. Each entry names an agent by its id, or `"person"` for what the grant's person wrote directly, and may limit the kinds read from it:
+
+```json
+{ "minds": [{ "mind": "person" }, { "mind": "<agent id>", "kinds": ["fact"] }] }
+```
+
+What a list leaves out, the agent cannot read in any way: not by `recall`, `brief`, `skills`, `self`, `consolidate` or a file, and not as an association. It cannot replace, forget or build on it either. Its own writes go to its own mind.
+
+The owner shares in three ways, and each is in the ledger and can be taken back:
+
+- **A whole mind, or some kinds of it.** Change the reader's grant: `PUT /v1/grants/<id>/minds` with `{"minds": [...]}`. The token stays the same, and the change holds from the agent's next call.
+- **One memory.** `PUT /v1/mind/<memory id>/shares/<agent id>`, and `DELETE` to take it back. Only the memory's owner can, and only while they can see it. Taking it back stops it at once.
+- **One fact for every agent.** Keep it in mind (`PUT /v1/mind/<id>/kept-in-mind`). It then stands for every agent in a channel its owner reads.
+
+Sharing only widens which minds an agent reads. The recall check still decides who sees the answer, so a shared memory never reaches a channel it would not reach anyway.
+
+The person reads every mind in Mind, and can pick one. An agent that is done can be retired: `POST /v1/principals/<agent id>/retire`. Its grants are revoked at once and it gets no new ones. Its memories, the shares made to it and the ledger stay, and its mind stays readable in Mind.
 
 ## Roles
 
@@ -281,9 +311,12 @@ Holding is checked at recall. A person who gets the role recalls what the role's
   "actions": ["recall", "remember"],
   "kinds": ["episode", "fact", "intent"],
   "max_classification": "internal",
-  "channel_kinds": ["owner_only", "direct", "group"]
+  "channel_kinds": ["owner_only", "direct", "group"],
+  "minds": []
 }
 ```
+
+`minds` says whose memories the agent reads (see [Minds](#minds)). Leave it out to read every mind.
 
 Issue one with a person's session token:
 

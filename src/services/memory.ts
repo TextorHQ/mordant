@@ -12,7 +12,7 @@ import { lockTenantPlan } from "./plans.js";
 import { audienceCovers, holdsRoleOf } from "./roles.js";
 import { SkillDescription, SkillInput, SkillName, skillMd, skillOf, type Skill } from "./skill.js";
 
-export const POLICY_VERSION = "2026-12-09.audience-roles-sources-grant.v3";
+export const POLICY_VERSION = "2026-12-09.minds-audience-roles-sources-grant.v4";
 
 /** Free-text reasons end up in the ledger: bounded, with control characters removed. */
 export const Reason = z.string().max(500).transform((s) => s.replace(/[\u0000-\u001f\u007f]/g, " "));
@@ -379,8 +379,17 @@ export type Viewer = { id: string; tenantId: string };
 
 export const MEMORY_STATUSES = ["candidate", "active", "contested", "faded", "archived"] as const;
 
+/** One writer's mind, for the mind view: an agent's id, or "person" for what the signed-in person wrote directly. */
+export const MindOf = z.union([z.literal("person"), z.string().uuid()]);
+export type MindOf = z.infer<typeof MindOf>;
+
+/** Only memories of one mind: what that agent wrote, or what the person wrote directly. */
+const OF_MIND = (n: number) => `($${n}::text is null
+    or (case when $${n}::text = 'person' then m.agent_id is null and m.owner_id = $2 else m.agent_id::text = lower($${n}::text) end))`;
+
 export const MindInput = z.object({
   query: z.string().max(1_000).default(""),
+  agent: MindOf.optional(),
   kinds: z.array(z.enum(MEMORY_KINDS)).optional(),
   statuses: z.array(z.enum(MEMORY_STATUSES)).optional(),
   limit: z.number().int().min(1).max(500).default(50),
@@ -722,6 +731,8 @@ export class Memories {
 
   /**
    * The core check. Returns only memories every viewer may see, filtered inside the query:
+   * 0. mind: the grant reads the mind that wrote it (an agent always reads its own), it was shared with this agent,
+   *    or it is a fact its owner keeps in mind and the owner reads this channel;
    * 1. audience: every viewer was present when it was recorded (or the audience is public);
    * 2. sources: every viewer can read every source resource, checked now;
    * 3. grant: the kind and classification fall inside the agent's grant.
@@ -786,6 +797,15 @@ export class Memories {
          and ($18::timestamptz is null or m.recorded_at > $18)
          and ($19::timestamptz is null or m.valid_to <= $19)
          and (not $20 or (m.kept_in_mind_at is not null and m.owner_id in (select pid from viewers)))
+         -- 0. mind: a mind the grant reads (its own always), a memory shared with this agent, or a fact its owner keeps in mind here
+         and ($21::jsonb is null
+           or m.agent_id = $22::uuid
+           or exists (
+             select 1 from jsonb_array_elements($21::jsonb) e
+             where e->>'mind' = coalesce(m.agent_id::text, case when m.owner_id = $23::uuid then 'person' end)
+               and (e->'kinds' is null or e->'kinds' @> to_jsonb(m.kind)))
+           or exists (select 1 from mind_share s where s.memory_id = m.id and s.agent_id = $22::uuid)
+           or (m.kind = 'fact' and m.kept_in_mind_at is not null and m.owner_id in (select pid from viewers)))
          -- 1. audience
          and (
            a.kind = 'public'
@@ -805,7 +825,8 @@ export class Memories {
       [caller.tenantId, kinds, channel.viewerIds, opts.query.trim(), maxRank, publicOnly, opts.ids ?? null, opts.limit, opts.agentId ?? null,
         opts.ownerId ?? null, opts.unconsolidated ?? false, opts.audienceId ?? null, opts.cue?.dimension ?? null, opts.cue?.value ?? null,
         opts.skillName ?? null, opts.matchOnly ?? false, opts.subjectIds ?? null, opts.recordedAfter?.toISOString() ?? null,
-        opts.dueBefore?.toISOString() ?? null, opts.keptInMind ?? false],
+        opts.dueBefore?.toISOString() ?? null, opts.keptInMind ?? false,
+        caller.details.minds === "all" ? null : JSON.stringify(caller.details.minds), caller.agentId, caller.personId],
     );
   }
 
@@ -1078,8 +1099,8 @@ export class Memories {
 
   /**
    * What the agent knows how to do in this channel: each skill's name and description, not its instructions.
-   * Skills belong to the person, not to one agent, so every agent the person brings here reads the same ones.
-   * They pass the same recall rule as everything else.
+   * A skill is in the mind of whoever wrote it, so an agent reads its own skills and those of the minds its grant
+   * reads. They pass the same recall rule as everything else.
    */
   async skills(caller: Caller, raw: SkillsInput = {}) {
     this.requireAction(caller, "recall");
@@ -1245,23 +1266,24 @@ export class Memories {
        where m.tenant_id = $1 and m.status <> 'tombstoned' and ${VISIBLE_TO_PERSON}
          and ($4::text[] is null or m.kind = any($4::text[]))
          and ($5::text[] is null or m.status = any($5::text[]))
+         and ${OF_MIND(8)}
          and (tsq.q is null or m.search @@ tsq.q
            or exists (select 1 from memory_trace t where t.memory_id = m.id and t.search @@ tsq.q)
            or exists (select 1 from memory_cue c where c.memory_id = m.id and c.origin <> 'observed' and c.search @@ tsq.q))
        order by coalesce(ts_rank(m.search, tsq.q), 0) desc, m.recorded_at desc
        limit $6 offset $7`,
-      [person.tenantId, person.id, input.query.trim(), input.kinds ?? null, input.statuses ?? null, input.limit, input.offset],
+      [person.tenantId, person.id, input.query.trim(), input.kinds ?? null, input.statuses ?? null, input.limit, input.offset, input.agent ?? null],
     );
   }
 
-  /** How many memories the person may see, by kind and state. The map of the mind. */
-  async mindSummary(person: Viewer) {
+  /** How many memories the person may see, by kind and state, of every mind or of one. The map of the mind. */
+  async mindSummary(person: Viewer, agent?: MindOf) {
     return this.db.query<{ kind: string; status: string; n: number }>(
       `select m.kind, m.status, count(*)::int as n
        from memory_record m join audience a on a.id = m.audience_id
-       where m.tenant_id = $1 and m.status <> 'tombstoned' and ${VISIBLE_TO_PERSON}
+       where m.tenant_id = $1 and m.status <> 'tombstoned' and ${VISIBLE_TO_PERSON} and ${OF_MIND(3)}
        group by m.kind, m.status order by m.kind, m.status`,
-      [person.tenantId, person.id],
+      [person.tenantId, person.id, agent ?? null],
     );
   }
 
@@ -1296,7 +1318,7 @@ export class Memories {
       [person.tenantId, id],
     );
     const linked = await this.associationsOf(this.db, person.tenantId, [id]);
-    const [versions, derivedFrom, derivedInto, associated, events, traces, cues] = await Promise.all([
+    const [versions, derivedFrom, derivedInto, associated, events, traces, cues, sharedWith] = await Promise.all([
       visible(chain.map((r) => r.id)),
       visible(memory.derived_from),
       visible(derived.map((r) => r.id)),
@@ -1308,8 +1330,15 @@ export class Memories {
       // The memory passed the person's own check above. Nothing is hidden from them, so the content comes too.
       this.tracesOf(this.db, person.tenantId, [id], true),
       this.cuesOf(this.db, person.tenantId, [id]),
+      this.db.query<{ agent_id: string; shared_by: string; shared_at: string }>(
+        "select agent_id, shared_by, shared_at from mind_share where tenant_id = $1 and memory_id = $2 order by shared_at, agent_id",
+        [person.tenantId, id],
+      ),
     ]);
-    return { memory, traces, cues: cues.map(({ dimension, value, origin }) => ({ dimension, value, origin })), versions, derived_from: derivedFrom, derived_into: derivedInto, associated: associated.filter((a) => a.status !== "tombstoned"), events };
+    return {
+      memory, traces, cues: cues.map(({ dimension, value, origin }) => ({ dimension, value, origin })), versions, derived_from: derivedFrom, derived_into: derivedInto,
+      associated: associated.filter((a) => a.status !== "tombstoned"), events, shared_with: sharedWith,
+    };
   }
 
   /**
@@ -1335,6 +1364,36 @@ export class Memories {
       );
       await appendEvent(q, { tenantId: person.tenantId, actorId: person.id, op: on ? "keep_in_mind" : "release_from_mind", recordId: id });
       return { id, kept_in_mind_at: row!.kept_in_mind_at };
+    });
+  }
+
+  /**
+   * The owner shares one of their memories with one agent, or takes the share back. The agent then reads that memory
+   * as if its grant named the mind that wrote it. The share widens nothing else: the recall check still decides who
+   * sees the answer. Sharing needs the owner to see the memory now. Taking it back needs only that they own it, so a
+   * share never gets stuck. Setting it twice changes nothing and writes nothing.
+   */
+  async share(person: Viewer, id: string, agentId: string, on: boolean) {
+    return this.db.tx(async (q) => {
+      const [m] = await q.query<{ owner_id: string; seen: boolean }>(
+        `select m.owner_id, (${VISIBLE_TO_PERSON}) as seen from memory_record m join audience a on a.id = m.audience_id
+         where m.tenant_id = $1 and m.id = $3 and m.status <> 'tombstoned'`,
+        [person.tenantId, person.id, id],
+      );
+      // Someone else's memory, one the owner can no longer see, and one that does not exist all look the same.
+      if (!m || m.owner_id !== person.id || (on && !m.seen)) throw new NotFound();
+      const [agent] = await q.query("select 1 from principal where id = $1 and tenant_id = $2 and kind = 'agent'", [agentId, person.tenantId]);
+      if (!agent) throw new NotFound();
+      const changed = on
+        ? await q.query<{ shared_at: string }>(
+          `insert into mind_share (tenant_id, memory_id, agent_id, shared_by) values ($1, $2, $3, $4)
+           on conflict (memory_id, agent_id) do nothing returning shared_at`,
+          [person.tenantId, id, agentId, person.id])
+        : await q.query("delete from mind_share where tenant_id = $1 and memory_id = $2 and agent_id = $3 returning agent_id", [person.tenantId, id, agentId]);
+      if (changed.length) {
+        await appendEvent(q, { tenantId: person.tenantId, actorId: person.id, op: on ? "mind_share" : "mind_unshare", recordId: id, detail: { agent_id: agentId } });
+      }
+      return { memory_id: id, agent_id: agentId, shared: on };
     });
   }
 

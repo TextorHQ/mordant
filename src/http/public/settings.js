@@ -54,6 +54,10 @@ export async function settingsView(ctx) {
   const tokenBox = h("div", {}, shownToken ?? []);
   shownToken = null;
   const lim = (n) => n == null ? "∞" : n.toLocaleString();
+  // Whose memories a grant reads, in a few words. A grant made before minds reads every one.
+  const mindsWord = (minds = "all") => minds === "all" ? "reads every mind"
+    : ["reads its own mind", ...minds.map((e) => `${e.mind === "person" ? "its person's" : name(e.mind)}${e.kinds ? ` (${e.kinds.join(", ")})` : ""}`)].join(", ");
+  let retiring = null;
 
   return h("div", { class: "page" },
     h("h1", {}, "Settings"),
@@ -97,8 +101,13 @@ export async function settingsView(ctx) {
     h("section", {},
       h("h2", {}, "People and agents"),
       h("p", { class: "muted" }, "People are who your agents talk with. Each agent gets its own identity and its own grant."),
-      table( h("tr", {}, h("th", {}, "Name"), h("th", {}, "Kind"), h("th", {}, "ID")),
-        people.filter((p) => p.kind !== "role").map((p) => h("tr", {}, h("td", {}, p.display_name, p.role === "owner" ? " (you)" : ""), h("td", {}, p.kind), h("td", {}, h("code", {}, p.id))))),
+      table( h("tr", {}, h("th", {}, "Name"), h("th", {}, "Kind"), h("th", {}, "ID"), h("th", {})),
+        people.filter((p) => p.kind !== "role").map((p) => h("tr", {}, h("td", {}, p.display_name, p.role === "owner" ? " (you)" : ""), h("td", {}, p.kind), h("td", {}, h("code", {}, p.id)),
+          // Retiring a hand revokes its grants. Its memories stay, and you still read its mind. It asks before it acts.
+          h("td", {}, p.kind !== "agent" ? "" : p.active === false ? "retired" : h("button", { class: "ghost", onclick: guard(async (e) => {
+            if (retiring !== p.id) { retiring = p.id; e.currentTarget.textContent = "Yes, retire it"; return; }
+            await api(`/v1/principals/${p.id}/retire`, { method: "POST" }); reload();
+          }) }, "Retire"))))),
       h("form", { class: "row", onsubmit: guard(async (e) => { const b = formData(e.target); await api("/v1/principals", { method: "POST", body: b }); reload(); }) },
         h("input", { name: "display_name", placeholder: "Name", "aria-label": "Name", required: true }),
         h("select", { name: "kind", "aria-label": "Kind" }, h("option", { value: "agent" }, "Agent"), h("option", { value: "person" }, "Person")),
@@ -128,7 +137,7 @@ export async function settingsView(ctx) {
       table( h("tr", {}, h("th", {}, "Agent"), h("th", {}, "Allows"), h("th", {}, "Token"), h("th", {}, "Last used"), h("th", {})),
         grants.map((g) => h("tr", {},
           h("td", {}, name(g.agent_id)),
-          h("td", {}, `${g.details.actions.join(", ")} · ${g.details.kinds.join(", ")} · ≤ ${g.details.max_classification}`),
+          h("td", {}, `${g.details.actions.join(", ")} · ${g.details.kinds.join(", ")} · ≤ ${g.details.max_classification} · ${mindsWord(g.details.minds)}`),
           h("td", {}, g.client_name ? `signed in from ${g.client_name}` : h("code", {}, `${g.token_prefix}…`)),
           h("td", {}, g.revoked_at ? "revoked" : g.last_used_at ? new Date(g.last_used_at).toLocaleString() : "never"),
           h("td", {}, g.revoked_at ? "" : h("button", { class: "ghost", onclick: act("DELETE", `/v1/grants/${g.id}`) }, "Revoke"))))),
@@ -136,7 +145,10 @@ export async function settingsView(ctx) {
           const f = e.target;
           const out = await api("/v1/grants", { method: "POST", body: {
             agent_id: f.agent.value, default_channel_id: f.channel.value || undefined,
-            authorization_details: { actions: f.forget.checked ? ["recall", "remember", "forget"] : ["recall", "remember"], max_classification: f.max.value },
+            authorization_details: {
+              actions: f.forget.checked ? ["recall", "remember", "forget"] : ["recall", "remember"], max_classification: f.max.value,
+              minds: f.minds.value === "all" ? "all" : [],
+            },
           } });
           const cfg = { mcpServers: { mordant: { type: "http", url: `${location.origin}/mcp`, headers: { Authorization: `Bearer ${out.token}` } } } };
           shownToken = [h("p", {}, h("b", {}, "Copy this now. It won't be shown again.")), h("pre", {}, out.token), h("p", { class: "muted" }, "MCP client config:"), h("pre", {}, JSON.stringify(cfg, null, 2))];
@@ -145,6 +157,7 @@ export async function settingsView(ctx) {
         h("select", { name: "agent", "aria-label": "Agent" }, agents.map((a) => h("option", { value: a.id }, a.display_name))),
         h("select", { name: "channel", "aria-label": "Default channel" }, channels.filter((c) => c.member_ids.includes(me.id)).map((c) => h("option", { value: c.id }, `default: ${c.name}`))),
         h("select", { name: "max", "aria-label": "Highest classification" }, ["internal", "public", "confidential", "restricted"].map((k) => h("option", { value: k }, `up to ${k}`))),
+        h("select", { name: "minds", "aria-label": "Whose memories it reads" }, h("option", { value: "own" }, "reads its own mind"), h("option", { value: "all" }, "reads every mind")),
         h("label", {}, h("input", { type: "checkbox", name: "forget" }), " may forget"),
         h("button", {}, "Issue token")) : h("p", { class: "muted" }, "Add an agent above to issue a grant."),
     ),

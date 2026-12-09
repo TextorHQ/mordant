@@ -15,11 +15,14 @@ export class MordantSystem implements MemorySystem {
   private asked = 0;
   /** What the memories say, and how many facts there have been: the words of a brief's event, and which facts are kept in mind. */
   private said: string[] = [];
+  /** The person who owns each memory, in step with `memories`: the one who may share it. */
+  private owners: string[] = [];
   private facts = 0;
   private intents = 0;
 
   private constructor(
     private ctx: Ctx, private owner: Person, private people: string[], private roles: string[], private channels: string[], private callers: Caller[],
+    private agents: string[],
   ) {}
 
   static async create(ctx: Ctx, world: World, name: string): Promise<MordantSystem> {
@@ -39,16 +42,19 @@ export class MordantSystem implements MemorySystem {
         name: `Channel ${i}`, kind: c.kind, memberIds: [...c.members.map((m) => people[m]!), ...c.roles.map((x) => roles[x]!)],
       }));
     }
+    // Every agent exists before any grant, so a grant can name the mind of an agent made after its own.
+    const agents: string[] = [];
+    for (const i of world.grants.keys()) agents.push(await accounts.createPrincipal(owner, { kind: "agent", displayName: `Agent ${i}` }));
     const callers: Caller[] = [];
     for (const [i, g] of world.grants.entries()) {
-      const agentId = await accounts.createPrincipal(owner, { kind: "agent", displayName: `Agent ${i}` });
+      const minds = g.minds === "all" ? "all" : g.minds.map((e) => ({ ...e, mind: e.mind === "person" ? "person" : agents[e.mind]! }));
       const grant = await accounts.issueGrant(owner, {
-        agentId, personId: people[g.person]!,
-        details: { actions: g.canRemember ? ["recall", "remember"] : ["recall"], kinds: g.kinds, max_classification: g.max },
+        agentId: agents[i]!, personId: people[g.person]!,
+        details: { actions: g.canRemember ? ["recall", "remember"] : ["recall"], kinds: g.kinds, max_classification: g.max, minds },
       });
       callers.push((await accounts.callerForAgentToken(grant.token))!);
     }
-    return new MordantSystem(ctx, owner, people, roles, channels, callers);
+    return new MordantSystem(ctx, owner, people, roles, channels, callers, agents);
   }
 
   async apply(step: Change) {
@@ -94,6 +100,7 @@ export class MordantSystem implements MemorySystem {
           await this.ctx.db.query("insert into memory_association (tenant_id, from_id, to_id) values ($1, $2, $3)", [this.owner.tenantId, m.id, earlier]);
         }
         this.memories.push(m.id);
+        this.owners.push(this.callers[step.grant]!.personId);
         // Every second fact is kept in mind, set directly and whoever wrote it or whatever its state: the rule must not depend on it.
         if (step.kind === "fact" && this.facts++ % 2 === 1) {
           await this.ctx.db.query("update memory_record set kept_in_mind_at = now() where id = $1", [m.id]);
@@ -108,6 +115,9 @@ export class MordantSystem implements MemorySystem {
         return accounts.setResourceAccess(this.owner, { resourceServer: "drive", resourceId: `resource-${step.resource}`, principalIds: ids(step.readers) });
       case "promote":
         return memories.promote(this.owner.tenantId, this.owner.id, this.memories[step.memory]!);
+      case "share":
+        await memories.share({ id: this.owners[step.memory]!, tenantId: this.owner.tenantId }, this.memories[step.memory]!, this.agents[step.grant]!, step.on);
+        return;
       case "erase":
         await memories.deleteAsOwner(this.owner.tenantId, this.owner.id, this.memories[step.memory]!);
         return;

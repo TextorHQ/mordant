@@ -68,6 +68,23 @@ export const landsAsCandidate = (t: TrustTier) => t === "t4_untrusted";
 export const ACTIONS = ["recall", "remember", "forget"] as const;
 export type Action = (typeof ACTIONS)[number];
 
+/**
+ * One mind a grant reads. A mind is the memories one writer wrote: an agent (by its id), or the grant's person
+ * writing directly ("person"). `kinds` reads only those kinds from that mind.
+ */
+export const MindEntry = z.object({
+  mind: z.union([z.literal("person"), z.string().uuid().transform((id) => id.toLowerCase())]),
+  kinds: z.array(z.enum(MEMORY_KINDS)).min(1).optional(),
+}).strict();
+export type MindEntry = z.infer<typeof MindEntry>;
+
+/**
+ * Whose memories a grant reads. "all" reads every mind, as grants did before minds existed. A list reads the
+ * agent's own mind, always and whole, and the minds it names. An empty list reads the agent's own mind alone.
+ */
+export const Minds = z.union([z.literal("all"), z.array(MindEntry).max(50)]);
+export type Minds = z.infer<typeof Minds>;
+
 /** A grant's authorization_details entry (RFC 9396 shape). */
 export const GrantDetails = z.object({
   type: z.literal("mordant/memory").default("mordant/memory"),
@@ -75,8 +92,13 @@ export const GrantDetails = z.object({
   kinds: z.array(z.enum(MEMORY_KINDS)).min(1).default([...WRITABLE_KINDS]),
   max_classification: z.enum(CLASSIFICATIONS).default("internal"),
   channel_kinds: z.array(z.enum(CHANNEL_KINDS)).min(1).default([...CHANNEL_KINDS]),
+  minds: Minds.default("all"),
 });
 export type GrantDetails = z.infer<typeof GrantDetails>;
+
+/** The agent ids a minds list names. "person" names no agent. */
+export const agentsNamed = (minds: Minds): string[] =>
+  minds === "all" ? [] : [...new Set(minds.flatMap((e) => (e.mind === "person" ? [] : [e.mind])))];
 
 /** A person acting directly holds every right over memory they can see. */
 export const DIRECT_PERSON_DETAILS: GrantDetails = {
@@ -85,6 +107,7 @@ export const DIRECT_PERSON_DETAILS: GrantDetails = {
   kinds: [...MEMORY_KINDS],
   max_classification: "restricted",
   channel_kinds: [...CHANNEL_KINDS],
+  minds: "all",
 };
 
 export const SourceRef = z.object({

@@ -22,9 +22,26 @@ struct MemoryView: View {
                 header(m).threadRow()
                 actions(m).threadRow()
                 Section("About this memory") { about(m) }.threadRow()
+                if let cues = story.cues, !cues.isEmpty {
+                    Section("The situation") {
+                        ForEach(Cue.dimensions, id: \.id) { d in
+                            let of = cues.filter { $0.dimension == d.id }
+                            if !of.isEmpty { factRow(d.name) { situation(of) } }
+                        }
+                    }
+                    .threadRow()
+                }
+                if let traces = story.traces, !traces.isEmpty {
+                    Section("Also kept as") {
+                        Muted("What you read above is the gist. An agent gets the gist, and asks for these when it needs them.")
+                        ForEach(Array(traces.enumerated()), id: \.offset) { _, t in traceRow(t) }
+                    }
+                    .threadRow()
+                }
                 if story.versions.count > 1 { versions("How it changed", story.versions, current: m.id) }
                 if !story.derivedFrom.isEmpty { versions("Built from", story.derivedFrom, current: nil) }
                 if !story.derivedInto.isEmpty { versions("Built into", story.derivedInto, current: nil) }
+                if let associated = story.associated, !associated.isEmpty { versions("Brings to mind", associated, current: nil, sayCurrent: false) }
                 Section {
                     ForEach(Array(story.events.enumerated()), id: \.offset) { _, e in
                         Text("\(e.at.whenWords)  \(ledgerWords[e.op] ?? e.op)" + (e.actorId.map { " by \(who.nameOrYou($0))" } ?? "")).font(.subheadline)
@@ -148,14 +165,40 @@ struct MemoryView: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// The cues of one part of the situation on one line: each value, then how it is known, more quietly.
+    private func situation(_ cues: [Cue]) -> Text {
+        cues.enumerated().reduce(Text(verbatim: "")) { line, c in
+            let known = Text(verbatim: c.element.known).foregroundStyle(Color.muted)
+            let comma = Text(verbatim: c.offset > 0 ? ", " : "")
+            return Text("\(line)\(comma)\(Text(verbatim: c.element.value)) \(known)")
+        }
+    }
+
+    /// One other form of the memory. It has no dye and no state word: it shares its memory's. Exact words are shown whole.
+    private func traceRow(_ t: Trace) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Stitch(dye: Color.line, status: "archived")
+            VStack(alignment: .leading, spacing: 4) {
+                Text("\(Text(verbatim: t.name).foregroundStyle(Color.ink)) \(Text(verbatim: t.detail))").font(.footnote).foregroundStyle(Color.muted)
+                if t.fidelity == "pointer" {
+                    Text("Not held here. \(Text(t.place ?? "").monospaced())").font(.subheadline)
+                } else {
+                    Text(t.content ?? "").font(.body).fontDesign(.serif).textSelection(.enabled)
+                }
+            }
+            .padding(.vertical, 8)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
     /// A thread of versions or sources. Their stitches are undyed: only the memory at the top of the screen is dyed.
-    private func versions(_ title: String, _ list: [Memory], current: String?) -> some View {
+    private func versions(_ title: String, _ list: [Memory], current: String?, sayCurrent: Bool = true) -> some View {
         Section(title) {
             ForEach(list) { v in
                 let row = HStack(alignment: .top, spacing: 12) {
                     Stitch(dye: Color.line, status: "archived")
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("\(v.recordedAt.whenWords) · \(MemoryState.word(v.status))" + (v.id == current ? " · this one" : ""))
+                        Text(v.recordedAt.whenWords + (sayCurrent || v.status != "active" ? " · \(MemoryState.word(v.status))" : "") + (v.id == current ? " · this one" : ""))
                             .font(.footnote)
                             .foregroundStyle(Color.muted)
                         if v.status == "tombstoned" { Muted("Forgotten. Its content was erased.") } else { Text(v.text).font(.body).fontDesign(.serif) }

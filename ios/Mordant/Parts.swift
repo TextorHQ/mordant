@@ -65,22 +65,35 @@ struct Stitch: View {
 
 /// One memory in a thread: a stitch as tall as the memory, a meta line, then the memory itself.
 struct Knot: View {
-    let memory: Memory
+    let status: String
+    let text: String
     let meta: String
-    var dye: Color?
+    let dye: Color
+
+    init(memory: Memory, meta: String, dye: Color? = nil) {
+        self.init(status: memory.status, text: memory.text, meta: meta, dye: dye ?? memory.family.dye)
+    }
+
+    /// A knot for anything that is a memory in a thread, whatever shape the server sent it in.
+    init(status: String, text: String, meta: String, dye: Color) {
+        self.status = status
+        self.text = text
+        self.meta = meta
+        self.dye = dye
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Stitch(dye: dye ?? memory.family.dye, status: memory.status)
+            Stitch(dye: dye, status: status)
             VStack(alignment: .leading, spacing: 4) {
-                Text(memory.status == "active" ? meta : "\(meta) · \(MemoryState.word(memory.status))")
+                Text(status == "active" ? meta : "\(meta) · \(MemoryState.word(status))")
                     .font(.footnote)
                     .foregroundStyle(Color.muted)
-                Text(memory.text)
+                Text(text)
                     .font(.body)
                     .fontDesign(.serif)
                     .foregroundStyle(quiet ? Color.muted : Color.ink)
-                    .strikethrough(memory.status == "archived")
+                    .strikethrough(status == "archived")
                     .lineLimit(3)
                     .multilineTextAlignment(.leading)
             }
@@ -92,7 +105,7 @@ struct Knot: View {
         .contentShape(Rectangle())
     }
 
-    private var quiet: Bool { memory.status == "archived" || memory.status == "faded" }
+    private var quiet: Bool { status == "archived" || status == "faded" }
 }
 
 extension View {

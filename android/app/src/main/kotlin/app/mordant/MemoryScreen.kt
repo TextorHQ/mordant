@@ -160,9 +160,33 @@ fun MemoryScreen(
                             )
                         }
 
+                        if (s.value.cues.isNotEmpty()) {
+                            item { SectionHeader("The situation") }
+                            item {
+                                val muted = MaterialTheme.colorScheme.onSurfaceVariant
+                                CUES.forEach { (d, label) ->
+                                    val of = s.value.cues.filter { it.dimension == d }
+                                    if (of.isNotEmpty()) Fact(label, buildAnnotatedString {
+                                        of.forEachIndexed { i, c ->
+                                            append(if (i > 0) ", ${c.value} " else "${c.value} ")
+                                            withStyle(SpanStyle(color = muted)) { append(c.known) }
+                                        }
+                                    })
+                                }
+                            }
+                        }
+                        if (s.value.traces.isNotEmpty()) {
+                            item {
+                                SectionHeader("Also kept as")
+                                Muted("What you read above is the gist. An agent gets the gist, and asks for these when it needs them.")
+                            }
+                            items(s.value.traces) { t -> TraceRow(t) }
+                        }
+
                         if (s.value.versions.size > 1) versions("How it changed", s.value.versions, m.id, onOpen)
                         if (s.value.derivedFrom.isNotEmpty()) versions("Built from", s.value.derivedFrom, null, onOpen)
                         if (s.value.derivedInto.isNotEmpty()) versions("Built into", s.value.derivedInto, null, onOpen)
+                        if (s.value.associated.isNotEmpty()) versions("Brings to mind", s.value.associated, null, onOpen, sayCurrent = false)
 
                         item { SectionHeader("Record") }
                         items(s.value.events) { e ->
@@ -244,8 +268,27 @@ private fun Fact(label: String, value: AnnotatedString) {
     }
 }
 
+/** One other form of the memory. It has no dye and no state word: it shares its memory's. Exact words are shown whole. */
+@Composable
+private fun TraceRow(t: Trace) {
+    val line = MaterialTheme.colorScheme.outlineVariant
+    Column(Modifier.fillMaxWidth().stitch(line, line, "archived").padding(start = 16.dp, top = 8.dp, bottom = 8.dp)) {
+        val ink = MaterialTheme.colorScheme.onSurface
+        Text(buildAnnotatedString {
+            withStyle(SpanStyle(color = ink)) { append(t.name) }
+            append(" ${t.detail}")
+        }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (t.fidelity == "pointer") {
+            Text(buildAnnotatedString {
+                append("Not held here. ")
+                withStyle(SpanStyle(fontFamily = FontFamily.Monospace)) { append(t.place.orEmpty()) }
+            }, style = MaterialTheme.typography.bodyMedium)
+        } else Text(t.content.orEmpty(), style = MaterialTheme.typography.bodyLarge.serif)
+    }
+}
+
 /** A thread of versions or sources. Their stitches are undyed: only the memory at the top of the screen is dyed. */
-private fun LazyListScope.versions(title: String, list: List<Memory>, current: String?, onOpen: (String) -> Unit) {
+private fun LazyListScope.versions(title: String, list: List<Memory>, current: String?, onOpen: (String) -> Unit, sayCurrent: Boolean = true) {
     item { SectionHeader(title) }
     items(list, key = { "$title ${it.id}" }) { v ->
         val line = MaterialTheme.colorScheme.outlineVariant
@@ -258,7 +301,7 @@ private fun LazyListScope.versions(title: String, list: List<Memory>, current: S
                 .padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
         ) {
             Text(
-                "${whenOf(v.recordedAt)} · ${stateWord(v.status)}" + if (here) " · this one" else "",
+                whenOf(v.recordedAt) + (if (sayCurrent || v.status != "active") " · ${stateWord(v.status)}" else "") + if (here) " · this one" else "",
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (v.status == "tombstoned") Muted("Forgotten. Its content was erased.")

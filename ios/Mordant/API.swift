@@ -111,6 +111,8 @@ struct API: Sendable {
 
     private struct Session: Decodable { let token: String }
     private struct Made: Decodable { let id: String }
+    private struct Reading: Decodable { let reader: Reader? }
+    private struct Reflected: Decodable { let ideas: [Idea] }
 
     /// Signs in and returns the session token.
     func login(email: String, password: String) async throws -> String {
@@ -142,13 +144,29 @@ struct API: Sendable {
     }
 
     /// Keeps a memory and returns its id. With `supersedes`, it takes that memory's place.
-    func remember(_ content: String, kind: String, channelId: String, supersedes: String? = nil, classification: String? = nil, payload: JSONValue? = nil) async throws -> String {
+    func remember(_ content: String, kind: String, channelId: String, supersedes: String? = nil, classification: String? = nil, payload: JSONValue? = nil, verbatim: Bool = false) async throws -> String {
         var body: [String: JSONValue] = ["content": .string(content), "kind": .string(kind), "channel_id": .string(channelId), "source_type": .string("user_stated")]
         if let supersedes { body["supersedes"] = .string(supersedes) }
         if let classification { body["classification"] = .string(classification) }
         if let payload { body["payload"] = payload }
+        // A ramble is the person's own words, so they are kept as a verbatim trace too and can be quoted later.
+        if verbatim {
+            body["traces"] = .array([.object(["modality": .string("text"), "fidelity": .string("verbatim"), "origin": .string("perceived"), "content": .string(content)])])
+        }
         let made: Made = try Self.decode(await call("POST", "/v1/memories", body: body))
         return made.id
+    }
+
+    /// Who would read a ramble to pull the ideas out of it, or nil when the server has no model for that.
+    func reader() async throws -> Reader? {
+        let r: Reading = try await get("/v1/reflect")
+        return r.reader
+    }
+
+    /// Has the server's model pull the ideas out of one ramble. Each comes back as a memory of its own.
+    func reflect(channelId: String, episodeId: String) async throws -> [Idea] {
+        let r: Reflected = try Self.decode(await call("POST", "/v1/reflect", body: ["channel_id": .string(channelId), "episode_id": .string(episodeId)]))
+        return r.ideas
     }
 
     func forget(_ id: String, channelId: String) async throws { _ = try await call("DELETE", "/v1/memories/\(Self.q(id))?channel_id=\(Self.q(channelId))") }

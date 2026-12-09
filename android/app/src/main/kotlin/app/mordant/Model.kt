@@ -99,9 +99,65 @@ data class Memory(
     val isRamble: Boolean get() = payload?.str("mode") == "ramble"
 }
 
+/** A form a memory is kept in, beside its gist. `science` is the research term. */
+data class Fidelity(val name: String, val science: String)
+
+val FIDELITIES: Map<String, Fidelity> = mapOf(
+    "verbatim" to Fidelity("Exact words", "verbatim trace"),
+    "gist" to Fidelity("Gist", "gist trace"),
+    "pointer" to Fidelity("Where to find it", "transactive memory"),
+)
+
+/** The parts of a situation, in the order they are shown. */
+val CUES: List<Pair<String, String>> = listOf(
+    "where" to "Where", "when" to "When", "what" to "What was going on", "why" to "Why", "how" to "How",
+    "sense" to "Sensed", "feeling" to "Felt",
+)
+
+/** How a cue is known. */
+val CUE_ORIGINS: Map<String, String> = mapOf(
+    "observed" to "seen by Mordant", "stated" to "said by a person", "inferred" to "judged by the agent",
+)
+
+/** One form of a memory: its exact words, a later gist, or where the thing is kept. */
+data class Trace(
+    val modality: String,
+    val fidelity: String,
+    val origin: String,
+    val content: String?,
+    /** For a pointer: the place, as "server:id" with "§ anchor" when there is one. */
+    val place: String?,
+    val derivedBy: String?,
+) {
+    /** What a person calls this form. */
+    val name: String get() = FIDELITIES[fidelity]?.name ?: fidelity
+
+    /** What follows the name, more quietly: the research term, and only what differs. */
+    val detail: String
+        get() = listOfNotNull(
+            FIDELITIES[fidelity]?.science,
+            modality.takeIf { it != "text" },
+            derivedBy?.takeIf { origin == "derived" }?.let { "made later by $it" },
+        ).joinToString(" · ")
+}
+
+data class Cue(val dimension: String, val value: String, val origin: String) {
+    /** How this cue is known, in words. It is shown after the value, more quietly. */
+    val known: String get() = CUE_ORIGINS[origin] ?: origin
+}
+
+/** Who reads a ramble to pull the ideas out of it. Null on the server means nobody: an agent does it later. */
+data class Reader(val provider: String, val model: String)
+
+/** One idea a model found in a ramble, kept as a memory of its own. */
+data class Idea(val id: String, val kind: String, val status: String, val content: String, val bringsToMind: List<Pair<String, String>>)
+
 /** One memory with its whole story, as `GET /v1/mind/:id` answers. */
 data class MemoryStory(
     val memory: Memory,
+    val traces: List<Trace>,
+    val cues: List<Cue>,
+    val associated: List<Memory>,
     val versions: List<Memory>,
     val derivedFrom: List<Memory>,
     val derivedInto: List<Memory>,
@@ -164,8 +220,36 @@ fun JsonObject.toMemory() = Memory(
     audienceMemberIds = strings("audience_member_ids"),
 )
 
+fun JsonObject.toTrace(): Trace {
+    val at = obj("locator")
+    return Trace(
+        modality = str("modality") ?: "text",
+        fidelity = str("fidelity") ?: "gist",
+        origin = str("origin") ?: "perceived",
+        content = str("content"),
+        place = at?.let { "${it.str("resource_server")}:${it.str("resource_id")}" + (it.str("anchor")?.let { a -> " § $a" } ?: "") },
+        derivedBy = str("derived_by"),
+    )
+}
+
+fun JsonObject.toCue() = Cue(str("dimension").orEmpty(), str("value").orEmpty(), str("origin").orEmpty())
+fun JsonObject.toReader(): Reader? = obj("reader")?.let { Reader(it.str("provider").orEmpty(), it.str("model").orEmpty()) }
+
+fun JsonObject.toIdeas(): List<Idea> = this["ideas"].objects().map { i ->
+    Idea(
+        id = i.str("id").orEmpty(),
+        kind = i.str("kind") ?: "fact",
+        status = i.str("status") ?: "active",
+        content = i.str("content").orEmpty(),
+        bringsToMind = i["associated"].objects().map { it.str("id").orEmpty() to it.str("content").orEmpty() },
+    )
+}
+
 fun JsonObject.toStory() = MemoryStory(
     memory = obj("memory")!!.toMemory(),
+    traces = this["traces"].objects().map { it.toTrace() },
+    cues = this["cues"].objects().map { it.toCue() },
+    associated = this["associated"].objects().map { it.toMemory() },
     versions = this["versions"].objects().map { it.toMemory() },
     derivedFrom = this["derived_from"].objects().map { it.toMemory() },
     derivedInto = this["derived_into"].objects().map { it.toMemory() },

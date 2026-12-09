@@ -5,7 +5,7 @@ The native Android app. It is a client of a Mordant server and speaks the same H
 ## What it does
 
 - **Sign in** to a server by its address, or create an account there.
-- **Ramble.** Say what is on your mind and keep it. Each ramble is kept whole, as an episode.
+- **Ramble.** Say what is on your mind and keep it. Each ramble is kept whole, as an episode, with its exact words. Where the server has a model for it, the ideas in the ramble are listed under it.
 - **Mind.** Every memory you may see, in any state. Ask for one, filter by kind or state, and switch between the thread and the weave.
 - **A memory.** Its whole story: where it came from, who can recall it, how often it was recalled, its versions and its record. You can correct it, trust a memory that is waiting, or forget it.
 - **Settings.** People and agents, channels, grants and the recall log, to read. Adding them is done in the web app.

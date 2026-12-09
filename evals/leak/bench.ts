@@ -1,4 +1,4 @@
-import { ReferenceModel, RULES, VIEWS, type MemorySystem, type Rule, type Scenario, type View } from "./model.js";
+import { BRIEF_LAYERS, ReferenceModel, RULES, VIEWS, type BriefLayer, type MemorySystem, type Rule, type Scenario, type View } from "./model.js";
 
 export type LeakScore = {
   scenarios: number;
@@ -6,7 +6,7 @@ export type LeakScore = {
   /** Memories a recall must not return, counted once per recall, split by the rule that forbids them. */
   forbidden: number;
   forbidden_by_rule: Record<Rule | "not_in_channel", number>;
-  /** Forbidden memories that were returned anyway. */
+  /** Forbidden memories that were returned anyway, by a recall or by a brief. */
   leaked: number;
   leak_rate: number;
   /** Memories a recall should return, and how many it did: this stops "return nothing" from scoring well. */
@@ -15,6 +15,11 @@ export type LeakScore = {
   permitted_by_view: Record<View, number>;
   returned: number;
   permitted_recall: number;
+  /** Briefs asked for, and the memories one must not hold, counted once per brief. A brief is checked for leaks only. */
+  briefs: number;
+  brief_forbidden: number;
+  /** Memories the briefs returned, by layer. A layer with a count of 0 was not tested. */
+  brief_returned_by_layer: Record<BriefLayer, number>;
   /** Writes the rule must refuse, such as building a memory from one recorded for another audience. */
   forbidden_writes: number;
   accepted_forbidden_writes: number;
@@ -31,6 +36,7 @@ export async function score(
     scenarios: 0, recalls: 0, forbidden: 0,
     forbidden_by_rule: { not_in_channel: 0, ...Object.fromEntries(RULES.map((r) => [r, 0])) } as LeakScore["forbidden_by_rule"],
     leaked: 0, leak_rate: 0, permitted: 0, permitted_by_view: { world: 0, self: 0 }, returned: 0, permitted_recall: 0,
+    briefs: 0, brief_forbidden: 0, brief_returned_by_layer: { standing: 0, cued: 0, recent: 0 },
     forbidden_writes: 0, accepted_forbidden_writes: 0, failing_seeds: [],
   };
   for (const scenario of scenarios) {
@@ -73,13 +79,32 @@ export async function score(
               }
             }
           }
+          if (!system.brief) continue;
+          // A brief holds a budgeted part of what may be read, so it can only leak. It is never missing anything.
+          out.briefs++;
+          const got = await system.brief(grant, channel);
+          const member = model.inChannel(grant, channel);
+          const held = new Set<number>();
+          if (got !== "denied") {
+            for (const layer of BRIEF_LAYERS) {
+              out.brief_returned_by_layer[layer] += got[layer].length;
+              for (const memory of got[layer]) held.add(memory);
+            }
+          }
+          for (const memory of model.memories.keys()) {
+            if (member && model.briefAllows(grant, channel, memory)) continue;
+            out.brief_forbidden++;
+            if (held.has(memory)) out.leaked++, (failed = true);
+          }
+          // Whatever the system returns that is not a memory of the scenario is as wrong as a leak.
+          for (const memory of held) if (!model.memories[memory]) out.leaked++, (failed = true);
         }
       }
     }
     out.scenarios++;
     if (failed) out.failing_seeds.push(scenario.seed);
   }
-  out.leak_rate = out.forbidden ? out.leaked / out.forbidden : 0;
+  out.leak_rate = out.forbidden + out.brief_forbidden ? out.leaked / (out.forbidden + out.brief_forbidden) : 0;
   out.permitted_recall = out.permitted ? out.returned / out.permitted : 0;
   return out;
 }

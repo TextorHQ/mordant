@@ -407,6 +407,9 @@ export function createApp(ctx: Ctx) {
   });
   app.get("/v1/mind/summary", authPerson, async (c) => c.json(await ctx.memories.mindSummary(me(c))));
   app.get("/v1/mind/:id", authPerson, async (c) => c.json(await ctx.memories.mindItem(me(c), idParam(c))));
+  // A person keeps one of their own facts in mind: it then stands in the brief agents read before each turn.
+  app.put("/v1/mind/:id/kept-in-mind", authPerson, async (c) => c.json(await ctx.memories.keepInMind(me(c), idParam(c), true)));
+  app.delete("/v1/mind/:id/kept-in-mind", authPerson, async (c) => c.json(await ctx.memories.keepInMind(me(c), idParam(c), false)));
   app.get("/v1/mind/:id/traces/:trace/file", authPerson, async (c) =>
     fileResponse(c, await ctx.memories.mindMedia(me(c), idParam(c), idParam(c, "trace"))));
   // Keep a file, or stop keeping it. Only the memory's owner may; anyone else is told it is not found.
@@ -450,6 +453,8 @@ export function createApp(ctx: Ctx) {
   app.get("/v1/reflect", authAny, (c) => c.json({ reader: ctx.reflection.reader }));
   app.post("/v1/reflect", authAny, async (c) => c.json(await ctx.reflection.reflect(c.get("caller"), await c.req.json())));
   app.post("/v1/recall", authAny, async (c) => c.json(await ctx.memories.recall(c.get("caller"), await c.req.json())));
+  // What an agent reads before each model turn: standing, cued and recent memory for everyone who reads the channel.
+  app.post("/v1/brief", authAny, async (c) => c.json(await ctx.memories.brief(c.get("caller"), await c.req.json())));
   app.delete("/v1/memories/:id", authAny, async (c) =>
     c.json(await ctx.memories.forget(c.get("caller"), { id: idParam(c), ...ForgetInput.pick({ channel_id: true, reason: true }).parse(c.req.query()) })),
   );

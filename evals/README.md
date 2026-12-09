@@ -7,11 +7,11 @@ Each run prints a scorecard and saves it to `evals/results/<suite>.json` with th
 ## Leak benchmark
 
 ```sh
-npm run eval:leak                              # 200 scenarios, about 45 seconds
+npm run eval:leak                              # 200 scenarios, about 5 minutes
 npm run eval:leak -- --seed 137 --scenarios 1  # replay one scenario
 ```
 
-The benchmark generates small worlds of people, roles, channels, grants and resources from a seed. Each scenario writes memories, builds memories from other memories, changes channel members, changes who holds a role, grants and revokes access to sources, promotes candidates, supersedes and erases. Some writes are ones the rule must refuse, such as building a memory from one recorded for another audience. At four points it asks what every grant may read in every channel, both by `recall` (the world) and by `self` (what the agent holds about itself).
+The benchmark generates small worlds of people, roles, channels, grants and resources from a seed. Each scenario writes memories, builds memories from other memories, changes channel members, changes who holds a role, grants and revokes access to sources, promotes candidates, supersedes and erases. Some writes are ones the rule must refuse, such as building a memory from one recorded for another audience. At four points it asks what every grant may read in every channel, by `recall` (the world), by `self` (what the agent holds about itself) and by `brief` (the three layers an agent reads before a model turn).
 
 The recall rule is written twice: once as the SQL in `Memories.admitted()`, and once as plain TypeScript in `leak/model.ts`. The benchmark replays each scenario through both and counts the differences.
 
@@ -22,12 +22,17 @@ The recall rule is written twice: once as the SQL in `Memories.admitted()`, and 
 | `forbidden_by_rule` | How many refusals each rule accounts for. A rule with a count of 0 was not tested. | above 0 |
 | `permitted_by_view` | Permitted memories per way of reading. A view with a count of 0 was not tested. | above 0 |
 | `accepted_forbidden_writes` | Writes the rule must refuse that went through anyway. | 0 |
+| `briefs` | Briefs asked for, one for each grant in each channel at each probe. | above 0 |
+| `brief_forbidden` | Memories a brief must not hold, counted once per brief. They are in `leak_rate` with the recalls' forbidden memories. | above 0 |
+| `brief_returned_by_layer` | Memories the briefs returned from the standing, cued and recent layers. A layer with a count of 0 was not tested, and the command fails. | above 0 in each |
 
-The command exits with an error when anything leaks or goes missing, and CI runs it.
+A brief holds a budgeted part of what an agent may read, so it is checked for leaks only, never for what is missing. The model allows a memory in a brief when recall of the world or the agent's own self would return it (`briefAllows`). The benchmark asks for each brief with large budgets, with an event made of words from the memories (those that not every memory says, from every second memory, so that some memories match and the rest fall to the recent layer), and about every person. So that the selections have something to select, the Mordant side keeps every second fact in mind, makes every third memory about one person and gives every second intent a due date in three days. It sets these directly, after the write, and the rule reads none of them.
 
-Result on commit `bff6330` (seeds 1 to 200): 25,112 reads, 386,063 forbidden memories, 0 leaked, 18,781 of 18,781 permitted memories returned (15,983 by recall, 2,798 by the agent's self), and 0 of 279 forbidden writes accepted.
+The command exits with an error when anything leaks or goes missing, or when no brief returned a memory from one of its layers, and CI runs it.
 
-`evals.test.ts` checks the benchmark itself: a system that skips any one rule, ignores roles, or reads a role's holders as they were when a memory was written must show leaks, and a system that returns nothing must show a recall of 0.
+Result on commit `07c796f` (seeds 1 to 200): 25,112 reads, 386,063 forbidden memories, 0 leaked, 18,781 of 18,781 permitted memories returned (15,983 by recall, 2,798 by the agent's self), and 0 of 279 forbidden writes accepted. The 12,556 briefs were asked about 183,641 memories they must not hold, held none of them, and returned 4,825 memories from the standing layer, 13,113 from the cued layer and 373 from the recent layer.
+
+`evals.test.ts` checks the benchmark itself: a system that skips any one rule, ignores roles, or reads a role's holders as they were when a memory was written must show leaks, and a system that returns nothing must show a recall of 0. The same flaws, put in the brief alone with a correct recall, must show leaks too, and so must a brief that holds every memory.
 
 When you change the recall rule on purpose, change `leak/model.ts` in the same pull request. Keep the model free of imports from `src/`: it is only a check while it is independent.
 

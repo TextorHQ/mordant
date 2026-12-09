@@ -15,6 +15,12 @@
   --on-accent: light-dark(#f5f4f2, #0b0a0a);
   --ok: light-dark(#2a6a3c, #7cc48a);
   --bad: light-dark(#a12a2a, #e58a8a);
+  /* The five dyes, one for each family of memory. A dye is thread, never text. */
+  --experience: light-dark(#a23b2a, #e0826f);
+  --knowledge: light-dark(#2f4a7a, #8fa8dc);
+  --capability: light-dark(#85741a, #d4c25a);
+  --self: light-dark(#6d3b6e, #c493c6);
+  --future: light-dark(#2f6f63, #7cc4b4);
   --font-serif: ui-serif, "Iowan Old Style", "Palatino Linotype", Georgia, serif;
   --font-sans: "Hanken Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-display: "Fraunces", ui-serif, Georgia, serif;

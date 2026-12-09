@@ -45,7 +45,7 @@ export function strata(memories) {
   return h("div", { class: "strata-view" },
     built.length ? "" : h("p", { class: "muted" }, "Nothing has been made of these yet. An agent builds facts, skills and a self from what happened when it consolidates."),
     h("div", { class: "scroll" },
-      h("div", { class: "strata", style: `grid-template-columns: repeat(${columns}, minmax(1.5rem, 1fr)); grid-template-rows: repeat(${rows}, 2rem);` }, cells),
+      h("div", { class: "strata", style: `grid-template-columns: repeat(${columns}, minmax(1.5rem, 1fr)); grid-template-rows: repeat(${rows}, 2.25rem);` }, cells),
       h("div", { class: "strata-foot" }, h("span", {}, "What happened, oldest first"), h("span", {}, "Newest"))),
     read);
 }

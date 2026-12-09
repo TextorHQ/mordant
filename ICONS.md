@@ -31,7 +31,8 @@ The logo is Textor's own lockup with Mordant's name in it: the needle to the lef
 | `design/logo/lockup.svg`, `lockup-dark.svg` | The needle with the name, for light and for dark paper |
 | `design/logo/lockup-ink.svg` | The needle with the name in `currentColor` |
 | `src/http/public/logo.svg`, `logo-dark.svg` | The logo in the web app's header |
-| `site/public/logo.svg`, `logo-dark.svg` | The logo in the site's header |
+| `site/public/logo.svg`, `logo-dark.svg`, `site/src/assets/logo.svg`, `logo-dark.svg` | The logo in the site's header and in the docs' top bar |
+| `site/public/needle.svg`, `needle-dark.svg` | The needle that ends the front page's rail |
 | `src/http/public/favicon.svg`, `site/public/favicon.svg` | Favicon. An ink square with the heavier needle in paper |
 | `design/logo/app-icon.svg`, `app-icon-tinted.svg` | App icon, 1024 square |
 | `design/ios/Mordant.xcassets/AppIcon.appiconset` | iOS app icon |

@@ -88,7 +88,7 @@ There are four faces.
 
 The web app and the site ship Textor's two faces, Fraunces and Hanken Grotesk, as three font files. Memory text stays in the reader's own serif, so a memory never looks like something the app said. The phone apps ship no font files: each platform draws its own faces, so text looks native. Corners are Textor's: 2px on the web.
 
-On the web, body text is 16px on a 1.55 line. A memory on its own page is 1.3rem. Meta lines are 12.5px to 13px sans in `muted`. Section labels are 13px sans, weight 600, in `muted`, in sentence case.
+On the web the sizes are Textor's. Body text is 17px on a 1.6 line, in Hanken Grotesk. Nothing a reader needs is set below 15px. A page title is Fraunces 600 at 36px to 48px. A memory in the thread is 18px serif, and on its own page 24px. Meta lines and section labels are 15px sans in `muted`, the labels at weight 600, in sentence case.
 
 On iOS and Android, never set a size in points. Pick a text style and let the person's text size setting scale it:
 
@@ -266,7 +266,20 @@ When a memory is kept, its stitch changes from `line` to its dye over 220ms. Wit
 
 ## Web
 
-The web app (`src/http/public/app.css`) and the docs site (`site/src/styles/tokens.css`) declare the colours as CSS custom properties with `light-dark()`. The top bar holds the name and three places: Ramble, Mind and Settings. Filters are plain text links. The current one is in ink with a 2px ink underline.
+The web app (`src/http/public/app.css`) and the docs site (`site/src/styles/tokens.css`) declare the colours as CSS custom properties with `light-dark()`. Both follow the Textor site's rules, and when those change the change is copied here.
+
+In the app:
+
+- The top bar holds the logo at 32px and three places: Ramble, Mind and Settings. The current place is in ink, weight 600, underlined. It has no fill.
+- The page has a 48px gutter, 20px on a phone. Space steps by 8px.
+- A button is 48px tall with a 1.5px ink edge and weight 600. The main button is filled with ink. Every other button has the edge and no fill. An action inside a page of text is an underlined word.
+- A field has a 1.5px edge in `muted`, so its shape can be seen. The ramble and ask fields sit on `raised`.
+- A table starts under a 1.5px ink rule and its rows are parted by hairlines.
+- Filters are plain text links. The current one is in ink, weight 600, with a 2px ink underline.
+
+The front page of the site is laid out like the Textor site's: a margin rail down the leading edge with each section's number and one word of the running stitch, in Morse code. Top to bottom the stitch spells "nothing is hidden from you" and ends at the needle. The upper-case label over each section is Textor's and belongs to that page. The app does not use it. The five families are shown each under a thread of its dye. Code sits on an ink panel.
+
+The docs pages are Starlight with the same faces and colours: Fraunces for headings, Hanken Grotesk for text, the logo in the top bar, 2px corners, and tables under an ink rule.
 
 ## iOS
 

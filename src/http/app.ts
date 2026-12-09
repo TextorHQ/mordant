@@ -364,11 +364,13 @@ export function createApp(ctx: Ctx) {
   });
 
   // ---- web app ----
-  const types: Record<string, string> = { html: "text/html", js: "text/javascript", css: "text/css", svg: "image/svg+xml" };
+  const types: Record<string, string> = { html: "text/html", js: "text/javascript", css: "text/css", svg: "image/svg+xml", txt: "text/plain" };
   const assets = new Map(
     readdirSync(publicDir).map((name) => [
       name === "index.html" ? "/" : `/${name}`,
-      { body: readFileSync(join(publicDir, name), "utf8"), type: `${types[name.split(".").pop()!] ?? "text/plain"}; charset=utf-8` },
+      name.endsWith(".woff2")
+        ? { body: new Uint8Array(readFileSync(join(publicDir, name))), type: "font/woff2" }
+        : { body: readFileSync(join(publicDir, name), "utf8"), type: `${types[name.split(".").pop()!] ?? "text/plain"}; charset=utf-8` },
     ]),
   );
   for (const [path, asset] of assets) app.get(path, (c) => c.body(asset.body, 200, { "content-type": asset.type }));

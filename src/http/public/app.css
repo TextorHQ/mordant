@@ -1,12 +1,15 @@
-/* Mordant web app. Text on paper, with dyed thread for family and state. The rule is docs/design.md. */
+/* Mordant web app, in the Textor brand. Text on paper, with dyed thread for family and state. The rule is docs/design.md. */
+@font-face { font-family: "Fraunces"; font-weight: 600; font-display: swap; src: url("/fraunces-600.woff2") format("woff2"); }
+@font-face { font-family: "Hanken Grotesk"; font-weight: 400; font-display: swap; src: url("/hanken-grotesk-400.woff2") format("woff2"); }
+@font-face { font-family: "Hanken Grotesk"; font-weight: 600; font-display: swap; src: url("/hanken-grotesk-600.woff2") format("woff2"); }
 :root {
   color-scheme: light dark;
-  --paper: light-dark(#f3f6fb, #0a0f19);
-  --ink: light-dark(#0a0f19, #e9eef7);
-  --muted: light-dark(#55617a, #9aa7bd);
-  --line: light-dark(#d0d8e4, #2a3447);
-  --raised: light-dark(#e6ebf3, #141b29);
-  --accent: light-dark(#2f4a7a, #a6bfe9);
+  --paper: light-dark(#f5f4f2, #0b0a0a);
+  --ink: light-dark(#0b0a0a, #f5f4f2);
+  --muted: light-dark(#45413f, #a8a3a0);
+  --line: light-dark(#d6d2ce, #312e2c);
+  --raised: light-dark(#eceae7, #161414);
+  --accent: light-dark(#161414, #f5f4f2);
   --ok: light-dark(#2a6a3c, #7cc48a);
   --bad: light-dark(#a12a2a, #e58a8a);
   /* Madder, indigo, weld, logwood and verdigris: dyes a mordant fixes into cloth. */
@@ -16,7 +19,8 @@
   --self: light-dark(#6d3b6e, #c493c6);
   --future: light-dark(#2f6f63, #7cc4b4);
   --serif: ui-serif, "Iowan Old Style", "Palatino Linotype", Georgia, serif;
-  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --sans: "Hanken Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --display: "Fraunces", ui-serif, Georgia, serif;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 * { box-sizing: border-box; }
@@ -25,16 +29,16 @@ body { margin: 0; font: 16px/1.55 var(--serif); color: var(--ink); background: v
 a { color: var(--accent); text-underline-offset: 0.15em; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
 h1, h2, h3 { text-wrap: balance; }
-h1 { font-size: 1.9rem; font-weight: 500; letter-spacing: -0.01em; margin: 0 0 0.5rem; }
+h1 { font: 600 1.9rem/1.15 var(--display); letter-spacing: -0.01em; margin: 0 0 0.5rem; }
 code, pre { font: 12px var(--mono); }
-pre { background: var(--raised); padding: 0.75rem; border-radius: 6px; overflow: auto; white-space: pre-wrap; word-break: break-all; }
+pre { background: var(--raised); padding: 0.75rem; border-radius: 2px; overflow: auto; white-space: pre-wrap; word-break: break-all; }
 small { color: var(--muted); font: 12px var(--sans); }
 
 header { display: flex; align-items: center; gap: 1.5rem; padding: 1rem 2rem; border-bottom: 1px solid var(--line); }
 .brand { display: inline-flex; min-height: 44px; align-items: center; }
 .brand img { display: block; }
 nav#nav { display: flex; gap: 0.25rem; font: 15px var(--sans); }
-nav#nav a { color: var(--muted); text-decoration: none; padding: 0.5rem 0.75rem; border-radius: 6px; min-height: 44px; display: inline-flex; align-items: center; }
+nav#nav a { color: var(--muted); text-decoration: none; padding: 0.5rem 0.75rem; border-radius: 2px; min-height: 44px; display: inline-flex; align-items: center; }
 nav#nav a:hover { color: var(--ink); }
 nav#nav a[aria-current="page"] { color: var(--ink); background: var(--raised); }
 header .right { margin-left: auto; font: 13px var(--sans); color: var(--muted); }
@@ -46,11 +50,12 @@ main { padding: 2rem; }
 .muted { color: var(--muted); }
 p.muted { font: 14.5px/1.5 var(--sans); }
 .err { color: var(--bad); min-height: 1.2em; font: 14px var(--sans); }
-.note { background: var(--raised); padding: 0.6rem 0.9rem; border-radius: 6px; }
+.note { background: var(--raised); padding: 0.6rem 0.9rem; border-radius: 2px; }
 section { margin: 2.25rem 0; }
+section > h2:first-child { margin-top: 0; }
 h2 { font: 600 13px var(--sans); color: var(--muted); margin: 1.75rem 0 0.6rem; }
 
-input, select, button, textarea { font: 15px var(--sans); padding: 0.5rem 0.7rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--ink); }
+input, select, button, textarea { font: 15px var(--sans); padding: 0.5rem 0.7rem; border: 1px solid var(--line); border-radius: 2px; background: transparent; color: var(--ink); }
 input, select, button { min-height: 44px; }
 textarea { width: 100%; font: 1.1rem/1.55 var(--serif); padding: 0.9rem 1rem; resize: vertical; background: var(--raised); }
 button { cursor: pointer; background: var(--ink); color: var(--paper); border-color: var(--ink); transition: opacity 0.12s ease-out, transform 0.06s ease-out; }
@@ -65,7 +70,7 @@ label.field { display: grid; gap: 0.25rem; font: 13px var(--sans); color: var(--
 .card { max-width: 380px; margin: 4rem auto; }
 .card form { display: grid; gap: 0.6rem; }
 .card.wide { max-width: 460px; }
-.card fieldset { display: grid; gap: 0.1rem; border: 1px solid var(--line); border-radius: 6px; padding: 0.4rem 0.8rem; }
+.card fieldset { display: grid; gap: 0.1rem; border: 1px solid var(--line); border-radius: 2px; padding: 0.4rem 0.8rem; }
 .card legend { font: 13px var(--sans); color: var(--muted); padding: 0 0.3rem; }
 
 /* A stitch is a length of thread, 3px wide, in the dye of a memory's family. It is the only coloured shape. */
@@ -101,7 +106,7 @@ label.field { display: grid; gap: 0.25rem; font: 13px var(--sans); color: var(--
 .mind { display: grid; grid-template-columns: 15rem 1fr; gap: 2.5rem; align-items: start; }
 .mind > * { min-width: 0; }
 .map { font: 14px var(--sans); position: sticky; top: 1rem; }
-.map a { display: grid; grid-template-columns: 1fr auto; padding: 0.4rem 0.6rem; border-radius: 6px; color: var(--ink); text-decoration: none; min-height: 44px; align-content: center; }
+.map a { display: grid; grid-template-columns: 1fr auto; padding: 0.4rem 0.6rem; border-radius: 2px; color: var(--ink); text-decoration: none; min-height: 44px; align-content: center; }
 .map a:hover { background: var(--raised); }
 .map a.on { background: var(--raised); box-shadow: inset 2px 0 0 var(--accent); }
 .map a b { font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -144,6 +149,28 @@ label.field { display: grid; gap: 0.25rem; font: 13px var(--sans); color: var(--
 .weave td.lane.last::before { bottom: 50%; }
 .weave td.lane.tie::after { content: ""; position: absolute; left: 3px; right: 0; top: 50%; border-top: 1px solid var(--muted); }
 .weave-key { font: 13px var(--sans); margin: 0 0 0.75rem; }
+/* Strata: what happened along the bottom, what was made of it above, each block as wide as its ground. */
+.strata { display: grid; gap: 4px; min-width: 100%; }
+.block { display: flex; align-items: center; min-width: 0; height: 2rem; padding: 0 0.5rem; border-left: 3px solid var(--dye); background: color-mix(in srgb, var(--dye) var(--depth), var(--paper)); color: var(--ink); text-decoration: none; font: 13px var(--sans); transition: opacity 120ms ease-out; }
+.block.d1 { --depth: 22%; } .block.d2 { --depth: 40%; } .block.d3 { --depth: 62%; } .block.d4 { --depth: 100%; }
+.block.d4 { color: var(--paper); }
+.block span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.block.ground { padding: 0 0.35rem; }
+.block.s-archived { border-left-color: var(--line); text-decoration: line-through; }
+.block.s-candidate { border-left-style: dashed; }
+.block.dim { opacity: 0.2; }
+.strata-foot { display: flex; justify-content: space-between; font: 12.5px var(--sans); color: var(--muted); margin-top: 0.5rem; }
+.strata-read { min-height: 4.5rem; margin-top: 1rem; font: 14px var(--sans); }
+.strata-read .knot { margin-left: 0; }
+/* The ties of one memory, drawn with the directions of strata. */
+.tie-map { display: block; width: 100%; max-width: 20rem; height: auto; margin: 0 0 0.75rem; }
+.tie-map line { stroke: var(--muted); stroke-width: 1; }
+.tie-map line.dashed { stroke-dasharray: 3 4; }
+.tie-map circle { fill: var(--dye); stroke: var(--paper); stroke-width: 2; }
+.tie-map circle.here { stroke: var(--ink); }
+/* Strength as a strip of dipped cloth: dyed deeper the more a memory is recalled. */
+.dip { display: inline-block; width: 8px; height: 18px; margin-right: 0.45rem; vertical-align: -4px; background: linear-gradient(to top, var(--dye) var(--dyed), color-mix(in srgb, var(--dye) 22%, var(--paper)) var(--dyed)); }
+.dip.d1 { --dyed: 15%; } .dip.d2 { --dyed: 40%; } .dip.d3 { --dyed: 68%; } .dip.d4 { --dyed: 100%; }
 mark { background: var(--raised); color: var(--ink); padding: 0 0.2em; text-decoration: underline; text-decoration-thickness: 2px; }
 
 .memory { border-left: 3px solid var(--dye, var(--line)); padding: 0.25rem 0 0.25rem 1.1rem; margin: 1rem 0 1.5rem; }
@@ -188,7 +215,7 @@ th { color: var(--muted); font-weight: 600; }
 .stats { display: flex; gap: 2rem; font: 13px var(--sans); }
 .stats b { display: block; font: 600 1.4rem var(--serif); }
 
-@media (prefers-reduced-motion: reduce) { button { transition: none; } button:active { transform: none; } .knot.kept { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .block { transition: none; } button { transition: none; } button:active { transform: none; } .knot.kept { animation: none; } }
 @media (max-width: 760px) {
   header { flex-wrap: wrap; gap: 0.25rem 1rem; padding: 0.75rem 1rem; }
   main { padding: 1.25rem 1rem; }

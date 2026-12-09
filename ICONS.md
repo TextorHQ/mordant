@@ -1,32 +1,24 @@
 # Icons
 
-Mordant draws one icon of its own: the mark. Every other icon is the platform's (SF Symbols on iOS, Material Symbols on Android), as [docs/design.md](docs/design.md) says.
+Mordant is a Textor product and wears the Textor brand. It draws no mark of its own. Every other icon is the platform's (SF Symbols on iOS, Material Symbols on Android), as [docs/design.md](docs/design.md) says.
+
+The brand's source is the Textor site, [TextorHQ/website](https://github.com/TextorHQ/website): `src/styles/tokens.css`, `public/brand/` and `public/fonts/`. When the brand changes there, copy the change here. Do not change it here first.
 
 ## The mark
 
-A strip of cloth lifted from the dye. Above the dye line it is pale. Below the line it is indigo.
+The Textor needle, in one colour.
 
-- Grid: 64 by 64. The strip is 40 wide and 56 tall, with a margin of 12 at the sides and 4 above and below.
-- The dye line is 18 below the top of the strip, about one third of the way down.
-- Above the line the strip is Rinse, the dark value of `accent`. Below the line it is Indigo, the light value of `accent`. The mark keeps these two colours on paper in both themes.
-- On an indigo ground the lower part is Cloth, the light value of `paper`.
-- In one colour the dye line is a gap of 4. Use `mark-ink.svg`, which draws in `currentColor`.
-- Square ends. No rounding, outline, shadow or gradient.
-- Keep the width of the strip clear on each side. Do not draw the mark under 16 pixels. Under 24 pixels use the favicon, which has no margin.
+- Grid: 64 by 64. The paths are in `design/logo/needle.json`, copied from the Textor site's `textor-symbol.svg`.
+- The needle is `ink` on `paper`, and `paper` on `ink`. It takes no other colour, and never a dye.
+- Under 24 pixels use the heavier needle, `compact` in the same file. It is the one in the favicon and the app icon.
+- No outline, shadow or gradient.
+- Keep half the needle's width clear on each side.
 
 ## The name
 
-"Mordant" in Bricolage Grotesque Bold, outlined. The outline is stored in `design/logo/wordmark.json`, so nothing loads the font.
+"Mordant" in Fraunces SemiBold, outlined. The outline is stored in `design/logo/wordmark.json`, so the logo loads no font.
 
-In the logo the strip stands on the baseline of the name, and its dye line sits on the height of the small letters. One line runs through the strip and the name. The parts of M, d and t that rise above the line take the lighter colour:
-
-| Ground | Below the line | Above the line |
-| --- | --- | --- |
-| Paper, light | `ink` | Indigo |
-| Paper, dark | `ink` | Rinse |
-| Indigo | Cloth | Rinse |
-
-In one colour the name is solid.
+The logo is Textor's own lockup with Mordant's name in it: the needle to the left, the name to the right, the same sizes and the same gap. The name is one colour, the needle's.
 
 ## Files
 
@@ -34,22 +26,26 @@ In one colour the name is solid.
 
 | File | Use |
 | --- | --- |
-| `design/logo/mark.svg` | The mark |
-| `design/logo/mark-ink.svg` | The mark in one colour |
-| `design/logo/lockup.svg`, `lockup-dark.svg` | The mark with the name, on light and on dark paper |
-| `design/logo/lockup-on-indigo.svg` | The mark with the name on an indigo ground |
-| `design/logo/lockup-ink.svg` | The mark with the name in one colour |
+| `design/logo/mark.svg`, `mark-dark.svg` | The needle, for light and for dark paper |
+| `design/logo/mark-ink.svg` | The needle in `currentColor` |
+| `design/logo/lockup.svg`, `lockup-dark.svg` | The needle with the name, for light and for dark paper |
+| `design/logo/lockup-ink.svg` | The needle with the name in `currentColor` |
 | `src/http/public/logo.svg`, `logo-dark.svg` | The logo in the web app's header |
 | `site/public/logo.svg`, `logo-dark.svg` | The logo in the site's header |
-| `src/http/public/favicon.svg`, `site/public/favicon.svg` | Favicon. The strip with no margin |
-| `design/logo/app-icon.svg`, `app-icon-tinted.svg` | App icon, 1024 square. The strip with no margin |
+| `src/http/public/favicon.svg`, `site/public/favicon.svg` | Favicon. An ink square with the heavier needle in paper |
+| `design/logo/app-icon.svg`, `app-icon-tinted.svg` | App icon, 1024 square |
 | `design/ios/Mordant.xcassets/AppIcon.appiconset` | iOS app icon |
 | `design/android/res/mipmap-anydpi-v26/mordant_launcher.xml` | Android adaptive icon, with a foreground, a ground colour and a monochrome layer in `drawable` and `values` |
 
 The two PNG files in the iOS icon set are not written by the script. Render them at 1024 pixels from `app-icon.svg` and `app-icon-tinted.svg` after the mark changes.
 
+## Fonts
+
+The web app and the site ship three font files, the same ones the Textor site ships: Fraunces 600, and Hanken Grotesk 400 and 600. Both faces are under the SIL Open Font License. The licence texts sit beside the files.
+
 ## Do not
 
-- Recolour the strip, move the dye line or tilt it.
+- Redraw, recolour or tilt the needle.
 - Put the mark inside a circle or a rounded square. The app icon's corners belong to the system.
-- Set the name in another face, or redraw it without the dye line when two colours are at hand.
+- Set the name in another face.
+- Draw a mark for Mordant alone. One brand covers every Textor product.

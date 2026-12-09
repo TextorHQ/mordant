@@ -16,19 +16,19 @@ Every token is referred to by **semantic role**, not by its hex value. Type refe
 
 | Role | Purpose | Default (light) | Default (dark) |
 |---|---|---|---|
-| `paper` | Page background, default node fill | `#f3f6fb` | `#0a0f19` |
-| `paper-2` | Diagram container bg, secondary fill | `#e6ebf3` | `#141b29` |
-| `ink` | Primary text, primary stroke | `#0a0f19` | `#e9eef7` |
-| `ink-strong` | High-contrast text on accent fills | `#f3f6fb` | `#0a0f19` |
-| `muted` | Secondary text, default arrow stroke | `#55617a` | `#9aa7bd` |
-| `soft` | Sublabels, boundary labels | `#55617a` | `#9aa7bd` |
-| `rule` | Hairline borders | `rgba(10,15,25,0.12)` | `rgba(233,238,247,0.12)` |
-| `rule-solid` | Stronger borders, baselines | `#d0d8e4` | `#2a3447` |
-| `accent` | Focal / 1–2 max per diagram | `#2f4a7a` | `#a6bfe9` |
-| `accent-tint` | Fill for accent-bordered boxes (solid, no opacity) | `#dbe4f3` | `#1c2740` |
-| `link` | HTTP/API calls, external arrows | `#2f4a7a` | `#a6bfe9` |
+| `paper` | Page background, default node fill | `#f5f4f2` | `#0b0a0a` |
+| `paper-2` | Diagram container bg, secondary fill | `#eceae7` | `#161414` |
+| `ink` | Primary text, primary stroke | `#0b0a0a` | `#f5f4f2` |
+| `ink-strong` | High-contrast text on accent fills | `#f5f4f2` | `#0b0a0a` |
+| `muted` | Secondary text, default arrow stroke | `#45413f` | `#a8a3a0` |
+| `soft` | Sublabels, boundary labels | `#45413f` | `#a8a3a0` |
+| `rule` | Hairline borders | `rgba(11,10,10,0.12)` | `rgba(245,244,242,0.12)` |
+| `rule-solid` | Stronger borders, baselines | `#d6d2ce` | `#312e2c` |
+| `accent` | Focal / 1–2 max per diagram | `#161414` | `#f5f4f2` |
+| `accent-tint` | Fill for accent-bordered boxes (solid, no opacity) | `#e2dfdb` | `#232120` |
+| `link` | HTTP/API calls, external arrows | `#161414` | `#f5f4f2` |
 
-> **Brand palette source:** Mordant's `design/tokens.json`. `accent` and `link` are Indigo, the brand colour. A focal box is told apart by its solid `accent-low` fill (`accent-tint`), never an `rgba()` fill. `muted` and `soft` share one value.
+> **Brand palette source:** Mordant's `design/tokens.json`. `accent` and `link` are Textor's ink. The brand has no accent hue. A focal box is told apart by its solid `accent-low` fill (`accent-tint`), never an `rgba()` fill. `muted` and `soft` share one value.
 
 ### Contrast contract
 
@@ -44,7 +44,7 @@ Every token must clear the threshold for each role it plays, against the backgro
 - **A token used in several roles must pass each one.** `accent` is a stroke in one place and a label in another, so it is held to 4.5:1, not the 3:1 its strokes alone would need. Don't assume a token is non-text because it usually is.
 - **Translucent colors are composited first.** An `rgba()` fill or stroke is blended over `paper` before its ratio is measured. A value that clears the bar at full strength can fail at 0.5 opacity.
 - **Surfaces other than `paper` cost contrast.** Inside an `accent-tint` box or on `paper-2` every ratio drops. Measure text placed there against that surface, not against `paper`.
-- **Current defaults:** light `accent` 8.14:1, `soft` and `muted` 5.74:1 on `#f3f6fb`; dark `accent` 10.27:1, `soft` and `muted` 7.89:1 on `#0a0f19`.
+- **Current defaults:** light `accent` 8.14:1, `soft` and `muted` 5.74:1 on `#f5f4f2`; dark `accent` 10.27:1, `soft` and `muted` 7.89:1 on `#0b0a0a`.
 
 ### Inversion rule (light → dark)
 

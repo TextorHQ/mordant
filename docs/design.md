@@ -1,13 +1,15 @@
 # Design language
 
-A mordant is the substance that fixes dye in cloth. Mordant takes its colours and the names of its parts from dyeing and weaving.
+Mordant is a Textor product and wears the Textor brand: paper, ink, the needle, Fraunces and Hanken Grotesk. The brand's source is the Textor site, [TextorHQ/website](https://github.com/TextorHQ/website). This page adds only what Mordant needs on top of it: the five dyes that mark the families of memory, and the shapes that show memory.
+
+A mordant is the substance that fixes dye in cloth. The dyes and the names of Mordant's parts come from dyeing and weaving.
 
 This page is the rule for every Mordant screen: the web app, the docs, the iOS app and the Android app. The values are in [`design/tokens.json`](../design/tokens.json). `npm test` fails when a stylesheet or a native colour file differs from it.
 
 ## Rules
 
 1. Colour means memory. Each of the five families of memory has one dye. A dye appears only on memories of its family, and nowhere as decoration.
-2. Memory text is serif. Everything the app itself says is in the platform's sans.
+2. Memory text is serif. Everything the app itself says is in sans: Hanken Grotesk on the web, the platform's own on a phone.
 3. A replaced memory stays on screen, struck through. Nothing is removed from a list to tidy it.
 4. A state is always written as a word. Colour and line style repeat the word and never replace it.
 5. Each kind shows its plain name with the research term beside it, for example "Episodes, episodic memory".
@@ -21,9 +23,9 @@ Some things are the same on every platform. Everything else belongs to the platf
 
 | Ours, the same everywhere | Theirs, native on each platform |
 | --- | --- |
-| Paper, ink, indigo and the five dyes | Navigation: tab bar, navigation bar, rail, back |
+| Textor's paper and ink, and the five dyes | Navigation: tab bar, navigation bar, rail, back |
 | Serif for memory text | The sans face for all other text, and its sizes |
-| The strip, the stitch, the thread and the weave | Buttons, fields, switches, menus, sheets, dialogs |
+| The needle, the stitch, the thread and the weave | Buttons, fields, switches, menus, sheets, dialogs |
 | The ink main button | Bar and sheet materials, such as Liquid Glass |
 | The words: kinds, research terms, states | Icons: SF Symbols and Material Symbols |
 | How a replaced memory looks | Filters and pickers |
@@ -40,15 +42,15 @@ Every colour has a light and a dark value. The app follows the system setting.
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `paper` | `#f3f6fb` | `#0a0f19` | The ground of every screen |
-| `raised` | `#e6ebf3` | `#141b29` | Fields, the selected row, code |
-| `line` | `#d0d8e4` | `#2a3447` | Hairlines and the thread |
-| `ink` | `#0a0f19` | `#e9eef7` | Text, and the fill of the main button |
-| `muted` | `#55617a` | `#9aa7bd` | Labels, times, research terms |
-| `accent` | `#2f4a7a` | `#a6bfe9` | Links, focus, the selected place and the logo. Indigo, the brand colour |
-| `accent-low` | `#dbe4f3` | `#1c2740` | The selected item's ground, one step past `raised` |
-| `accent-high` | `#1f3357` | `#cfdcf5` | Text on `accent-low` |
-| `on-accent` | `#f3f6fb` | `#0a0f19` | Text on an accent fill |
+| `paper` | `#f5f4f2` | `#0b0a0a` | The ground of every screen |
+| `raised` | `#eceae7` | `#161414` | Fields, the selected row, code |
+| `line` | `#d6d2ce` | `#312e2c` | Hairlines and the thread |
+| `ink` | `#0b0a0a` | `#f5f4f2` | Text, and the fill of the main button |
+| `muted` | `#45413f` | `#a8a3a0` | Labels, times, research terms |
+| `accent` | `#161414` | `#f5f4f2` | Links, focus, the selected place and the logo. Textor's ink. The brand has no accent hue |
+| `accent-low` | `#e2dfdb` | `#232120` | The selected item's ground, one step past `raised` |
+| `accent-high` | `#0b0a0a` | `#f5f4f2` | Text on `accent-low` |
+| `on-accent` | `#f5f4f2` | `#0b0a0a` | Text on an accent fill |
 | `ok` | `#2a6a3c` | `#7cc48a` | The word Current, and success |
 | `bad` | `#a12a2a` | `#e58a8a` | Errors, and recording in progress |
 
@@ -68,22 +70,23 @@ Rules:
 - The kind's name is written beside every stitch, so the screen reads the same without colour.
 - Do not use a dye for anything that is not a memory of that family. Not for charts, tags, avatars or buttons.
 - `ok` and `bad` colour a word. They never replace it.
-- The palette is cloth, vat and indigo. `paper` is Cloth, a blue-white. `ink` is Vat, a blue-black. `accent` is Indigo, the brand colour: links, focus, the selected place, the logo and the app tint. Its dark value is Rinse, the pale blue of the logo.
-- Indigo is also the dye of the knowledge family. The two never meet in one mark: `accent` colours text and outlines, and a dye colours only thread. The kind's name beside the stitch says which family it is.
+- The ground is Textor's and it has no hue: a warm paper and a near-black ink, swapped in the dark theme. `accent` is ink too, so a link is told by its underline and the selected place by its ground. The dyes are the only hues on a screen, which is why they can mean memory and nothing else.
+- Copy `paper`, `raised`, `line`, `ink`, `muted` and `accent` from the Textor site's `src/styles/tokens.css`. Do not tune them here.
 
-Measured, and checked by `test/design.test.ts`: every text colour is at least 4.5:1 on `paper` and on `raised` in both themes. Every dye is at least 3:1 on both. The lowest text pair is `muted` on `raised` in light, 5.19:1. The lowest dye is weld on `raised` in light, 3.89:1.
+Measured, and checked by `test/design.test.ts`: every text colour is at least 4.5:1 on `paper` and on `raised` in both themes. Every dye is at least 3:1 on both. The lowest text pair is `ok` on `raised` in light, 5.42:1. The lowest dye is weld on `raised` in light, 3.88:1.
 
 ## Type
 
-There are three faces.
+There are four faces.
 
 | Face | Web | iOS | Android | Used for |
 | --- | --- | --- | --- | --- |
-| Serif | `ui-serif`, Iowan Old Style, Palatino, Georgia | New York, the system serif | The system serif, Noto Serif on most phones | Memory text, the ramble field, the ask field, page titles |
-| Sans | `system-ui` | San Francisco | The system sans | Labels, buttons, navigation, times, states |
+| Display | Fraunces 600 | New York, the system serif | The system serif | Page titles, and the name in the logo |
+| Serif | `ui-serif`, Iowan Old Style, Palatino, Georgia | New York, the system serif | The system serif, Noto Serif on most phones | Memory text, the ramble field, the ask field |
+| Sans | Hanken Grotesk 400 and 600 | San Francisco | The system sans | Labels, buttons, navigation, times, states |
 | Mono | `ui-monospace` | SF Mono | The system mono | Ids, keys, code |
 
-No font files ship. Each platform draws its own faces, so text looks native and loads at once.
+The web app and the site ship Textor's two faces, Fraunces and Hanken Grotesk, as three font files. Memory text stays in the reader's own serif, so a memory never looks like something the app said. The phone apps ship no font files: each platform draws its own faces, so text looks native. Corners are Textor's: 2px on the web.
 
 On the web, body text is 16px on a 1.55 line. A memory on its own page is 1.3rem. Meta lines are 12.5px to 13px sans in `muted`. Section labels are 13px sans, weight 600, in `muted`, in sentence case.
 
@@ -197,11 +200,28 @@ A memory's strength is how often and how recently it was recalled. The server ho
 
 The cut-offs between depths are not set yet. They need real recall data.
 
-Depth appears only in the weave. A cell there keeps a 1px border in full dye at every depth, so a pale cell is still 3:1 against paper. The count is written out on the memory's own screen.
+Depth appears in strata and in the weave. A cell of the weave keeps a 1px border in full dye at every depth, so a pale cell is still 3:1 against paper. The count is written out on the memory's own screen.
+
+### Strata
+
+Strata is the first view of Mind. It answers one question: what was learned from what happened.
+
+- The bottom row is the ground: every memory that was built from nothing else, one block each, oldest first.
+- A memory built from others lies above them. It is as wide as the ground it rests on, and it takes the lowest free row.
+- A block is the memory's dye at the depth of its strength, with a stitch on its leading edge. A built block carries its text on one line.
+- Pointing at a block, or moving focus to it, fades every block it does not rest on or hold up, and writes the memory under the drawing. Choosing it opens the memory.
+- A wide block low down is well founded. A narrow block high up rests on little. That is the point of the drawing, so never set a least width that hides it.
+- When nothing has been built yet, the ground is shown alone with a line that says an agent builds on it when it consolidates.
+
+A question typed into Ask opens on the thread, because answers come best match first. On a phone the strata scroll sideways.
+
+On a memory's own screen, "Tied to" may open with a small map that uses the same directions: what the memory was built from is below it, what was built from it is above, earlier versions are before it, later ones after, and what it brings to mind is to the side. The map is drawn only when ties run in two or more directions. With one direction the list says it all.
+
+Strength, where it is written for one memory, is a strip of dipped cloth beside a word: Faint, Light, Steady or Strong. The strip is dyed higher the stronger the memory. It is used for nothing else.
 
 ### Weave
 
-The weave is the second view of Mind. It shows which memories are linked, and which are recalled most.
+The weave is the third view of Mind, after strata and the thread. It shows what is held about each subject, and which memories are recalled most.
 
 - Each row is one memory. Rows are in the same order as the thread, and each starts with the same stitch.
 - Each column is a subject: a person or agent that memories are about. Columns are 1px hairlines with the subject's name at the top. The most recalled subjects come first.
@@ -231,7 +251,7 @@ When a memory is kept, its stitch changes from `line` to its dye over 220ms. Wit
 - Kinds, families and states use the same words on every platform. They are in the tables above.
 - Sentence case everywhere, section labels included. No exclamation marks. No emoji.
 - Name an action by what it does: "Keep it", "Replace with this", "Forget this memory". Follow Textor's rule to [say it plainly](https://github.com/TextorHQ/values/blob/main/VALUES.md#7-say-it-plainly).
-- The name is Mordant. In the logo it is set in Bricolage Grotesque Bold, outlined, beside the strip: a piece of dipped cloth, pale above the dye line and indigo below. In running text the name takes the face of the text around it. The logo's rule and files are in [ICONS.md](../ICONS.md).
+- The name is Mordant. In the logo it is set in Fraunces SemiBold, outlined, beside the Textor needle. In running text the name takes the face of the text around it. The logo's rule and files are in [ICONS.md](../ICONS.md).
 
 ## Web
 
@@ -293,6 +313,8 @@ The design skills in [`.claude/skills`](../.claude/skills/README.md) check layou
 - Traces, the situation, "Brings to mind" and what came out of a ramble show on the web only. The Android and iOS memory screens do not list them yet.
 - Pictures, sound and files are not on the phone apps yet.
 - A list does not yet say that a memory keeps its exact words.
+- Strata, the tie map and the strength strip are on the web only (`src/http/public/strata.js`, `strata-layout.js`). The phone apps still open Mind on the thread.
+- A view of what is fading, a line per memory that thins as it fades and swells when it is recalled, is designed but not built. The server keeps a count of recalls and the last one, and the drawing needs the day of each.
 - The weave is built on the web (`src/http/public/weave.js`) on Android (`android/app/src/main/kotlin/app/mordant/MindScreen.kt`) and on iOS (`ios/Mordant/MindView.swift`).
 - On iOS the screen title is the navigation bar's own, in the system sans, because bars are left to the system. The serif title rule holds on the web and Android.
 - The iOS build reads `design/ios/Mordant.xcassets` in place.

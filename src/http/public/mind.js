@@ -1,4 +1,5 @@
 // The mind: walk through every memory you may see, in any state, or ask for one.
+import { dip, strata, tieMap } from "./strata.js";
 import { weave } from "./weave.js";
 import { api, CUE_ORIGINS, CUES, day, FAMILIES, familyOf, FIDELITIES, FILES, fill, kindOf, guard, h, knot, KINDS, size, SOURCES, STATES, stateWord, stitch, time, when } from "./ui.js";
 
@@ -26,9 +27,11 @@ export async function mindView(ctx, params) {
   const kind = params.get("kind") ?? "";
   const state = params.get("state") ?? "";
   const q = params.get("q") ?? "";
-  const view = params.get("view") === "weave" ? "weave" : "";
+  // Strata leads. A question is answered best match first, so it opens on the thread.
+  const asked = params.get("view") ?? "";
+  const view = ["thread", "weave"].includes(asked) ? asked : q ? "thread" : "";
   const subject = params.get("subject") ?? "";
-  const here = { kind, state, q, view, subject };
+  const here = { kind, state, q, view: asked, subject };
   const query = new URLSearchParams({ limit: "200" });
   if (kind) query.set("kinds", kind);
   if (state) query.set("statuses", state);
@@ -54,7 +57,7 @@ export async function mindView(ctx, params) {
     STATE_FILTERS.map((s) => h("a", { class: state === s.id ? "on" : "", href: href({ ...here, state: s.id }), "aria-current": state === s.id ? "true" : false, title: STATES[s.id]?.says }, s.name)));
 
   const views = h("div", { class: "filters", role: "group", "aria-label": "View" },
-    [{ id: "", name: "Thread" }, { id: "weave", name: "Weave" }].map((v) =>
+    [{ id: "", name: "Strata" }, { id: "thread", name: "Thread" }, { id: "weave", name: "Weave" }].map((v) =>
       h("a", { class: view === v.id ? "on" : "", href: href({ ...here, view: v.id, subject: "" }), "aria-current": view === v.id ? "true" : false }, v.name)));
 
   const days = new Map();
@@ -74,7 +77,7 @@ export async function mindView(ctx, params) {
       ask, h("div", { class: "filter-rows" }, views, states),
       kind ? h("p", { class: "lede" }, h("b", {}, KINDS[kind].plural), ` (${KINDS[kind].science}). `, KINDS[kind].says) : "",
       q ? h("p", { class: "muted" }, `${memories.length} ${memories.length === 1 ? "memory matches" : "memories match"} “${q}”, best match first.`) : "",
-      view === "weave" ? weave(memories, ctx, { subject, href: (p) => href({ ...here, ...p }) }) : thread),
+      view === "weave" ? weave(memories, ctx, { subject, href: (p) => href({ ...here, ...p }) }) : view === "thread" ? thread : strata(memories)),
   );
 }
 
@@ -160,7 +163,7 @@ export async function memoryView(ctx, id, params = new URLSearchParams()) {
       (m.source_refs ?? []).map((s) => h("code", {}, ` ${s.resource_server}:${s.resource_id}`))]),
     fact("Sensitivity", m.classification),
     fact("Confidence", m.confidence == null ? "" : `${Math.round(m.confidence * 100)}%`),
-    fact("Recalled", m.recall_count ? `${m.recall_count} ${m.recall_count === 1 ? "time" : "times"}, last ${when(m.last_recalled_at)}` : "never"),
+    fact("Holds", [dip(m), ". ", m.recall_count ? `Recalled ${m.recall_count} ${m.recall_count === 1 ? "time" : "times"}, last ${when(m.last_recalled_at)}.` : "Never recalled."]),
   );
 
   const correct = canCorrect
@@ -211,7 +214,7 @@ export async function memoryView(ctx, id, params = new URLSearchParams()) {
     m.superseded_by ? h("p", { class: "note" }, "A newer memory replaced this one. ", h("a", { href: `#/mind/${m.superseded_by}` }, "See what replaced it.")) : "",
     err, promote,
     h("section", {}, h("h2", {}, "The situation"), situation),
-    ties.length ? h("section", {}, h("h2", {}, "Tied to"), h("ol", { class: "versions" }, ties)) : "",
+    ties.length ? h("section", {}, h("h2", {}, "Tied to"), tieMap(m, { associated, derived_from, derived_into, versions }), h("ol", { class: "versions" }, ties)) : "",
     h("section", {}, h("h2", {}, "Record"), record,
       h("ol", { class: "events" }, events.map((e) => h("li", {}, h("span", { class: "knot-meta" }, when(e.at)), " ", OPS[e.op] ?? e.op, e.actor_id ? ` by ${who(e.actor_id)}` : ""))),
       h("p", { class: "muted" }, "Every change is written to a ledger that can't be edited.")),

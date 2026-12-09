@@ -12,6 +12,8 @@ This page is the rule for every Mordant screen: the web app, the docs, the iOS a
 4. A state is always written as a word. Colour and line style repeat the word and never replace it.
 5. Each kind shows its plain name with the research term beside it, for example "Episodes, episodic memory".
 6. No shadows, gradients, pictures, pills or cards. A screen is text on paper, with dyed thread to show family, state and strength.
+7. Text is design. Every word a person reads is chosen, placed and sized with the same care as a shape. Decide what a screen says, how much, and in what order before deciding how it looks.
+8. More can be less. A new part does not go on a screen in a stock list because one is at hand. It gets its own design, and it goes in only if the screen says more with it than without it.
 
 ## Ours and theirs
 
@@ -130,13 +132,20 @@ The state is also written in the meta line, in lower case: "10:22 PM · Fact · 
 
 ### Memory
 
-On its own screen a memory has one stitch down its leading edge, as tall as its text. The text is large and serif and is never cut off. Below it, in sans: where the memory came from, what it replaced, who can recall it, how often it has been recalled, its earlier versions and its events. Versions and events are threads with undyed stitches.
+A memory's own screen has four parts, in the order a person would tell it. Nothing else gets a heading.
 
-Forgetting is at the foot of this screen, under a hairline, and asks before it acts. There is no swipe to delete and no delete button in a list.
+1. **The memory.** One stitch down the leading edge, as tall as the part. The gist is large and serif and is never cut off. Under it, on the same stitch, are its traces: the exact words first.
+2. **The situation.** When, where, who was there and who it is about, then what was going on, why, how, what was sensed and what was felt.
+3. **Tied to.** Every other memory this one is tied to, on one thread with undyed stitches. Each row starts with how: "Brings to mind", "Built from", "Built into", "Earlier version", "Later version".
+4. **Record.** How Mordant holds it: kind, state, source, sensitivity, how often it was recalled. Then every change to it.
+
+"Correct it" and "Forget it for good" are at the foot, under a hairline. Forgetting asks before it acts. There is no swipe to delete and no delete button in a list. A request that waits on the person, such as "Trust it", sits right under the memory.
+
+A new fact about a memory goes into one of the four parts. It does not get a part of its own.
 
 ### Traces
 
-A memory is its gist, and can also be kept in other forms. Each form is a trace. The gist is what a list, the thread and the weave show. The traces are on the memory's own screen only, under the heading "Also kept as", on a thread with undyed stitches.
+A memory is its gist, and can also be kept in other forms. Each form is a trace. The gist is what a list, the thread and the weave show. The traces are on the memory's own screen only, under the gist and on its stitch.
 
 | Trace | Name shown | Research term | How it is set |
 | --- | --- | --- | --- |
@@ -151,7 +160,7 @@ A memory is its gist, and can also be kept in other forms. Each form is a trace.
 
 ### The situation
 
-What was around a memory is on its own screen, in a part named "The situation", between "About this memory" and "Also kept as". It is rows of words in sans: Where, When, What was going on, Why, How, Sensed, Felt. A row with nothing in it is left out.
+What was around a memory is the second part of its own screen. It is rows of words in sans: When, Where, Who was there, About, What was going on, Why, How, Sensed, Felt. A row with nothing in it is left out.
 
 - After each value, in `muted`, is how it is known: "said by a person", "seen by Mordant" or "judged by the agent".
 - No icon, colour or dye stands for a sense or a feeling. A feeling is a word.
@@ -159,7 +168,7 @@ What was around a memory is on its own screen, in a part named "The situation", 
 
 ### Brings to mind
 
-One memory can call up another. On a memory's own screen the memories it calls up are in a part named "Brings to mind", after "Built into" and before "Record". It is a thread with undyed stitches, one linked memory to a stitch, like versions.
+One memory can call up another. On a memory's own screen the memories it calls up are rows in "Tied to" that start with the words "Brings to mind".
 
 - The link is the other memory's gist, in serif. Its meta line is in sans: time, then state if it is not current.
 - The words are "Brings to mind" everywhere. Not "related", "linked" or "see also".

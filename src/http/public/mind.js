@@ -89,45 +89,57 @@ export async function memoryView(ctx, id, params = new URLSearchParams()) {
   const canCorrect = mine && m.status === "active" && WRITABLE.includes(m.kind) && channel;
 
   const fact = (label, value) => (value ? [h("dt", {}, label), h("dd", {}, value)] : "");
-  const about = h("dl", { class: "about" },
-    fact("Kind", [`${KINDS[m.kind]?.name ?? m.kind} `, h("small", {}, KINDS[m.kind]?.science)]),
-    fact("State", [stateWord(m.status), ". ", STATES[m.status]?.says]),
-    fact("Recorded", when(m.recorded_at)),
-    fact("True from", m.valid_from && when(m.valid_from)),
-    fact("True until", m.valid_to && when(m.valid_to)),
+  const who = (id) => (id === ctx.me.id ? "you" : ctx.name(id));
+
+  // Part two, the situation: what a person would say about the moment. Who, when and where come first.
+  const cue = (d) => {
+    const of = cues.filter((c) => c.dimension === d);
+    return of.length ? of.map((c, i) => [i ? ", " : "", c.value, " ", h("small", {}, CUE_ORIGINS[c.origin] ?? c.origin)]) : "";
+  };
+  const situation = h("dl", { class: "about" },
+    fact("When", [when(m.recorded_at), cue("when") ? [", ", cue("when")] : ""]),
+    fact("Where", cue("where")),
     fact("Who was there", audience(m, ctx)),
     fact("About", (m.subject_ids ?? []).length
-      ? m.subject_ids.map((id, i) => [i ? ", " : "", id === marked ? h("mark", {}, id === ctx.me.id ? "you" : ctx.name(id)) : id === ctx.me.id ? "you" : ctx.name(id)])
-      : ""),
+      ? m.subject_ids.map((id, i) => [i ? ", " : "", id === marked ? h("mark", {}, who(id)) : who(id)]) : ""),
+    Object.keys(CUES).filter((d) => d !== "when" && d !== "where").map((d) => fact(CUES[d], cue(d))),
+  );
+
+  // Part one, under the gist: the other forms the memory is kept in.
+  const traceList = traces.map((t) =>
+    h("div", { class: "trace" },
+      h("span", { class: "knot-meta" }, h("b", {}, FIDELITIES[t.fidelity]?.name ?? t.fidelity), " ", h("small", {}, FIDELITIES[t.fidelity]?.science),
+        t.modality === "text" ? "" : ` · ${t.modality}`, t.origin === "derived" ? ` · made later by ${t.derived_by}` : ""),
+      t.fidelity === "pointer"
+        ? h("span", { class: "trace-place" }, FIDELITIES.pointer.says, " ", h("code", {}, `${t.locator.resource_server}:${t.locator.resource_id}${t.locator.anchor ? ` § ${t.locator.anchor}` : ""}`))
+        : h("span", { class: "trace-text" }, t.content)));
+
+  // Part three: every other memory this one is tied to, on one thread. The first words of a row say how.
+  const tie = (how, v, here = false) =>
+    h("li", { class: here ? "here" : "" },
+      h("span", { class: "knot-meta" }, h("b", {}, how), " · ", when(v.recorded_at), v.status === "active" ? "" : [" · ", stateWord(v.status)]),
+      v.status === "tombstoned" ? h("span", { class: "muted" }, "Forgotten. Its content was erased.")
+        : here ? h("span", {}, v.content) : h("a", { href: `#/mind/${v.id}` }, v.content));
+  const at = versions.findIndex((v) => v.id === m.id);
+  const ties = [
+    ...associated.map((v) => tie("Brings to mind", v)),
+    ...derived_from.map((v) => tie("Built from", v)),
+    ...derived_into.map((v) => tie("Built into", v)),
+    ...(versions.length > 1 ? versions.map((v, i) => tie(i === at ? "This one" : i < at ? "Earlier version" : "Later version", v, i === at)) : []),
+  ];
+
+  // Part four, the record: how Mordant holds the memory, then every change to it.
+  const record = h("dl", { class: "about" },
+    fact("Kind", [`${KINDS[m.kind]?.name ?? m.kind} `, h("small", {}, KINDS[m.kind]?.science)]),
+    fact("State", [stateWord(m.status), ". ", STATES[m.status]?.says]),
+    fact("True from", m.valid_from && when(m.valid_from)),
+    fact("True until", m.valid_to && when(m.valid_to)),
     fact("Came from", [SOURCES[m.source_type] ?? m.source_type, m.agent_id ? `, written by ${ctx.name(m.agent_id)}` : "",
       (m.source_refs ?? []).map((s) => h("code", {}, ` ${s.resource_server}:${s.resource_id}`))]),
     fact("Sensitivity", m.classification),
     fact("Confidence", m.confidence == null ? "" : `${Math.round(m.confidence * 100)}%`),
     fact("Recalled", m.recall_count ? `${m.recall_count} ${m.recall_count === 1 ? "time" : "times"}, last ${when(m.last_recalled_at)}` : "never"),
   );
-
-  // In a chain of versions every state is said. Elsewhere a current memory shows no state word.
-  const versionList = (list, current, sayCurrent = true) =>
-    h("ol", { class: "versions" }, list.map((v) =>
-      h("li", { class: v.id === current ? "here" : "" },
-        h("span", { class: "knot-meta" }, when(v.recorded_at), sayCurrent || v.status !== "active" ? [" · ", stateWord(v.status)] : "", v.id === current ? " · this one" : ""),
-        v.status === "tombstoned" ? h("span", { class: "muted" }, "Forgotten. Its content was erased.")
-          : v.id === current ? h("span", {}, v.content) : h("a", { href: `#/mind/${v.id}` }, v.content))));
-
-  // The situation the memory was formed in: one row for each kind of cue, with how each cue is known.
-  const situation = h("dl", { class: "about" }, Object.keys(CUES).map((d) => {
-    const of = cues.filter((c) => c.dimension === d);
-    return of.length ? [h("dt", {}, CUES[d]), h("dd", {}, of.map((c, i) => [i ? ", " : "", c.value, " ", h("small", {}, CUE_ORIGINS[c.origin] ?? c.origin)]))] : "";
-  }));
-
-  // The memory above is the gist. These are the other forms it is kept in.
-  const traceList = h("ol", { class: "versions traces" }, traces.map((t) =>
-    h("li", {},
-      h("span", { class: "knot-meta" }, h("b", {}, FIDELITIES[t.fidelity]?.name ?? t.fidelity), " ", h("small", {}, FIDELITIES[t.fidelity]?.science),
-        t.modality === "text" ? "" : ` · ${t.modality}`, t.origin === "derived" ? ` · made later by ${t.derived_by}` : ""),
-      t.fidelity === "pointer"
-        ? h("span", {}, FIDELITIES.pointer.says, " ", h("code", {}, `${t.locator.resource_server}:${t.locator.resource_id}${t.locator.anchor ? ` § ${t.locator.anchor}` : ""}`))
-        : h("span", { class: "trace-text" }, t.content))));
 
   const correct = canCorrect
     ? h("details", { class: "act" },
@@ -172,20 +184,15 @@ export async function memoryView(ctx, id, params = new URLSearchParams()) {
     h("p", {}, h("a", { href: "#/mind" }, "← Mind")),
     h("article", { class: `memory f-${familyOf(m.kind)} s-${m.status}` },
       h("p", { class: "knot-meta" }, KINDS[m.kind]?.name ?? m.kind, " · ", when(m.recorded_at), m.status === "active" ? "" : [" · ", stateWord(m.status)]),
-      h("p", { class: "content" }, m.content)),
+      h("p", { class: "content" }, m.content),
+      traceList),
     m.superseded_by ? h("p", { class: "note" }, "A newer memory replaced this one. ", h("a", { href: `#/mind/${m.superseded_by}` }, "See what replaced it.")) : "",
-    err, promote, correct,
-    h("section", {}, h("h2", {}, "About this memory"), about),
-    cues.length ? h("section", {}, h("h2", {}, "The situation"), situation) : "",
-    traces.length ? h("section", {}, h("h2", {}, "Also kept as"),
-      h("p", { class: "muted" }, "What you read above is the gist. An agent gets the gist, and asks for these when it needs them."), traceList) : "",
-    versions.length > 1 ? h("section", {}, h("h2", {}, "How it changed"), versionList(versions, m.id)) : "",
-    derived_from.length ? h("section", {}, h("h2", {}, "Built from"), versionList(derived_from)) : "",
-    derived_into.length ? h("section", {}, h("h2", {}, "Built into"), versionList(derived_into)) : "",
-    associated.length ? h("section", {}, h("h2", {}, "Brings to mind"), versionList(associated, undefined, false)) : "",
-    h("section", {}, h("h2", {}, "Record"),
-      h("ol", { class: "events" }, events.map((e) => h("li", {}, h("span", { class: "knot-meta" }, when(e.at)), " ", OPS[e.op] ?? e.op, e.actor_id ? ` by ${e.actor_id === ctx.me.id ? "you" : ctx.name(e.actor_id)}` : ""))),
+    err, promote,
+    h("section", {}, h("h2", {}, "The situation"), situation),
+    ties.length ? h("section", {}, h("h2", {}, "Tied to"), h("ol", { class: "versions" }, ties)) : "",
+    h("section", {}, h("h2", {}, "Record"), record,
+      h("ol", { class: "events" }, events.map((e) => h("li", {}, h("span", { class: "knot-meta" }, when(e.at)), " ", OPS[e.op] ?? e.op, e.actor_id ? ` by ${who(e.actor_id)}` : ""))),
       h("p", { class: "muted" }, "Every change is written to a ledger that can't be edited.")),
-    forget,
+    correct || forget ? h("div", { class: "acts" }, correct, forget) : "",
   );
 }

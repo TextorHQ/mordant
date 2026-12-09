@@ -171,6 +171,17 @@ Three kinds hold who an agent is: `trait`, `adaptation` and `narrative` (McAdams
 - `Memories.self()` reads them through `admitted()` with one more filter, the calling agent. `recall` leaves them out.
 - Promoting a narrative supersedes the agent's earlier narrative for that audience.
 
+## Skills
+
+A `skill` is procedural memory, kept as an Agent Skills file. It is an ordinary memory record: `content` is the file's description, `skill_name` is its name, and its one trace is the `SKILL.md` that the server writes from the name, the description and the instructions. So the recall check, the ledger, forgetting and the mind view cover it with no special case. What differs:
+
+- A skill an agent writes is a `candidate` until a person promotes it, and is refused when it comes from an untrusted source. A skill is text the agent will obey, so this is the guard against a skill built from injected text.
+- `Memories.skills()` and `Memories.skill()` read through `admitted()`. They do not filter by agent: a skill is the person's, and goes with them from one agent to the next.
+- A newly active skill supersedes the same owner's active skill of that name in that audience. Where two audiences hold skills of one name, the newest one visible stands.
+- MCP serves skills as tools, as `skill://` resources and by the Skills extension (`src/http/mcp.ts`). Each entry carries the SHA-256 and size of the file.
+
+`test/skill.test.ts` covers these.
+
 ## Data model
 
 See `src/db/migrations/`. Key tables:

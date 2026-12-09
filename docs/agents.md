@@ -155,6 +155,44 @@ The agent proposes a change with `remember`. It waits as a candidate until a per
 - A self stays with the audience it was formed with, by the same recall check as every memory. What an agent became with you alone, it is not in front of others.
 - `recall` does not return these kinds. `self` does, and only the calling agent's own.
 
+### Skills
+
+A skill is how to do something: the steps for a task that comes up again. Mordant keeps each one as a `SKILL.md` file in the [Agent Skills](https://agentskills.io) format, the format Claude, Codex and ChatGPT read. A skill belongs to the person, not to one agent, so every agent the person uses reads the same skills.
+
+To write a skill, `remember` a memory of kind `skill`:
+
+```json
+{
+  "kind": "skill",
+  "content": "Write the weekly report. Use when Dana asks for the week, a status or a report.",
+  "skill": { "name": "weekly-report", "instructions": "1. Recall this week's intents.\n2. Lead with what is late.\n3. Keep it to three lines." },
+  "source_type": "consolidated",
+  "derived_from": ["<episode id>"]
+}
+```
+
+`content` is the description: what the skill does and when to use it, in at most 1024 characters. `skill.name` is lowercase words joined by hyphens. `skill.instructions` is the body of the file, as text. Mordant writes the file from the three.
+
+A skill an agent writes waits as a candidate until a person agrees, in Mind. An agent follows a skill as instructions, so a person reads it first. A skill a person writes counts at once. Four rules hold:
+
+- An agent never builds a skill from untrusted sources (`web`, `other_agent`). Those writes are refused.
+- A skill stays with the audience it was learned with, by the same recall check as every memory.
+- A new skill takes the place of the person's older skill of the same name in that audience. The older one stays in Mind, marked Replaced.
+- `recall` does not return skills. The calls below do.
+
+There are four ways to read skills, and all four pass the same check and are written to the audit log:
+
+| Way | For | Calls |
+| --- | --- | --- |
+| Tools | Any MCP client | `skills` lists names and descriptions. `skill` returns one `SKILL.md`. |
+| Resources | MCP clients that read resources | Each skill is the resource `skill://<name>/SKILL.md`. |
+| Skills extension | MCP clients that load skills ([SEP-2640](https://github.com/modelcontextprotocol/ext-skills)) | `skills/list` and `skills/get`, with the digest and size of each file. |
+| REST | Agents that load skills from disk | `GET /v1/skills` and `GET /v1/skills/<name>/SKILL.md`. Save the file as `<name>/SKILL.md` in the agent's skills folder. |
+
+The tools take `channel_id`. The resources and the extension carry no channel, so they read the grant's default channel. A skill here holds one file and no scripts.
+
+The extension is written for MCP revision 2026-07-28. Mordant serves its methods over the revisions the MCP SDK speaks today, up to 2025-11-25.
+
 ## REST
 
 ```sh

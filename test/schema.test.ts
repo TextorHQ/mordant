@@ -20,7 +20,7 @@ it.each([
   const [row] = await ctx.db.query<{ def: string }>(
     `select string_agg(pg_get_constraintdef(c.oid), ' ') as def
      from pg_constraint c join pg_class t on t.oid = c.conrelid
-     where t.relname = $1 and c.contype = 'c' and pg_get_constraintdef(c.oid) like '%' || $2 || '%'`,
+     where t.relname = $1 and c.contype = 'c' and pg_get_constraintdef(c.oid) like '%(' || $2 || ' = ANY%'`,
     [table, column],
   );
   const inDb = [...row!.def.matchAll(/'([a-z_0-9]+)'::text/g)].map((m) => m[1]).sort();

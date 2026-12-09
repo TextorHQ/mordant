@@ -36,6 +36,7 @@ All notable changes are listed here, built from Conventional Commit messages. Th
 - brand: Mordant wears the Textor brand. The name is set in Fraunces, the ground is Textor's paper and ink with no accent hue, the web app and the site use Fraunces and Hanken Grotesk, and corners are 2px. The five dyes stay, for the families of memory only
 - mind: River, a view of Mind that draws each memory as a line over time, thick where it was recalled and thin where it is fading
 - mind: Mind opens on strata, a drawing of what was learned from what happened. A memory's page draws its ties as a small map and shows its strength as a dipped strip
+- skills: the `skill` kind keeps how to do something as an Agent Skills `SKILL.md` that an agent writes and a person approves; served to every agent by the `skills` and `skill` tools, as `skill://` resources, by the MCP Skills extension and at `GET /v1/skills`
 
 ### Bug Fixes
 

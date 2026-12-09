@@ -1,9 +1,24 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
+import { z } from "zod";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import type { Ctx } from "../context.js";
-import type { Caller } from "../domain.js";
-import { ConsolidateInput, ForgetInput, RecallInput, RememberInput, SelfInput } from "../services/memory.js";
+import { NotFound, type Caller } from "../domain.js";
+import { ConsolidateInput, ForgetInput, ReadSkillInput, RecallInput, RememberInput, SelfInput, SkillsInput } from "../services/memory.js";
+import { skillNameOf, type Skill } from "../services/skill.js";
 import { VERSION } from "../version.js";
+
+/** The MCP Skills extension (SEP-2640): skills served as `skill://` resources, with `skills/list` and `skills/get`. */
+export const SKILLS_EXTENSION = "io.modelcontextprotocol/skills";
+
+/** A skill as the extension lists it. A Mordant skill is one file, so its file list is that file. */
+const entry = (s: Skill) => ({
+  uri: s.uri,
+  frontmatter: { name: s.name, description: s.description },
+  resources: [{ uri: s.uri, digest: s.digest, size: s.size }],
+});
+/** What a caller may read depends on who they are, so a listing is never shared between callers. */
+const fresh = { resultType: "complete", ttlMs: 60_000, cacheScope: "private" } as const;
 
 const text = (v: unknown) => ({ content: [{ type: "text" as const, text: typeof v === "string" ? v : JSON.stringify(v, null, 2) }] });
 
@@ -12,8 +27,10 @@ export function mcpServerFor(ctx: Ctx, caller: Caller) {
   const server = new McpServer(
     { name: "mordant", version: VERSION },
     {
+      capabilities: { extensions: { [SKILLS_EXTENSION]: {} } },
       instructions:
-        "Mordant is your long-term memory. At the start of a session call `self` to read who you are here. " +
+        "Mordant is your long-term memory. At the start of a session call `self` to read who you are here, " +
+        "and `skills` to see what you have learned to do here. Before a task a skill covers, read it with `skill` and follow it. " +
         "Call `recall` before answering questions that may depend on earlier work, " +
         "and `remember` for durable facts, decisions and commitments worth keeping. " +
         "When the work is done or there is a quiet moment, call `consolidate` to turn recent episodes into lasting memory. " +
@@ -36,6 +53,64 @@ export function mcpServerFor(ctx: Ctx, caller: Caller) {
       annotations: { readOnlyHint: true },
     },
     async (args) => text(await ctx.memories.self(caller, args)),
+  );
+
+  server.registerTool(
+    "skills",
+    {
+      title: "List your skills",
+      description:
+        "What you have learned to do in this channel: each skill's name and what it is for. They are the person's, so they are the same in every agent the person uses. " +
+        "Read one with `skill` before you do the task it covers. To add or change one, `remember` a memory of kind skill: " +
+        "that is a proposal, and it counts once the person approves it.",
+      inputSchema: SkillsInput.shape,
+      annotations: { readOnlyHint: true },
+    },
+    async (args) => text(await ctx.memories.skills(caller, args)),
+  );
+
+  server.registerTool(
+    "skill",
+    {
+      title: "Read a skill",
+      description: "The instructions of one skill, as a SKILL.md file in the Agent Skills format. Follow them for the task at hand.",
+      inputSchema: ReadSkillInput.shape,
+      annotations: { readOnlyHint: true },
+    },
+    async (args) => text((await ctx.memories.skill(caller, args)).content),
+  );
+
+  // The same skills for clients that load them through the Skills extension or as plain resources.
+  // These calls carry no channel, so they read the grant's default channel.
+  const listed = async () => (caller.defaultChannelId ? (await ctx.memories.skills(caller)).skills : []);
+  const unknown = (uri: string) => new McpError(ErrorCode.InvalidParams, `No skill is served at ${uri}`);
+  const read = async (uri: string) => {
+    const name = skillNameOf(uri);
+    if (!name || !caller.defaultChannelId) throw unknown(uri);
+    return ctx.memories.skill(caller, { name }).catch((err) => { throw err instanceof NotFound ? unknown(uri) : err; });
+  };
+
+  server.registerResource(
+    "skill",
+    new ResourceTemplate("skill://{name}/SKILL.md", {
+      list: async () => ({ resources: (await listed()).map((s) => ({ uri: s.uri, name: s.name, description: s.description, mimeType: "text/markdown" })) }),
+    }),
+    { description: "A skill you have learned, as a SKILL.md file in the Agent Skills format.", mimeType: "text/markdown" },
+    async (uri) => ({ contents: [{ uri: uri.href, mimeType: "text/markdown", text: (await read(uri.href)).content }] }),
+  );
+
+  server.server.setRequestHandler(
+    z.object({ method: z.literal("skills/list"), params: z.object({ cursor: z.string().optional() }).loose().optional() }),
+    async () => ({ ...fresh, skills: (await listed()).map(entry) }),
+  );
+  server.server.setRequestHandler(
+    z.object({ method: z.literal("skills/get"), params: z.object({ uri: z.string() }).loose() }),
+    // The entry comes from the listing, not from a read: asking what a skill is does not count as using it.
+    async ({ params }) => {
+      const found = (await listed()).find((s) => s.uri === params.uri);
+      if (!found) throw unknown(params.uri);
+      return { ...fresh, skill: entry(found) };
+    },
   );
 
   server.registerTool(
@@ -74,7 +149,8 @@ export function mcpServerFor(ctx: Ctx, caller: Caller) {
         "Replay episodes that have not been consolidated yet: the person's rambles and what happened in past sessions, newest first. " +
         "For each batch, `remember` what will still matter later, with `derived_from` set to the episode IDs and source_type `consolidated`: " +
         "a fact for each lasting claim (supersede an older fact it corrects), an intent for each commitment, and, where the episodes show it, " +
-        "a trait, adaptation or narrative about yourself. Before you write an idea, `recall` what the person already holds on it, " +
+        "a trait, adaptation or narrative about yourself. Where they show a way of doing a task that will come up again, write it as a skill, " +
+        "under the name of the skill it improves if `skills` lists one. Before you write an idea, `recall` what the person already holds on it, " +
         "and set `associated_with` to the IDs of the memories it bears on. Keep to what the episodes say. Most episodes yield little, and nothing is a fine answer. " +
         "Then call this again with `replayed` set to the IDs you have finished with, and repeat until `episodes` is empty.",
       inputSchema: ConsolidateInput.shape,

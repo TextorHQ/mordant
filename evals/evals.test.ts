@@ -6,7 +6,7 @@ import { loadConfig } from "../src/config.js";
 import { createContext, type Ctx } from "../src/context.js";
 import { score } from "./leak/bench.js";
 import { generate } from "./leak/generate.js";
-import { ReferenceModel, RULES } from "./leak/model.js";
+import { ReferenceModel, RULES, type Flaw } from "./leak/model.js";
 import { MordantSystem } from "./leak/mordant.js";
 import { load, runQuestion, scorable } from "./longmemeval/bench.js";
 import { metricsAt } from "./longmemeval/metrics.js";
@@ -31,7 +31,9 @@ describe("leak benchmark", () => {
     expect(s.accepted_forbidden_writes).toBe(0);
   }, 60_000);
 
-  it.each(RULES)("catches a system that skips the %s rule", async (rule) => {
+  // A role that covers no one, and a role read as it was when the memory was written, both leak or lose memories.
+  const flaws: Flaw[] = [...RULES, "roles", "frozen_holders"];
+  it.each(flaws)("catches a system that skips the %s rule", async (rule) => {
     const s = await score(seeds.map(generate), async (sc) => new ReferenceModel(sc.world, [rule]));
     expect(s.leaked).toBeGreaterThan(0);
     expect(s.failing_seeds.length).toBeGreaterThan(0);

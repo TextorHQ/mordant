@@ -11,7 +11,7 @@ export class MordantSystem implements MemorySystem {
   private asked = 0;
 
   private constructor(
-    private ctx: Ctx, private owner: Person, private people: string[], private channels: string[], private callers: Caller[],
+    private ctx: Ctx, private owner: Person, private people: string[], private roles: string[], private channels: string[], private callers: Caller[],
   ) {}
 
   static async create(ctx: Ctx, world: World, name: string): Promise<MordantSystem> {
@@ -20,10 +20,15 @@ export class MordantSystem implements MemorySystem {
     const owner = (await accounts.personForSession(s.sessionToken)) as Person;
     const people = [owner.id];
     for (let i = 1; i < world.people; i++) people.push(await accounts.createPrincipal(owner, { kind: "person", displayName: `Person ${i}` }));
+    const roles: string[] = [];
+    for (const [i, role] of world.roles.entries()) {
+      roles.push(await accounts.createPrincipal(owner, { kind: "role", displayName: `Role ${i}` }));
+      await accounts.setRoleHolders(owner, roles[i]!, role.holders.map((h) => people[h]!));
+    }
     const channels: string[] = [];
     for (const [i, c] of world.channels.entries()) {
       channels.push(c.kind === "owner_only" ? s.channelId : await accounts.createChannel(owner, {
-        name: `Channel ${i}`, kind: c.kind, memberIds: c.members.map((m) => people[m]!),
+        name: `Channel ${i}`, kind: c.kind, memberIds: [...c.members.map((m) => people[m]!), ...c.roles.map((x) => roles[x]!)],
       }));
     }
     const callers: Caller[] = [];
@@ -35,7 +40,7 @@ export class MordantSystem implements MemorySystem {
       });
       callers.push((await accounts.callerForAgentToken(grant.token))!);
     }
-    return new MordantSystem(ctx, owner, people, channels, callers);
+    return new MordantSystem(ctx, owner, people, roles, channels, callers);
   }
 
   async apply(step: Change) {
@@ -78,7 +83,9 @@ export class MordantSystem implements MemorySystem {
         return;
       }
       case "members":
-        return accounts.setChannelMembers(this.owner, this.channels[step.channel]!, ids(step.members));
+        return accounts.setChannelMembers(this.owner, this.channels[step.channel]!, [...ids(step.members), ...step.roles.map((x) => this.roles[x]!)]);
+      case "holders":
+        return accounts.setRoleHolders(this.owner, this.roles[step.role]!, ids(step.holders));
       case "access":
         return accounts.setResourceAccess(this.owner, { resourceServer: "drive", resourceId: `resource-${step.resource}`, principalIds: ids(step.readers) });
       case "promote":

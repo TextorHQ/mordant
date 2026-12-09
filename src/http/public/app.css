@@ -169,7 +169,7 @@ mark { background: var(--raised); color: var(--ink); padding: 0 0.2em; text-deco
 button.plain { background: none; border: 0; padding: 0; font: 15px var(--sans); color: var(--accent); min-height: 44px; display: inline-flex; align-items: center; cursor: pointer; }
 .file-name, .files li { font: 14px var(--sans); color: var(--muted); }
 .file-name b, .files b { color: var(--ink); font-weight: 400; }
-.file-name { display: block; }
+.file-name { margin-right: 0.75rem; }
 .files { list-style: none; margin: 0.5rem 0 0; padding: 0; }
 .files li { display: flex; gap: 0.75rem; align-items: center; }
 .events { margin-top: 1rem; }

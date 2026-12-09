@@ -309,7 +309,7 @@ export function createApp(ctx: Ctx) {
     const files = new Map<number, MediaFile>();
     for (const [name, part] of Object.entries(parts)) {
       const n = /^trace\.(\d{1,2})$/.exec(name)?.[1];
-      if (n !== undefined && part instanceof File) files.set(Number(n), { mime: part.type, bytes: new Uint8Array(await part.arrayBuffer()) });
+      if (n !== undefined && part instanceof File) files.set(Number(n), { mime: part.type, name: part.name, bytes: new Uint8Array(await part.arrayBuffer()) });
     }
     return c.json(await ctx.memories.remember(c.get("caller"), JSON.parse(parts.memory), files), 201);
   });

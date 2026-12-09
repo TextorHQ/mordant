@@ -1,6 +1,6 @@
 // The mind: walk through every memory you may see, in any state, or ask for one.
 import { weave } from "./weave.js";
-import { api, CUE_ORIGINS, CUES, day, FAMILIES, familyOf, FIDELITIES, FILES, fill, guard, h, knot, KINDS, size, SOURCES, STATES, stateWord, stitch, time, when } from "./ui.js";
+import { api, CUE_ORIGINS, CUES, day, FAMILIES, familyOf, FIDELITIES, FILES, fill, kindOf, guard, h, knot, KINDS, size, SOURCES, STATES, stateWord, stitch, time, when } from "./ui.js";
 
 const WRITABLE = ["episode", "fact", "intent"];
 const STATE_FILTERS = [
@@ -118,11 +118,14 @@ export async function memoryView(ctx, id, params = new URLSearchParams()) {
       return box;
     }
     const playable = type === "audio" || type === "video";
-    fill(box, h("button", { type: "button", class: "ghost", onclick: guard(err, async () => {
-      const src = await get();
-      if (playable) return fill(box, h(type, { src, controls: true, "aria-label": m.content }));
-      h("a", { href: src, download: `${FILES[t.modality].toLowerCase()}-${t.id.slice(0, 8)}` }).click();
-    }) }, playable ? `Load it (${size(t.media.bytes)})` : `Save it (${t.media.mime}, ${size(t.media.bytes)})`), err);
+    const act = (words, then) => h("button", { type: "button", class: "plain", onclick: guard(err, async () => then(await get())) }, words);
+    if (playable) {
+      fill(box, act(`${type === "audio" ? "Listen" : "Watch"} (${size(t.media.bytes)})`, (src) => fill(box, h(type, { src, controls: true, "aria-label": m.content }))), err);
+      return box;
+    }
+    fill(box,
+      h("span", { class: "file-name" }, h("b", {}, t.media.name ?? kindOf(t.media.mime)), ", ", size(t.media.bytes)),
+      act("Save it", (src) => h("a", { href: src, download: t.media.name ?? `${FILES[t.modality].toLowerCase()}-${t.id.slice(0, 8)}` }).click()), err);
     return box;
   };
   const traceList = traces.map((t) =>

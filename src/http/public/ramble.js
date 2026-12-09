@@ -39,13 +39,15 @@ export async function rambleView(ctx) {
   const { media_max_bytes: most } = await api("/v1/meta");
   let files = [];
   const fileList = h("ul", { class: "files", "aria-live": "polite" });
-  const drawFiles = () => fill(fileList, files.map((f) => h("li", {}, `${f.name}, ${size(f.size)}`,
-    h("button", { type: "button", class: "ghost", onclick: () => { files = files.filter((x) => x !== f); drawFiles(); } }, "Leave it out"))));
+  const drawFiles = () => fill(fileList, files.map((f) => h("li", {}, h("span", {}, h("b", {}, f.name), ", ", size(f.size)),
+    h("button", { type: "button", class: "plain", onclick: () => { files = files.filter((x) => x !== f); drawFiles(); } }, "Leave it out"))));
   const picker = h("input", { type: "file", multiple: true, hidden: true, onchange: () => {
     err.textContent = "";
     const all = [...files, ...picker.files];
     picker.value = "";
-    if (all.reduce((n, f) => n + f.size, 0) > most) return void (err.textContent = `This server keeps at most ${size(most)} with one ramble.`);
+    const total = all.reduce((n, f) => n + f.size, 0);
+    const big = all.find((f) => f.size > most);
+    if (total > most) return void (err.textContent = `${big ? `${big.name} is ${size(big.size)}` : `These files are ${size(total)} together`}. This server keeps at most ${size(most)} with one ramble.`);
     files = all.slice(0, 10);
     drawFiles();
   } });
@@ -106,6 +108,7 @@ export async function rambleView(ctx) {
       await drawIdeas({ id: made.id, channel_id: where.value });
     }) },
     text,
+    fileList,
     h("div", { class: "row" },
       h("button", {}, "Keep it"),
       mic,
@@ -113,7 +116,6 @@ export async function rambleView(ctx) {
       picker,
       mine.length > 1 ? h("label", { class: "inline" }, "Who was there ", where) : "",
     ),
-    fileList,
     err,
   );
 

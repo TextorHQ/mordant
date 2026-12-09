@@ -2,10 +2,10 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 /** A file a person handed over, as it arrives. */
-export type MediaFile = { mime: string; bytes: Uint8Array };
+export type MediaFile = { mime: string; bytes: Uint8Array; name?: string };
 
 /** What a trace row says about its file. The bytes are in the store, under the trace's id. */
-export type MediaInfo = { mime: string; bytes: number; sha256: string };
+export type MediaInfo = { mime: string; bytes: number; sha256: string; name?: string };
 
 /**
  * Where media bytes are kept. One file for each trace, under the trace's id, so no two traces share bytes
@@ -70,6 +70,12 @@ const TAKES: Record<string, (mime: string) => boolean> = {
 /** Whether a file of this type can be a trace of this modality. Text is never a file. */
 export function takes(modality: string, mime: string): boolean {
   return TAKES[modality]?.(mime) ?? false;
+}
+
+/** A file's own name, as a person would read it: no path, no control characters, not too long. Undefined when it has none. */
+export function plainName(raw: string | undefined): string | undefined {
+  const name = (raw ?? "").split(/[\\/]/).pop()!.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 200);
+  return name || undefined;
 }
 
 /** A type as `type/subtype`, lower case, with no parameters. Anything else is an unnamed file. */

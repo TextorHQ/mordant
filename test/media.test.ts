@@ -30,7 +30,7 @@ beforeAll(async () => {
 afterAll(() => ctx.db.close());
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
-const photo = () => new Map([[0, { mime: "image/png", bytes: PNG }]]);
+const photo = () => new Map([[0, { mime: "image/png", bytes: PNG, name: "C:\\photos\\white\u0007board.png" }]]);
 const mind = () => ({ id: w.olivia.id, tenantId: w.olivia.tenantId });
 const person = () => ctx.accounts.callerForPerson(w.olivia);
 const image = { modality: "image", fidelity: "verbatim" } as const;
@@ -47,7 +47,7 @@ describe("a memory can hold the thing itself: a picture, a sound, a file", () =>
     traceId = m.trace_ids[0]!;
 
     const story = await ctx.memories.mindItem(mind(), m.id);
-    expect(story.traces).toMatchObject([{ id: traceId, modality: "image", fidelity: "verbatim", origin: "perceived", content: null, media: { mime: "image/png", bytes: PNG.byteLength } }]);
+    expect(story.traces).toMatchObject([{ id: traceId, modality: "image", fidelity: "verbatim", origin: "perceived", content: null, media: { mime: "image/png", bytes: PNG.byteLength, name: "whiteboard.png" } }]);
     const file = await ctx.memories.mindMedia(mind(), m.id, traceId);
     expect(file.mime).toBe("image/png");
     expect([...file.data]).toEqual([...PNG]);

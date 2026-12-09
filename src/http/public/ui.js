@@ -46,7 +46,7 @@ export async function api(path, opts = {}) {
   if (res.status === 204) return null;
   if (res.ok && opts.blob) return res.blob();
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.message || (data.error === "not_found" ? "Not found." : data.error === "too_large" ? "That is too large to keep." : data.error) || res.statusText);
+  if (!res.ok) throw new Error(data.message || (data.error === "not_found" ? "Not found." : data.error) || res.statusText);
   return data;
 }
 
@@ -56,6 +56,8 @@ export const size = (bytes) =>
 
 /** What a file is called on the page, by the form of its trace, and the trace form a file of a given type takes. */
 export const FILES = { image: "Picture", audio: "Sound", video: "Video", screen: "Screen", document: "File" };
+/** A file's type in plain words, for a file that has no name: "PDF", or just "File". */
+export const kindOf = (mime) => (mime === "application/octet-stream" ? "File" : mime.split("/")[1].split(/[.+-]/).pop().toUpperCase());
 export const modalityOf = (mime) => (mime.startsWith("image/") ? "image" : mime.startsWith("audio/") ? "audio" : mime.startsWith("video/") ? "video" : "document");
 
 export const formData = (form) => Object.fromEntries(new FormData(form));

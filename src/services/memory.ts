@@ -6,7 +6,7 @@ import {
 } from "../domain.js";
 import { canonicalJson, sha256 } from "./crypto.js";
 import { appendEvent } from "./ledger.js";
-import { memoryMediaStore, plainMime, takes, type MediaFile, type MediaInfo, type MediaStore } from "./media.js";
+import { memoryMediaStore, plainMime, plainName, takes, type MediaFile, type MediaInfo, type MediaStore } from "./media.js";
 import { lockTenantPlan } from "./plans.js";
 
 export const POLICY_VERSION = "2026-12-04.audience-sources-grant.v1";
@@ -367,7 +367,7 @@ export class Memories {
       if (file.bytes.byteLength > this.maxMediaBytes) throw new BadRequest(`trace ${position}: the file is larger than ${this.maxMediaBytes} bytes`);
       // A person who sends their own file has handed it over by doing so. An agent must say who handed it the file.
       if (caller.agentId !== null && !t.consent_ref) throw new BadRequest(`trace ${position}: say in consent_ref how a person handed you this file`);
-      media.set(position, { file, info: { mime, bytes: file.bytes.byteLength, sha256: sha256(file.bytes) }, consent: t.consent_ref ?? "sent by the person" });
+      media.set(position, { file, info: { mime, bytes: file.bytes.byteLength, sha256: sha256(file.bytes), ...(plainName(file.name) ? { name: plainName(file.name) } : {}) }, consent: t.consent_ref ?? "sent by the person" });
     }
     if ([...files.keys()].some((k) => k >= input.traces.length)) throw new BadRequest("a file came for a trace that is not in `traces`");
     // Faces, voices and screens are sensitive. The memory says which kinds of file it holds.

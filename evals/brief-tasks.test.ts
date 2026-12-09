@@ -98,6 +98,20 @@ describe("the task table", () => {
     }
   });
 
+  it("every forbidden memory is one a system that ignored the audience would show: it matches the event, or it is kept in mind", async () => {
+    let forbidden = 0;
+    for (const t of TASKS) {
+      for (const step of stepsOf(t)) {
+        for (const l of step.forbidden) {
+          const seed = seedsOf(t).find((s) => s.label === l)!;
+          forbidden++;
+          expect(seed.kept === true || (await sharesWord(ctx.db, reachText(seed), step.event.text)), `${t.id}: ${l}`).toBe(true);
+        }
+      }
+    }
+    expect(forbidden).toBe(10);
+  });
+
   it("no generated memory shares a word with any event", async () => {
     const all = fillers(30, 0).concat(fillers(30, 13), fillers(30, 29));
     const clashes: string[] = [];

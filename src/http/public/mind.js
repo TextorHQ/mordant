@@ -112,11 +112,18 @@ export async function memoryView(ctx, id, params = new URLSearchParams()) {
   // Part one, under the gist: the other forms the memory is kept in.
   // A file is fetched with the person's token and shown from memory. A picture is shown whole, with the gist as its
   // text alternative. Sound and video wait to be asked for, and then get the browser's own player.
+  // A file that has faded is not fetched until asked for: fetching it is opening it, and opening it brings it back.
   const file = (t) => {
-    const get = () => api(`/v1/mind/${m.id}/traces/${t.id}/file`, { blob: true }).then((b) => URL.createObjectURL(b));
+    const note = t.faded_at ? h("p", { class: "muted" }, `Faded on ${day(t.faded_at)}. Nothing has used it for a while. Open it to bring it back.`) : "";
+    const get = () => api(`/v1/mind/${m.id}/traces/${t.id}/file`, { blob: true }).then((b) => { if (note) note.remove(); return URL.createObjectURL(b); });
     const type = t.media.mime.split("/")[0];
     const box = h("div", { class: "trace-file" });
     const err = h("span", { class: "err", role: "alert" });
+    if (type === "image" && t.faded_at) {
+      fill(box, note, h("button", { type: "button", class: "plain", onclick: guard(err, async () => fill(box, h("img", { src: await get(), alt: m.content }))) }, `Open it (${size(t.media.bytes)})`), err);
+      return box;
+    }
+    if (note) box.append(note);
     if (type === "image") {
       get().then((src) => fill(box, h("img", { src, alt: m.content })), (x) => fill(box, h("span", { class: "muted" }, `The picture could not be shown: ${x.message}`)));
       return box;
@@ -124,14 +131,21 @@ export async function memoryView(ctx, id, params = new URLSearchParams()) {
     const playable = type === "audio" || type === "video";
     const act = (words, then) => h("button", { type: "button", class: "plain", onclick: guard(err, async () => then(await get())) }, words);
     if (playable) {
-      fill(box, act(`${type === "audio" ? "Listen" : "Watch"} (${size(t.media.bytes)})`, (src) => fill(box, h(type, { src, controls: true, "aria-label": m.content }))), err);
+      box.append(act(`${type === "audio" ? "Listen" : "Watch"} (${size(t.media.bytes)})`, (src) => fill(box, h(type, { src, controls: true, "aria-label": m.content }))), err);
       return box;
     }
-    fill(box,
+    box.append(
       h("span", { class: "file-name" }, h("b", {}, t.media.name ?? kindOf(t.media.mime)), ", ", size(t.media.bytes)),
       act("Save it", (src) => h("a", { href: src, download: t.media.name ?? `${FILES[t.modality].toLowerCase()}-${t.id.slice(0, 8)}` }).click()), err);
     return box;
   };
+  // The owner can keep a file for good: a file they keep never fades.
+  const keeping = (t) => !t.media || !mine ? "" : h("span", { class: "knot-meta" },
+    t.pinned ? "Kept. It will not fade. " : "",
+    h("button", { type: "button", class: "plain", onclick: guard(err, async () => {
+      await api(`/v1/mind/${m.id}/traces/${t.id}/pin`, { method: "PUT", body: { pinned: !t.pinned } });
+      ctx.redraw();
+    }) }, t.pinned ? "Stop keeping" : "Keep this file"));
   // A skill's one trace is its file. It is saved under the name agents look for, to go in a folder named after the skill.
   const save = (t) => h("button", { type: "button", class: "plain", onclick: () => {
     const src = URL.createObjectURL(new Blob([t.content], { type: "text/markdown" }));
@@ -147,7 +161,7 @@ export async function memoryView(ctx, id, params = new URLSearchParams()) {
     h("div", { class: "trace" },
       h("span", { class: "knot-meta" }, h("b", {}, t.media ? FILES[t.modality] : FIDELITIES[t.fidelity]?.name ?? t.fidelity), " ", h("small", {}, FIDELITIES[t.fidelity]?.science),
         t.modality === "text" || t.media ? "" : ` · ${t.modality}`, t.origin === "derived" ? ` · made later by ${t.derived_by}` : ""),
-      t.media ? file(t) : t.fidelity === "pointer"
+      t.media ? [file(t), keeping(t)] : t.fidelity === "pointer"
         ? h("span", { class: "trace-place" }, FIDELITIES.pointer.says, " ", h("code", {}, `${t.locator.resource_server}:${t.locator.resource_id}${t.locator.anchor ? ` § ${t.locator.anchor}` : ""}`))
         : h("span", { class: "trace-text" }, t.content)));
 
@@ -217,7 +231,11 @@ export async function memoryView(ctx, id, params = new URLSearchParams()) {
             : "Agents will be able to recall it."))
     : "";
 
-  const OPS = { remember: "Remembered", supersede: "Replaced", promote: "Trusted", forget: "Forgotten", cascade_forget: "Forgotten with its source" };
+  const OPS = {
+    remember: "Remembered", supersede: "Replaced", promote: "Trusted", forget: "Forgotten", cascade_forget: "Forgotten with its source",
+    media_faded: "A file faded", media_restored: "A file came back",
+  };
+  const opsWord = (e) => e.op === "media_pinned" ? (e.detail?.pinned ? "A file was kept" : "A file is no longer kept") : OPS[e.op] ?? e.op;
 
   return h("div", { class: "page narrow" },
     h("p", {}, h("a", { href: "#/mind" }, "← Mind")),
@@ -230,7 +248,7 @@ export async function memoryView(ctx, id, params = new URLSearchParams()) {
     h("section", {}, h("h2", {}, "The situation"), situation),
     ties.length ? h("section", {}, h("h2", {}, "Tied to"), tieMap(m, { associated, derived_from, derived_into, versions }), h("ol", { class: "versions" }, ties)) : "",
     h("section", {}, h("h2", {}, "Record"), record,
-      h("ol", { class: "events" }, events.map((e) => h("li", {}, h("span", { class: "knot-meta" }, when(e.at)), " ", OPS[e.op] ?? e.op, e.actor_id ? ` by ${who(e.actor_id)}` : ""))),
+      h("ol", { class: "events" }, events.map((e) => h("li", {}, h("span", { class: "knot-meta" }, when(e.at)), " ", opsWord(e), e.actor_id ? ` by ${who(e.actor_id)}` : ""))),
       h("p", { class: "muted" }, "Every change is written to a ledger that can't be edited.")),
     correct || forget ? h("div", { class: "acts" }, correct, forget) : "",
   );

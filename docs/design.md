@@ -160,6 +160,8 @@ A memory is its gist, and can also be kept in other forms. Each form is a trace.
 - Exact words are memory text, so they are serif. They are never cut off, tidied or put in quotation marks.
 - A trace has no dye and no state word. It belongs to its memory and shares that memory's state.
 - A trace can be a picture, a sound, a video, a screen recording or a file. Its label is that word. A picture shows whole, no wider than the text. Sound and video wait behind Listen or Watch with their size, and never play by themselves. Any other file shows its name and size, then Save it.
+- A file that has faded says so in `muted`, above the file: "Faded on 3 Mar. Nothing has used it for a while. Open it to bring it back." A faded picture waits behind "Open it" with its size, because showing it is opening it. Opening a file brings it back.
+- The owner has one plain-button control under each file: "Keep this file", or "Stop keeping" once it is kept, with "Kept. It will not fade." before it. No icon, no dye.
 
 ### The situation
 

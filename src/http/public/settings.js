@@ -7,13 +7,36 @@ let shownToken = null;
 /** Tables scroll sideways on narrow screens instead of the page. */
 const table = (...rows) => h("div", { class: "scroll" }, h("table", {}, ...rows));
 
+/** How this person keeps their own files. Everyone has it, whatever their role, because it is about their own store. */
+async function mediaSection(ctx, err) {
+  const { policy } = await api("/v1/settings/media-retention");
+  const choose = (value) => sharedGuard(err, async () => { await api("/v1/settings/media-retention", { method: "PUT", body: { policy: value } }); ctx.redraw(); });
+  const choice = (value, words) => h("label", { class: "inline" },
+    h("input", { type: "radio", name: "media-retention", value, checked: policy === value, onchange: choose(value) }), ` ${words}`);
+  return h("section", {},
+    h("h2", {}, "Media"),
+    h("p", { class: "muted" }, "How Mordant keeps the pictures, sounds, videos and files in your memories. Words are never touched."),
+    h("form", { class: "row" },
+      choice("fade", "Let old files fade. After a long time unused, a file fades. You can still open it, and opening it brings it back."),
+      choice("keep", "Keep every file as it is. Files never fade."),
+    ),
+    h("p", { class: "muted" }, "A change applies from now on. Files that have already faded stay faded until you open them. Nothing is deleted either way."),
+  );
+}
+
 export async function settingsView(ctx) {
   const { me, people, channels } = ctx;
-  if (me.role === "member") return h("div", { class: "page" }, h("h1", {}, "Settings"), h("p", { class: "muted" }, "Only the account's owner and admins can change settings."));
-  const [grants, billing, decisions, org] = await Promise.all([
+  if (me.role === "member") {
+    const err = h("div", { class: "err", role: "alert" });
+    return h("div", { class: "page" }, h("h1", {}, "Settings"), err, await mediaSection(ctx, err),
+      h("p", { class: "muted" }, "Only the account's owner and admins can change the rest."));
+  }
+  const err = h("div", { class: "err", role: "alert" });
+  const [grants, billing, decisions, org, media] = await Promise.all([
     api("/v1/grants"), api("/v1/billing"), api("/v1/admin/decisions?limit=20"),
     // Only a server that signs people in through a provider answers this.
     api("/v1/admin/organization").catch(() => null),
+    mediaSection(ctx, err),
   ]);
   // After an admin comes back from their provider, the address says how the connect went.
   const connect = new URLSearchParams(location.hash.split("?")[1] ?? "").get("connect");
@@ -26,7 +49,6 @@ export async function settingsView(ctx) {
   const persons = people.filter((p) => p.kind === "person");
   const agents = people.filter((p) => p.kind === "agent");
   const reload = () => ctx.redraw();
-  const err = h("div", { class: "err", role: "alert" });
   const guard = (fn) => sharedGuard(err, fn);
   const act = (method, path) => guard(async () => { await api(path, { method }); reload(); });
   const tokenBox = h("div", {}, shownToken ?? []);
@@ -69,6 +91,9 @@ export async function settingsView(ctx) {
               h("button", { onclick: guard(async () => { location.href = (await api("/v1/auth/oidc/connect", { method: "POST" })).url; }) }, "Connect your organization")),
             connectSaid ? h("p", { class: "err", role: "alert" }, connectSaid) : ""),
     ) : "",
+
+    media,
+
     h("section", {},
       h("h2", {}, "People and agents"),
       h("p", { class: "muted" }, "People are who your agents talk with. Each agent gets its own identity and its own grant."),

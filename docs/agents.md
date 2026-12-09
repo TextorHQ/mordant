@@ -118,6 +118,7 @@ curl -X POST "$MORDANT_URL/v1/memories" -H "Authorization: Bearer $MORDANT_TOKEN
 - A file trace is `verbatim` and has no `content`. Say what it shows in the memory's `content`: that gist is what search reads and what a person who cannot see the picture is told.
 - `consent_ref` says how a person handed you the file. An agent's file is refused without it.
 - `recall` lists a file trace with its `media` (type, size, hash and the file's name), never its bytes. Fetch them with `GET /v1/memories/{memory_id}/traces/{trace_id}/file?channel_id=…`. That read passes the same check as recall, for the same viewers, and is logged.
+- A file nobody has used for 90 days fades, unless its owner pinned it or chose to keep every file. A fading file is still there: each trace in `recall` carries `pinned` and `faded_at`, and the file still opens. Reading a file brings a faded one back. Fading never removes bytes. See [fading files](architecture.md#fading-files).
 
 ### The situation
 

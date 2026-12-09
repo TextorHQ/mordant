@@ -34,8 +34,9 @@ export const hooks = { signedOut: () => {} };
 export async function api(path, opts = {}) {
   const res = await fetch(path, {
     ...opts,
-    headers: { "content-type": "application/json", ...(session.token ? { authorization: `Bearer ${session.token}` } : {}) },
-    body: opts.body ? JSON.stringify(opts.body) : undefined,
+    // A form carries files. The browser sets its own content type, with the boundary between the parts.
+    headers: { ...(opts.body instanceof FormData ? {} : { "content-type": "application/json" }), ...(session.token ? { authorization: `Bearer ${session.token}` } : {}) },
+    body: opts.body instanceof FormData ? opts.body : opts.body ? JSON.stringify(opts.body) : undefined,
   });
   if (res.status === 401 && session.token) {
     session.set(null);
@@ -43,10 +44,21 @@ export async function api(path, opts = {}) {
     throw new Error("You were signed out.");
   }
   if (res.status === 204) return null;
+  if (res.ok && opts.blob) return res.blob();
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.message || (data.error === "not_found" ? "Not found." : data.error) || res.statusText);
   return data;
 }
+
+/** A size a person can read: "340 KB", "2.1 MB". */
+export const size = (bytes) =>
+  bytes < 1024 ? `${bytes} bytes` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1).replace(/\.0$/, "")} MB`;
+
+/** What a file is called on the page, by the form of its trace, and the trace form a file of a given type takes. */
+export const FILES = { image: "Picture", audio: "Sound", video: "Video", screen: "Screen", document: "File" };
+/** A file's type in plain words, for a file that has no name: "PDF", or just "File". */
+export const kindOf = (mime) => (mime === "application/octet-stream" ? "File" : mime.split("/")[1].split(/[.+-]/).pop().toUpperCase());
+export const modalityOf = (mime) => (mime.startsWith("image/") ? "image" : mime.startsWith("audio/") ? "audio" : mime.startsWith("video/") ? "video" : "document");
 
 export const formData = (form) => Object.fromEntries(new FormData(form));
 

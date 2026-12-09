@@ -24,6 +24,8 @@ const Env = z.object({
    * leaves the server and a connected agent consolidates. The key is read from ANTHROPIC_API_KEY.
    */
   MORDANT_THINKER_MODEL: z.string().min(1).optional(),
+  /** The largest file a memory can hold, in megabytes. Files are kept in DATA_DIR/media. */
+  MORDANT_MEDIA_MAX_MB: z.coerce.number().int().min(1).max(1024).default(25),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
 });
 
@@ -36,6 +38,7 @@ export type Config = {
   publicUrl: string;
   trustProxy: number;
   thinkerModel: string | undefined;
+  mediaMaxBytes: number;
   stripe:
     | { secretKey: string; webhookSecret: string; prices: { pro?: string; team?: string } }
     | undefined;
@@ -60,6 +63,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     publicUrl: e.PUBLIC_URL ?? `http://localhost:${e.PORT}`,
     trustProxy: e.TRUST_PROXY,
     thinkerModel: e.MORDANT_THINKER_MODEL,
+    mediaMaxBytes: e.MORDANT_MEDIA_MAX_MB * 1024 * 1024,
     stripe,
   };
 }

@@ -132,6 +132,19 @@ The rules, all enforced in `Memories.remember()` and `Memories.recall()` and cov
 - **Search reads traces too.** A question can match words that only the verbatim trace holds.
 - **Forgetting erases every trace.** Each trace's hash is in the ledger event that recorded the memory.
 
+### Files
+
+A trace can hold a picture, a sound, a video, a screen or a document (migration `0010`, `src/services/media.ts`, `test/media.test.ts`).
+
+- **The row says what the file is; the store holds its bytes.** `memory_trace.media` is `{mime, bytes, sha256}`. The bytes are in a `MediaStore` under the trace's id: files in `DATA_DIR/media`, one directory for each tenant. No two traces share bytes, so forgetting one erases exactly its own.
+- **A file is the original.** It is `verbatim` and `perceived`, and has no words of its own. The memory's gist says what it shows.
+- **Only what a person hands over.** A person who sends a file has handed it over. An agent must say in `consent_ref` how a person handed it the file, and the ledger keeps that with the file's hash. The memory gets a sensitive tag for each kind of file it holds.
+- **A file is never fetched by its id alone.** A person reads it through the mind view's check (`mindMedia()`). An agent reads it through `media()`, which runs `admitted()` for the channel's viewers and logs the read. The leak benchmark gives every memory a file and asks for files from every channel.
+- **A file is never run.** It is served under its stored type with `nosniff`, in a CSP sandbox, and as a download unless it is a plain picture, sound or video.
+- **One request, one transaction.** The memory and its files arrive together as multipart, so there are no uploads waiting for a memory. If the write fails, the bytes are taken out again.
+
+Not built yet: search by what a picture or sound holds (embeddings), fading media to its gist over time, and a limit on stored bytes for each plan in hosted mode.
+
 ### Cues: the situation
 
 People index an event by where and when it happened, what was going on, why and how (the event-indexing model, Zwaan and Radvansky 1998), and by what they sensed and felt. Any of these can bring the memory back, and a cue present when the memory was formed works best (encoding specificity, Tulving and Thomson 1973).

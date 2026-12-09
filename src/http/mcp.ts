@@ -59,6 +59,7 @@ export function mcpServerFor(ctx: Ctx, caller: Caller) {
       description:
         "Store a memory. Its audience is fixed to the people in the channel right now; content can't widen it. " +
         "Write `content` as the gist. Add `traces` for the exact words when they matter, or for a pointer to where the thing is. " +
+        "A picture, sound or file a person handed you does not fit in this tool: send it as multipart to POST /v1/memories on this server, with these arguments as JSON in the part `memory` and the file of trace N in the part `trace.N`. Never store one a person did not hand over. " +
         "Add `cues` for the situation: where it happened, what was going on, why, and what was sensed or felt.",
       inputSchema: RememberInput.shape,
     },

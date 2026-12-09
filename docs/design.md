@@ -156,7 +156,7 @@ A memory is its gist, and can also be kept in other forms. Each form is a trace.
 - The label line is in sans: the name in `ink`, then in `muted` the research term and only what differs. A trace that is not text names its form ("document"). A trace made after the event says who made it: "made later by claude".
 - Exact words are memory text, so they are serif. They are never cut off, tidied or put in quotation marks.
 - A trace has no dye and no state word. It belongs to its memory and shares that memory's state.
-- Pictures and sound are not stored yet. When they are, a picture is shown whole at the width of the text, with the gist as its text alternative. Sound gets the platform's own player and never plays by itself.
+- A trace can be a picture, a sound, a video, a screen recording or a file. Its label is that word. A picture shows whole, no wider than the text. Sound and video wait behind Listen or Watch with their size, and never play by themselves. Any other file shows its name and size, then Save it.
 
 ### The situation
 
@@ -290,6 +290,7 @@ The design skills in [`.claude/skills`](../.claude/skills/README.md) check layou
 ## Not done yet
 
 - Traces, the situation, "Brings to mind" and what came out of a ramble show on the web only. The Android and iOS memory screens do not list them yet.
+- Pictures, sound and files are not on the phone apps yet.
 - A list does not yet say that a memory keeps its exact words.
 - The weave is built on the web (`src/http/public/weave.js`) on Android (`android/app/src/main/kotlin/app/mordant/MindScreen.kt`) and on iOS (`ios/Mordant/MindView.swift`).
 - On iOS the screen title is the navigation bar's own, in the system sans, because bars are left to the system. The serif title rule holds on the web and Android.

@@ -27,7 +27,8 @@ export async function runBench(ctx: Ctx, model: Model, o: Options = {}, progress
   let done = 0;
   for (let k = 0; k < repeats; k++) {
     for (const { task, index } of chosen) {
-      for (const arm of ARMS) {
+      // Alternate which arm goes first, so neither always meets a cold database or a warm one.
+      for (const arm of (index + k) % 2 ? [...ARMS].reverse() : ARMS) {
         try {
           runs.push(...(await runTask(ctx, task, arm, model, index)));
         } catch (e) {

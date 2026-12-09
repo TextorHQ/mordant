@@ -102,6 +102,13 @@ export class Accounts {
     return this.newSession(person.id);
   }
 
+  /** A session for the owner of a local copy, which has one. Only for a caller that has proved it started the server. */
+  async startOwnerSession() {
+    const [p] = await this.db.query<{ id: string }>("select id from principal where kind = 'person' and role = 'owner' and active order by created_at limit 1");
+    if (!p) throw new NotFound();
+    return this.newSession(p.id);
+  }
+
   private async newSession(personId: string) {
     const t = newToken("mdt_session");
     await this.db.query(

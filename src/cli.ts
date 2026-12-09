@@ -27,6 +27,7 @@ On your own machine:
   status                          Say whether Mordant is running and which apps are connected
   start [--keep]                  Start in the background. It stops after 30 quiet minutes unless --keep
   stop                            Stop the background server
+  serve                           Run in the foreground, for an app that starts Mordant as its child (docs/child-process.md)
   mcp <agent>                     Speak MCP on stdin and stdout. Agent apps run this; you don't need to
 
 More than one memory (each has its own data, server and agents):
@@ -76,8 +77,10 @@ const commands: Record<string, () => Promise<void>> = {
     let server: Awaited<ReturnType<typeof startServer>> = null;
     for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => ((stopping = true), void server?.close()));
     server = await startServer(localConfig(mem()));
-    if (!server) return;
+    if (!server) return console.error("Mordant is already running on this data folder.");
+    // One line a parent program can wait for. The port is the one chosen, so MORDANT_PORT=0 works. See docs/child-process.md.
     if (stopping) void server.close();
+    else console.log(JSON.stringify({ ready: true, url: `http://127.0.0.1:${server.port}` }));
     await server.closed;
   },
   start: async () => {

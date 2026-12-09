@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -224,6 +225,19 @@ export function createApp(ctx: Ctx) {
     if (!accountLimiter.take(`login:${clientIp(c)}:${body.email.toLowerCase()}`)) return c.json({ error: "rate_limited" }, 429);
     return c.json({ token: await ctx.accounts.login(body.email, body.password) });
   });
+  // An app that starts a local copy as its child passes MORDANT_BOOTSTRAP_SECRET at start and trades it here for
+  // the owner's session. With no secret set, the route does not exist. A wrong secret and a missing one get one answer.
+  const bootstrap = ctx.config.local?.bootstrapSecret;
+  if (bootstrap) {
+    const bootstrapLimiter = new RateLimiter({ capacity: 10, refillPerSecond: 1 / 6 });
+    const digest = (s: string) => createHash("sha256").update(s).digest();
+    app.post("/v1/auth/bootstrap", async (c) => {
+      if (!bootstrapLimiter.take(clientIp(c))) return c.json({ error: "rate_limited" }, 429);
+      const body = z.object({ secret: z.string() }).safeParse(await c.req.json().catch(() => null));
+      if (!body.success || !timingSafeEqual(digest(body.data.secret), digest(bootstrap))) return c.json({ error: "unauthorized" }, 401);
+      return c.json({ token: await ctx.accounts.startOwnerSession() }, 200, { "cache-control": "no-store" });
+    });
+  }
   app.post("/v1/auth/logout", authPerson, async (c) => {
     await ctx.accounts.logout(bearer(c)!);
     return c.body(null, 204);

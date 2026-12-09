@@ -34,6 +34,11 @@ const Env = z.object({
   /** A local copy stops after this many minutes with no request. 0 keeps it running. */
   MORDANT_IDLE_MINUTES: z.coerce.number().min(0).default(30),
   /**
+   * For an app that starts a local copy as its child. It trades this secret for an owner session at
+   * POST /v1/auth/bootstrap. Local mode only, and at least 32 characters. See docs/child-process.md.
+   */
+  MORDANT_BOOTSTRAP_SECRET: z.string().min(32, "MORDANT_BOOTSTRAP_SECRET must be at least 32 characters").optional(),
+  /**
    * Sign-in through an OpenID Connect provider (Treadle, Keycloak, Okta, Entra). The issuer's discovery document
    * says the rest. All three of issuer, client id and client secret are needed to turn it on.
    */
@@ -91,7 +96,7 @@ export type Config = {
   /** The pages that may frame /embed. Empty means none. */
   embedOrigins: string[];
   /** Present on a copy that serves one person on their own machine. */
-  local: { idleMinutes: number } | undefined;
+  local: { idleMinutes: number; bootstrapSecret: string | undefined } | undefined;
   /** Present when sign-in through an outside provider is on. */
   oidc: { issuer: string; clientId: string; clientSecret: string; orgId: string | undefined; scimClaim: string; adminClaim: string } | undefined;
   stripe:
@@ -109,6 +114,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
           prices: { pro: e.STRIPE_PRICE_PRO, team: e.STRIPE_PRICE_TEAM },
         }
       : undefined;
+  if (e.MORDANT_BOOTSTRAP_SECRET && !e.MORDANT_LOCAL) throw new Error("MORDANT_BOOTSTRAP_SECRET works only in local mode");
   const given = [e.OIDC_ISSUER, e.OIDC_CLIENT_ID, e.OIDC_CLIENT_SECRET].filter(Boolean).length;
   if (given > 0 && given < 3) throw new Error("OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET must all be set, or none of them");
   if (e.OIDC_ORG_ID && e.MORDANT_MODE === "hosted") {
@@ -129,7 +135,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     thinkerModel: e.MORDANT_THINKER_MODEL,
     mediaMaxBytes: e.MORDANT_MEDIA_MAX_MB * 1024 * 1024,
     embedOrigins: e.MORDANT_EMBED_ORIGINS,
-    local: e.MORDANT_LOCAL ? { idleMinutes: e.MORDANT_IDLE_MINUTES } : undefined,
+    local: e.MORDANT_LOCAL ? { idleMinutes: e.MORDANT_IDLE_MINUTES, bootstrapSecret: e.MORDANT_BOOTSTRAP_SECRET } : undefined,
     oidc,
     stripe,
   };

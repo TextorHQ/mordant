@@ -48,6 +48,16 @@ Dependabot opens a pull request for each update. Don't bump versions by hand ins
 
 Everyone taking part agrees to the [Code of Conduct](CODE_OF_CONDUCT.md).
 
-## License
+## License and sign-off
 
-By contributing, you agree your work is licensed under [AGPL-3.0](LICENSE).
+Mordant takes contributions under the [Developer Certificate of Origin](https://developercertificate.org) (DCO), not a contributor license agreement. Sign off each commit to say you wrote it, or have the right to submit it, under the project's license:
+
+```sh
+git commit -s -m "fix: reject empty channel ids"
+```
+
+That adds a `Signed-off-by: Your Name <you@example.com>` line. The email must match the commit's author. If an AI agent wrote the commit, you sign it off, because you answer for it.
+
+The `dco` check fails a pull request that has a commit without a sign-off. Fix it with `git rebase --signoff origin/main`, then push with `--force-with-lease`.
+
+Your work stays under the license of the folder it lands in: [AGPL-3.0](LICENSE) for the server and web app, [Apache 2.0](ios/LICENSE) for `ios/` and `android/`. Textor can't relicense it without your consent.

@@ -12,3 +12,4 @@
 - [ ] Tests cover the change
 - [ ] Docs updated if behavior changed
 - [ ] Commit messages are lowercase Conventional Commits
+- [ ] Commits are signed off (`git commit -s`)

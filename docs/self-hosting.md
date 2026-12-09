@@ -35,6 +35,7 @@ Any Postgres 15 or newer works. Set `DATABASE_URL` to point at it. Migrations ru
 | `TRUST_PROXY` | `0` | How many reverse proxies sit in front. Set to `1` behind one proxy so rate limits see real client addresses. |
 | `MORDANT_MEDIA_MAX_MB` | `25` | The most one memory's files can weigh together, in megabytes. Files are kept in `DATA_DIR/media`, so back that directory up with the database. |
 | `MORDANT_THINKER_MODEL` | unset | A Claude model, such as `claude-opus-5-5`, that pulls the ideas out of a ramble right after it is kept. Needs `ANTHROPIC_API_KEY`. Each ramble's text, and the memories it brings up, are sent to Anthropic, and a ramble costs roughly one to a few cents (an estimate from list prices, not measured). Unset, nothing is sent and a connected agent consolidates. |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | unset | Sign people in through your identity provider. See [identity](identity.md), which also covers `OIDC_ORG_ID`, `OIDC_SCIM_CLAIM` and the role feed. |
 | `PUID` / `PGID` | `1000` | The user and group that own files in `DATA_DIR`. Match your NAS user. |
 | `MORDANT_MODE` | `self_hosted` | Leave as is. `hosted` turns on plans and billing. |
 

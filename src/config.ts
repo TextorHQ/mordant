@@ -33,6 +33,17 @@ const Env = z.object({
   MORDANT_LOCAL: z.literal("1").optional(),
   /** A local copy stops after this many minutes with no request. 0 keeps it running. */
   MORDANT_IDLE_MINUTES: z.coerce.number().min(0).default(30),
+  /**
+   * Sign-in through an OpenID Connect provider (Treadle, Keycloak, Okta, Entra). The issuer's discovery document
+   * says the rest. All three of issuer, client id and client secret are needed to turn it on.
+   */
+  OIDC_ISSUER: z.string().url().optional(),
+  OIDC_CLIENT_ID: z.string().min(1).optional(),
+  OIDC_CLIENT_SECRET: z.string().min(1).optional(),
+  /** When set, only a token for this organization signs in. */
+  OIDC_ORG_ID: z.string().min(1).optional(),
+  /** The ID token claim that matches a SCIM user's externalId. Entra needs "oid". */
+  OIDC_SCIM_CLAIM: z.string().min(1).default("sub"),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
 });
 
@@ -48,6 +59,8 @@ export type Config = {
   mediaMaxBytes: number;
   /** Present on a copy that serves one person on their own machine. */
   local: { idleMinutes: number } | undefined;
+  /** Present when sign-in through an outside provider is on. */
+  oidc: { issuer: string; clientId: string; clientSecret: string; orgId: string | undefined; scimClaim: string } | undefined;
   stripe:
     | { secretKey: string; webhookSecret: string; prices: { pro?: string; team?: string } }
     | undefined;
@@ -63,6 +76,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
           prices: { pro: e.STRIPE_PRICE_PRO, team: e.STRIPE_PRICE_TEAM },
         }
       : undefined;
+  const given = [e.OIDC_ISSUER, e.OIDC_CLIENT_ID, e.OIDC_CLIENT_SECRET].filter(Boolean).length;
+  if (given > 0 && given < 3) throw new Error("OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET must all be set, or none of them");
+  if (e.OIDC_ISSUER && e.MORDANT_MODE === "hosted") {
+    throw new Error("sign-in through OIDC_ISSUER is for one organization; many-organization sign-in is not built yet, so it cannot run with MORDANT_MODE=hosted");
+  }
+  const oidc =
+    e.OIDC_ISSUER && e.OIDC_CLIENT_ID && e.OIDC_CLIENT_SECRET
+      ? { issuer: e.OIDC_ISSUER, clientId: e.OIDC_CLIENT_ID, clientSecret: e.OIDC_CLIENT_SECRET, orgId: e.OIDC_ORG_ID, scimClaim: e.OIDC_SCIM_CLAIM }
+      : undefined;
   return {
     port: e.PORT,
     mode: e.MORDANT_MODE,
@@ -74,6 +96,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     thinkerModel: e.MORDANT_THINKER_MODEL,
     mediaMaxBytes: e.MORDANT_MEDIA_MAX_MB * 1024 * 1024,
     local: e.MORDANT_LOCAL ? { idleMinutes: e.MORDANT_IDLE_MINUTES } : undefined,
+    oidc,
     stripe,
   };
 }

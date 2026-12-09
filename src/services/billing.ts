@@ -22,7 +22,7 @@ export class Billing {
     const [u] = await this.db.query<{ memories: number; agents: number; people: number }>(
       `select (select count(*)::int from memory_record where tenant_id = $1 and status <> 'tombstoned') as memories,
               (select count(*)::int from principal where tenant_id = $1 and kind = 'agent') as agents,
-              (select count(*)::int from principal where tenant_id = $1 and kind = 'person') as people`,
+              (select count(*)::int from principal where tenant_id = $1 and kind = 'person' and active) as people`,
       [tenantId],
     );
     const plan = planFor(t.plan);

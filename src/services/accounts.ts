@@ -30,7 +30,6 @@ export class Accounts {
     if (input.password.length < 12) throw new BadRequest("password must be at least 12 characters");
     const email = input.email.trim().toLowerCase();
     const passwordHash = await hashPassword(input.password);
-    const plan = this.config.mode === "self_hosted" ? "self_hosted" : "free";
     const out = await this.db.tx(async (q) => {
       if (this.config.signup === "first_user") {
         await q.query("select pg_advisory_xact_lock(hashtext('mordant:first_user'))");
@@ -39,25 +38,55 @@ export class Accounts {
       }
       const [taken] = await q.query("select 1 from principal where email = $1", [email]);
       if (taken) throw new BadRequest("an account with that email already exists");
-      const [tenant] = await q.query<{ id: string }>(
-        "insert into tenant (name, plan) values ($1, $2) returning id",
-        [input.name, plan],
-      );
-      const [person] = await q.query<{ id: string }>(
-        `insert into principal (tenant_id, kind, display_name, email, password_hash, role)
-         values ($1, 'person', $2, $3, $4, 'owner') returning id`,
-        [tenant!.id, input.name, email, passwordHash],
-      );
-      const channelId = await this.createChannelIn(q, tenant!.id, "Private", "owner_only", [person!.id]);
-      return { tenantId: tenant!.id, personId: person!.id, channelId };
+      return this.createOwnerIn(q, { tenantName: input.name, name: input.name, email, passwordHash });
     });
     const session = await this.newSession(out.personId);
     return { ...out, sessionToken: session };
   }
 
+  /** A tenant, its owner, and a private channel only the owner sees. The caller has checked that sign-up is allowed. */
+  async createOwnerIn(
+    q: Queryable,
+    input: { tenantName: string; name: string; email: string | null; passwordHash: string | null; issuer?: string; externalSub?: string },
+  ) {
+    const plan = this.config.mode === "self_hosted" ? "self_hosted" : "free";
+    const [tenant] = await q.query<{ id: string }>("insert into tenant (name, plan) values ($1, $2) returning id", [input.tenantName, plan]);
+    const [person] = await q.query<{ id: string }>(
+      `insert into principal (tenant_id, kind, display_name, email, password_hash, role, issuer, external_sub)
+       values ($1, 'person', $2, $3, $4, 'owner', coalesce($5, 'local'), coalesce($6, gen_random_uuid()::text)) returning id`,
+      [tenant!.id, input.name, input.email, input.passwordHash, input.issuer ?? null, input.externalSub ?? null],
+    );
+    const channelId = await this.createChannelIn(q, tenant!.id, "Private", "owner_only", [person!.id]);
+    return { tenantId: tenant!.id, personId: person!.id, channelId };
+  }
+
+  /** Adds a person who signed in through an outside provider. People count against the plan. */
+  async createMemberIn(q: Queryable, tenantId: string, input: { name: string; email: string | null; issuer: string; externalSub: string }) {
+    const plan = await lockTenantPlan(q, tenantId);
+    if ((await this.countPrincipals(q, tenantId, "person")) >= plan.maxPeople) throw new LimitReached(`the ${plan.name} plan allows ${plan.maxPeople} people`);
+    const [p] = await q.query<{ id: string }>(
+      "insert into principal (tenant_id, kind, display_name, email, issuer, external_sub) values ($1, 'person', $2, $3, $4, $5) returning id",
+      [tenantId, input.name, input.email, input.issuer, input.externalSub],
+    );
+    return p!.id;
+  }
+
+  /**
+   * Gives a person a private channel if they have none, so they have somewhere to keep what they say.
+   * A person who signs up has one from the start; a person who arrives through a provider gets it here.
+   */
+  async ensurePrivateChannel(q: Queryable, tenantId: string, personId: string) {
+    const [has] = await q.query(
+      `select 1 from channel c join channel_member m on m.channel_id = c.id
+       where c.tenant_id = $1 and c.kind = 'owner_only' and m.principal_id = $2`,
+      [tenantId, personId],
+    );
+    if (!has) await this.createChannelIn(q, tenantId, "Private", "owner_only", [personId]);
+  }
+
   async login(emailRaw: string, password: string) {
     const [p] = await this.db.query<{ id: string; password_hash: string | null }>(
-      "select id, password_hash from principal where email = $1 and kind = 'person'",
+      "select id, password_hash from principal where email = $1 and kind = 'person' and active",
       [emailRaw.trim().toLowerCase()],
     );
     // Hash even for unknown emails, so timing doesn't reveal which accounts exist.
@@ -91,7 +120,7 @@ export class Accounts {
     const [row] = await this.db.query<{ id: string; tenant_id: string; role: Person["role"]; display_name: string }>(
       `select p.id, p.tenant_id, p.role, p.display_name from user_session s
        join principal p on p.id = s.principal_id
-       where s.token_hash = $1 and s.expires_at > now()`,
+       where s.token_hash = $1 and s.expires_at > now() and p.active`,
       [sha256(token)],
     );
     return row ? { id: row.id, tenantId: row.tenant_id, role: row.role, displayName: row.display_name } : null;
@@ -105,6 +134,7 @@ export class Accounts {
       `update agent_grant set last_used_at = now()
        where token_hash = $1 and revoked_at is null and (expires_at is null or expires_at > now())
          and (token_expires_at is null or token_expires_at > now())
+         and exists (select 1 from principal p where p.id = agent_grant.person_id and p.active)
        returning id, tenant_id, person_id, agent_id, details, default_channel_id`,
       [sha256(token)],
     );
@@ -135,7 +165,7 @@ export class Accounts {
 
   private async countPrincipals(q: Queryable, tenantId: string, kind: "person" | "agent") {
     const [r] = await q.query<{ n: number }>(
-      "select count(*)::int as n from principal where tenant_id = $1 and kind = $2",
+      "select count(*)::int as n from principal where tenant_id = $1 and kind = $2 and active",
       [tenantId, kind],
     );
     return r?.n ?? 0;
@@ -181,6 +211,8 @@ export class Accounts {
     await this.db.tx(async (q) => {
       const [r] = await q.query("select 1 from principal where id = $1 and tenant_id = $2 and kind = 'role'", [roleId, actor.tenantId]);
       if (!r) throw new NotFound();
+      const [fed] = await q.query("select 1 from scim_resource where principal_id = $1", [roleId]);
+      if (fed) throw new BadRequest("a directory feeds this role: change who holds it there");
       const valid = await q.query(
         "select id from principal where tenant_id = $1 and kind = 'person' and id = any($2::uuid[])",
         [actor.tenantId, unique],

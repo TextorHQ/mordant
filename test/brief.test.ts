@@ -271,6 +271,15 @@ describe("the cued layer", () => {
     expect((await b.ask(ch, "nothing to do with either")).cued.items).toEqual([]);
   }));
 
+  it("searches with the first 1,000 characters of a long event", using(async (b) => {
+    const ch = b.w.ch.private;
+    const early = await b.say("fact", "The greenhouse key hangs by the door", ch);
+    const late = await b.say("fact", "The tractor needs diesel", ch);
+    const brief = await b.ask(ch, `greenhouse ${"and so on ".repeat(100)} tractor`);
+    expect(ids(brief.cued.items)).toContain(early.id);
+    expect(ids(brief.cued.items)).not.toContain(late.id);
+  }));
+
   it("leaves out what already stands, and counts what a small budget drops", using(async (b) => {
     const ch = b.w.ch.private;
     const kept = await b.say("fact", "The orchard gate sticks", ch);

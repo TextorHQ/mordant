@@ -80,7 +80,7 @@ A harness calls `brief` before every model turn. It returns memory in three laye
 }
 ```
 
-- `event.text` is what just arrived. It searches for the cued layer, and Mordant does not keep it. `kind` is `message`, `routine` or `event`. `subject_ids` are the people it is about.
+- `event.text` is what just arrived. Its first 1,000 characters search for the cued layer, and Mordant does not keep it. `kind` is `message`, `routine` or `event`. `subject_ids` are the people it is about.
 - `budget` is in tokens, estimated as characters divided by four. A layer that does not fit is cut, never shrunk. `left_out` says how many memories fit nowhere.
 
 How to use the answer:

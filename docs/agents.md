@@ -42,7 +42,7 @@ If the grant has a default channel, tools use it when `channel_id` is left out.
 
 ### Consolidation
 
-Memory has two speeds, as in a brain. An episode is stored fast and whole: a ramble, or what happened in a session. Later the agent replays its episodes and keeps what lasts. Mordant does not run a model of its own for this. The agent that uses the memory does the thinking, so it works the same in any harness.
+Memory has two speeds, as in a brain. An episode is stored fast and whole: a ramble, or what happened in a session. Later the agent replays its episodes and keeps what lasts. The agent that uses the memory does the thinking, so it works the same in any harness. An operator can also name a model for Mordant to ask right after a ramble (`MORDANT_THINKER_MODEL`, see self-hosting). An episode consolidated that way is not handed to an agent again.
 
 1. The agent calls `consolidate`. It gets the person's own episodes from this channel that have not been replayed, newest first.
 2. For what will still matter, it calls `remember` with `derived_from` set to the episode IDs and `source_type` `consolidated`: a `fact`, an `intent`, or a proposal about itself. It first recalls what the person already holds on the idea, and sets `associated_with` to the IDs of the memories it bears on. So one ramble can yield several ideas, each tied to the ramble it came from and to older memories.

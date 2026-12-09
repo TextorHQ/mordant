@@ -19,6 +19,11 @@ const Env = z.object({
   STRIPE_WEBHOOK_SECRET: z.string().optional(),
   STRIPE_PRICE_PRO: z.string().optional(),
   STRIPE_PRICE_TEAM: z.string().optional(),
+  /**
+   * The Claude model that pulls ideas out of a ramble right away, such as "claude-opus-5-5". Unset, no ramble
+   * leaves the server and a connected agent consolidates. The key is read from ANTHROPIC_API_KEY.
+   */
+  MORDANT_THINKER_MODEL: z.string().min(1).optional(),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
 });
 
@@ -30,6 +35,7 @@ export type Config = {
   signup: "first_user" | "open" | "closed";
   publicUrl: string;
   trustProxy: number;
+  thinkerModel: string | undefined;
   stripe:
     | { secretKey: string; webhookSecret: string; prices: { pro?: string; team?: string } }
     | undefined;
@@ -53,6 +59,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     signup: e.SIGNUP ?? (e.MORDANT_MODE === "hosted" ? "open" : "first_user"),
     publicUrl: e.PUBLIC_URL ?? `http://localhost:${e.PORT}`,
     trustProxy: e.TRUST_PROXY,
+    thinkerModel: e.MORDANT_THINKER_MODEL,
     stripe,
   };
 }

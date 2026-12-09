@@ -1,5 +1,5 @@
 // Ramble: say what is on your mind and keep it. Each ramble is stored whole, as an episode.
-import { api, day, fill, guard, h, knot, time } from "./ui.js";
+import { api, day, fill, guard, h, knot, KINDS, time } from "./ui.js";
 
 const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
 
@@ -8,6 +8,26 @@ export async function rambleView(ctx) {
   const justMe = mine.find((c) => c.kind === "owner_only") ?? mine[0];
   const err = h("div", { class: "err", role: "alert" });
   const kept = h("div", { class: "thread", "aria-live": "polite" });
+  // Who reads a ramble to pull the ideas out of it, if the server has anyone. People are told before they write.
+  const { reader } = await api("/v1/reflect");
+  const ideas = h("div", { "aria-live": "polite" });
+  const drawIdeas = async (made) => {
+    if (!reader) return fill(ideas, h("p", { class: "muted" }, "Kept. Your next connected agent will pull the ideas out of it."));
+    fill(ideas, h("p", { class: "muted" }, "Kept. Pulling the ideas out of it…"));
+    try {
+      const out = await api("/v1/reflect", { method: "POST", body: { channel_id: made.channel_id, episode_id: made.id } });
+      fill(ideas,
+        h("h2", {}, out.ideas.length ? "What came out of it" : "Kept"),
+        out.ideas.length
+          ? h("div", { class: "thread" }, out.ideas.map((i) => h("div", {},
+              knot({ ...i, recorded_at: new Date().toISOString() }, KINDS[i.kind]?.name ?? i.kind),
+              i.associated.length ? h("p", { class: "muted" }, "Brings to mind: ",
+                i.associated.flatMap((a, n) => [n ? "; " : "", h("a", { href: `#/mind/${a.id}` }, a.content)])) : "")))
+          : h("p", { class: "muted" }, "Nothing in it needed a memory of its own."));
+    } catch (x) {
+      fill(ideas, h("p", { class: "muted" }, `Kept. The ideas were not pulled out: ${x.message}. An agent can still do it.`));
+    }
+  };
 
   const text = h("textarea", {
     id: "ramble-text", rows: "7", placeholder: "Say what's on your mind. Don't tidy it.", "aria-label": "Your ramble", required: true, maxlength: "20000",
@@ -56,6 +76,7 @@ export async function rambleView(ctx) {
       text.value = "";
       text.focus();
       await drawKept(made.id);
+      await drawIdeas({ id: made.id, channel_id: where.value });
     }) },
     text,
     h("div", { class: "row" },
@@ -70,7 +91,11 @@ export async function rambleView(ctx) {
   return h("div", { class: "page narrow" },
     h("h1", {}, "Ramble"),
     h("p", { class: "lede" }, "Think out loud. Each ramble is kept whole, as an episode: what you said, when, and who was there."),
+    reader
+      ? h("p", { class: "muted" }, `Then ${reader.model}, run by ${reader.provider}, reads it and pulls out the ideas, each as a memory of its own. Your ramble's text is sent to ${reader.provider} for that.`)
+      : h("p", { class: "muted" }, "Your next connected agent pulls the ideas out of it, each as a memory of its own."),
     form,
+    ideas,
     kept,
   );
 }

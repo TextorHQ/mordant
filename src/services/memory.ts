@@ -146,8 +146,10 @@ export const ConsolidateInput = z.object({
   channel_id: ChannelId,
   replayed: z.array(z.string().uuid()).max(100).default([])
     .describe("IDs of episodes from an earlier batch that you have finished with, whether or not they held anything worth keeping."),
-  limit: z.number().int().min(1).max(50).default(20),
+  limit: z.number().int().min(0).max(50).default(20),
 });
+export const ReplayInput = z.object({ channel_id: ChannelId, episode_id: z.string().uuid() });
+export type ReplayInput = z.input<typeof ReplayInput>;
 export type ConsolidateInput = z.input<typeof ConsolidateInput>;
 export type SelfInput = z.input<typeof SelfInput>;
 
@@ -180,6 +182,18 @@ export type RecalledMemory = {
 
 /** The other end of an association, as much as says what it is. */
 export type Associated = { id: string; kind: string; content: string };
+
+/** A ramble cut into passages short enough to search with: whole sentences, at most twelve. */
+export function passages(text: string): string[] {
+  const out: string[] = [];
+  let current = "";
+  for (const sentence of text.split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter(Boolean)) {
+    if (current && current.length + sentence.length > 300) { out.push(current); current = ""; }
+    current = current ? `${current} ${sentence}` : sentence;
+  }
+  if (current) out.push(current);
+  return out.slice(0, 12).map((p) => p.slice(0, 1_000));
+}
 
 /** A person looking at their own mind. Not an agent, and not acting in a channel. */
 export type Viewer = { id: string; tenantId: string };
@@ -603,6 +617,34 @@ export class Memories {
       await this.logDecision(q, caller, channel, "(self)", items);
       const of = (kind: string) => items.filter((i) => i.kind === kind).map(({ id, content, recorded_at }) => ({ id, content, recorded_at }));
       return { traits: of("trait"), adaptations: of("adaptation"), narrative: of("narrative")[0] ?? null };
+    });
+  }
+
+  /**
+   * One unreplayed episode of the caller's own, with the memories its words bring up. This is what a
+   * thinker reads to consolidate a ramble right away. It is one read, and it is written down as one.
+   */
+  async replay(caller: Caller, raw: ReplayInput) {
+    this.requireAction(caller, "recall");
+    this.requireAction(caller, "remember");
+    const input = ReplayInput.parse(raw);
+    return this.db.tx(async (q) => {
+      const channel = await this.channelFor(q, caller, input.channel_id);
+      const audienceId = await this.audienceFor(q, caller.tenantId, channel.kind, channel.memberIds);
+      const [episode] = await this.admitted(q, caller, channel, {
+        kinds: ["episode"], ownerId: caller.personId, unconsolidated: true, audienceId, query: "", ids: [input.episode_id], limit: 1,
+      });
+      if (!episode) throw new NotFound();
+      // Each passage of the ramble is a cue. A few memories per passage, so one long subject can't crowd out the rest.
+      const related = new Map<string, RecalledMemory>();
+      for (const passage of passages(episode.content)) {
+        for (const m of await this.admitted(q, caller, channel, { query: passage, kinds: WORLD_KINDS, limit: 4 })) {
+          if (m.id !== episode.id && related.size < 24) related.set(m.id, m);
+        }
+      }
+      const found = [...related.values()];
+      await this.logDecision(q, caller, channel, "(replay)", [episode, ...found]);
+      return { episode: { id: episode.id, content: episode.content }, related: found.map(({ id, kind, content }) => ({ id, kind, content })) };
     });
   }
 

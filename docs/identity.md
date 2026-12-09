@@ -84,10 +84,20 @@ Every removal takes effect before Mordant answers, so the next recall already se
 
 A group sent again with the same `externalId` is the same role, with no holders. A group with a new `externalId` is a new role, even if the name matches.
 
+## Sign-out from the provider
+
+Mordant accepts [OpenID Connect Back-Channel Logout](https://openid.net/specs/openid-connect-backchannel-1_0.html). Give your provider this address as the client's `backchannel_logout_uri`:
+
+```
+<PUBLIC_URL>/v1/auth/oidc/backchannel-logout
+```
+
+When the provider sends a logout token for a person, every session that person has in Mordant ends before Mordant answers `204`. The token must name the person by `sub`. Mordant keeps no provider session ids, so it refuses a token that carries only `sid`. A sign-out ends sessions and nothing else: roles and agent grants change only over SCIM.
+
+
 ## Not yet
 
 - Many organizations on one server, and how a tenant is tied to an `org_id`. Mordant refuses to start with `MORDANT_MODE=hosted` and `OIDC_ISSUER` set.
 - Phone apps signing in this way.
-- Back-channel logout. A removed person's sessions end when the directory sends the removal over SCIM.
 - Screens for roles. Use the admin API.
 - `private_key_jwt` client authentication.

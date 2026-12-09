@@ -36,6 +36,7 @@
     "@hono/node-server": "2.1.11",
     "@modelcontextprotocol/sdk": "1.32.2",
     "hono": "4.13.24",
+    "jose": "6.3.1",
     "openid-client": "6.9.1",
     "pg": "8.23.1",
     "stripe": "23.3.0",
@@ -45,7 +46,6 @@
     "@textorhq/loom": "github:TextorHQ/loom#b7cc27867f2bdf90b3956125ae9f4dcdb73de4e3",
     "@types/node": "26.6.11",
     "@types/pg": "8.23.1",
-    "jose": "6.3.1",
     "tsx": "4.23.15",
     "typescript": "7.0.2",
     "vitest": "5.1.2"

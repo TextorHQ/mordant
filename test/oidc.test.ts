@@ -68,6 +68,18 @@ class Provider {
     this.issuer = `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
   }
 
+  /** A logout token as the provider would send it, with whatever a test changes. */
+  async logoutToken(change: { claims?: Record<string, unknown>; aud?: string; iss?: string; alg?: "RS256" | "ES256"; issuedAgo?: number; events?: unknown } = {}) {
+    const now = Math.floor(Date.now() / 1000);
+    const alg = change.alg ?? "RS256";
+    const events = change.events === undefined ? { "http://schemas.openid.net/event/backchannel-logout": {} } : change.events;
+    return new SignJWT({ sub: "sub-1", jti: `jti-${Math.random()}`, ...(events === null ? {} : { events }), ...change.claims })
+      .setProtectedHeader({ alg, kid: alg, typ: "logout+jwt" })
+      .setIssuer(change.iss ?? this.issuer).setAudience(change.aud ?? CLIENT)
+      .setIssuedAt(now - (change.issuedAgo ?? 0)).setExpirationTime(now - (change.issuedAgo ?? 0) + 120)
+      .sign(this.keys[alg].key);
+  }
+
   /** The browser follows Mordant's redirect to the provider, and the person signs in with these claims. Returns the callback address. */
   authorize(location: string, claims: Record<string, unknown>, tweaks: Tweaks = {}) {
     const u = new URL(location);
@@ -253,6 +265,42 @@ describe("OpenID Connect sign-in", { timeout: 60_000 }, () => {
       const code = /#oidc=(.+)$/.exec(done.headers.get("location")!)![1]!;
       await w.ctx.db.query("update oidc_handoff set expires_at = now() - interval '1 second'");
       expect((await w.json("POST", "/v1/auth/oidc/redeem", undefined, { code }, state)).status).toBe(401);
+    });
+
+    it("ends every session of a person when the provider sends a logout token, and only then", async () => {
+      const logout = (token: string | null) => w.app.request("/v1/auth/oidc/backchannel-logout", {
+        method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: token === null ? "" : new URLSearchParams({ logout_token: token }).toString(),
+      });
+      const me = async (t: string) => (await w.json("GET", "/v1/me", t)).status;
+      const one = (await w.signIn({ sub: "sub-ok", org_id: "org_1" })).token!;
+      const two = (await w.signIn({ sub: "sub-ok", org_id: "org_1" })).token!;
+      expect([await me(one), await me(two)]).toEqual([200, 200]);
+
+      // Each of these is not a logout token Mordant may act on. The sessions stay.
+      const bad = [
+        null,
+        "not-a-jwt",
+        await idp.logoutToken({ claims: { sub: "sub-ok" }, aud: "another-client" }),
+        await idp.logoutToken({ claims: { sub: "sub-ok" }, iss: "https://elsewhere.example" }),
+        await idp.logoutToken({ claims: { sub: "sub-ok" }, events: null }),
+        await idp.logoutToken({ claims: { sub: "sub-ok" }, events: { "http://example.com/other": {} } }),
+        await idp.logoutToken({ claims: { sub: "sub-ok", nonce: "n" } }),
+        await idp.logoutToken({ claims: { sub: "sub-ok" }, issuedAgo: 3600 }),
+        await idp.logoutToken({ claims: { sub: undefined, sid: "session-1" } }),
+      ];
+      for (const token of bad) expect((await logout(token)).status).toBe(400);
+      expect([await me(one), await me(two)]).toEqual([200, 200]);
+
+      // Someone Mordant has never seen is not an error, and touches nobody.
+      expect((await logout(await idp.logoutToken({ claims: { sub: "sub-nobody" } }))).status).toBe(204);
+      expect(await me(one)).toBe(200);
+
+      const res = await logout(await idp.logoutToken({ claims: { sub: "sub-ok" }, alg: "ES256" }));
+      expect(res.status).toBe(204);
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      expect([await me(one), await me(two)]).toEqual([401, 401]);
+      // Signing out is not removal: the person can sign in again.
+      expect((await w.signIn({ sub: "sub-ok", org_id: "org_1" })).token).toMatch(/^mdt_session_/);
     });
 
     it("trades a handoff code only in the browser that began the sign-in", async () => {

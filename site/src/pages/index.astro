@@ -21,7 +21,10 @@ const doc = (slug: string) => `${base}${slug}/`;
   </head>
   <body>
     <header class="nav wrap">
-      <a class="wordmark" href={base}>Mordant</a>
+      <a class="wordmark" href={base}>
+        <img class="logo-light" src={`${base}logo.svg`} alt="Mordant" width="141" height="25" />
+        <img class="logo-dark" src={`${base}logo-dark.svg`} alt="Mordant" width="141" height="25" />
+      </a>
       <nav aria-label="Main">
         <a href={doc("self-hosting")}>Docs</a>
         <a href={repo}>GitHub</a>

@@ -21,9 +21,9 @@ Some things are the same on every platform. Everything else belongs to the platf
 
 | Ours, the same everywhere | Theirs, native on each platform |
 | --- | --- |
-| Paper, ink and the five dyes | Navigation: tab bar, navigation bar, rail, back |
+| Paper, ink, indigo and the five dyes | Navigation: tab bar, navigation bar, rail, back |
 | Serif for memory text | The sans face for all other text, and its sizes |
-| The stitch, the thread and the weave | Buttons, fields, switches, menus, sheets, dialogs |
+| The strip, the stitch, the thread and the weave | Buttons, fields, switches, menus, sheets, dialogs |
 | The ink main button | Bar and sheet materials, such as Liquid Glass |
 | The words: kinds, research terms, states | Icons: SF Symbols and Material Symbols |
 | How a replaced memory looks | Filters and pickers |
@@ -40,15 +40,15 @@ Every colour has a light and a dark value. The app follows the system setting.
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `paper` | `#f5f5f2` | `#111110` | The ground of every screen |
-| `raised` | `#ebebe7` | `#1b1b19` | Fields, the selected row, code |
-| `line` | `#dadad4` | `#30302d` | Hairlines and the thread |
-| `ink` | `#141414` | `#e9e9e4` | Text, and the fill of the main button |
-| `muted` | `#5d5d58` | `#a1a19a` | Labels, times, research terms |
-| `accent` | `#141414` | `#e9e9e4` | Links, focus, the selected place. The same value as `ink` |
-| `accent-low` | `#e3e3de` | `#262624` | The selected item's ground, one step past `raised` |
-| `accent-high` | `#141414` | `#e9e9e4` | Text on `accent-low` |
-| `on-accent` | `#f5f5f2` | `#111110` | Text on an accent fill |
+| `paper` | `#f3f6fb` | `#0a0f19` | The ground of every screen |
+| `raised` | `#e6ebf3` | `#141b29` | Fields, the selected row, code |
+| `line` | `#d0d8e4` | `#2a3447` | Hairlines and the thread |
+| `ink` | `#0a0f19` | `#e9eef7` | Text, and the fill of the main button |
+| `muted` | `#55617a` | `#9aa7bd` | Labels, times, research terms |
+| `accent` | `#2f4a7a` | `#a6bfe9` | Links, focus, the selected place and the logo. Indigo, the brand colour |
+| `accent-low` | `#dbe4f3` | `#1c2740` | The selected item's ground, one step past `raised` |
+| `accent-high` | `#1f3357` | `#cfdcf5` | Text on `accent-low` |
+| `on-accent` | `#f3f6fb` | `#0a0f19` | Text on an accent fill |
 | `ok` | `#2a6a3c` | `#7cc48a` | The word Current, and success |
 | `bad` | `#a12a2a` | `#e58a8a` | Errors, and recording in progress |
 
@@ -68,9 +68,10 @@ Rules:
 - The kind's name is written beside every stitch, so the screen reads the same without colour.
 - Do not use a dye for anything that is not a memory of that family. Not for charts, tags, avatars or buttons.
 - `ok` and `bad` colour a word. They never replace it.
-- The palette is neutral black ink on grey-white paper, and has no accent hue. `accent` has the same value as `ink`. It exists so that iOS and Android have a tint to name. A link is ink with an underline.
+- The palette is cloth, vat and indigo. `paper` is Cloth, a blue-white. `ink` is Vat, a blue-black. `accent` is Indigo, the brand colour: links, focus, the selected place, the logo and the app tint. Its dark value is Rinse, the pale blue of the logo.
+- Indigo is also the dye of the knowledge family. The two never meet in one mark: `accent` colours text and outlines, and a dye colours only thread. The kind's name beside the stitch says which family it is.
 
-Measured, and checked by `test/design.test.ts`: every text colour is at least 4.5:1 on `paper` and on `raised` in both themes. Every dye is at least 3:1 on both. The lowest text pair is `ok` on `raised` in light, 5.45:1. The lowest dye is weld on `raised` in light, 3.90:1.
+Measured, and checked by `test/design.test.ts`: every text colour is at least 4.5:1 on `paper` and on `raised` in both themes. Every dye is at least 3:1 on both. The lowest text pair is `muted` on `raised` in light, 5.19:1. The lowest dye is weld on `raised` in light, 3.89:1.
 
 ## Type
 
@@ -78,7 +79,7 @@ There are three faces.
 
 | Face | Web | iOS | Android | Used for |
 | --- | --- | --- | --- | --- |
-| Serif | `ui-serif`, Iowan Old Style, Palatino, Georgia | New York, the system serif | The system serif, Noto Serif on most phones | Memory text, the ramble field, the ask field, page titles, the name Mordant |
+| Serif | `ui-serif`, Iowan Old Style, Palatino, Georgia | New York, the system serif | The system serif, Noto Serif on most phones | Memory text, the ramble field, the ask field, page titles |
 | Sans | `system-ui` | San Francisco | The system sans | Labels, buttons, navigation, times, states |
 | Mono | `ui-monospace` | SF Mono | The system mono | Ids, keys, code |
 
@@ -230,7 +231,7 @@ When a memory is kept, its stitch changes from `line` to its dye over 220ms. Wit
 - Kinds, families and states use the same words on every platform. They are in the tables above.
 - Sentence case everywhere, section labels included. No exclamation marks. No emoji.
 - Name an action by what it does: "Keep it", "Replace with this", "Forget this memory". Follow Textor's rule to [say it plainly](https://github.com/TextorHQ/values/blob/main/VALUES.md#7-say-it-plainly).
-- The name is Mordant, set in serif at regular weight. The logo is five stitches set as an M, with the name beside it. Its rule and files are in [ICONS.md](../ICONS.md).
+- The name is Mordant. In the logo it is set in Bricolage Grotesque Bold, outlined, beside the strip: a piece of dipped cloth, pale above the dye line and indigo below. In running text the name takes the face of the text around it. The logo's rule and files are in [ICONS.md](../ICONS.md).
 
 ## Web
 

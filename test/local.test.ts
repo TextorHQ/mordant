@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { get } from "node:http";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
@@ -6,16 +6,19 @@ import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { agentToken, ensureAgent, localConfig, ownerApi, running, stop } from "../src/local/client.js";
-import { launchFor, writeServerEntry } from "../src/local/connect.js";
+import { launchFor, serverName, writeServerEntry } from "../src/local/connect.js";
 import { demo } from "../src/local/demo.js";
-import { readRecord } from "../src/local/home.js";
+import { addMemory, memories, memory, readRecord, roots, useMemory, type Memory } from "../src/local/home.js";
+import { ingestClaude, readSession, sessionFiles } from "../src/local/ingest.js";
 import { serveStdio, type Upstream } from "../src/local/stdio.js";
 import { startServer, type Running } from "../src/serve.js";
 
 const tmp = mkdtempSync(join(tmpdir(), "mordant-local-"));
 const home = join(tmp, "home");
 /** Port 0 lets the system pick a free one, so the tests never fight over a port. */
-const config = (dir: string, env: Record<string, string> = {}) => localConfig(dir, { MORDANT_PORT: "0", ...env });
+const memoryAt = (dir: string): Memory => ({ name: "default", home: dir, log: join(dir, "mordant.log"), port: 0 });
+const config = (dir: string, env: Record<string, string> = {}) => localConfig(memoryAt(dir), { MORDANT_PORT: "0", ...env });
+const me = memoryAt(home);
 
 let server: Running;
 let url: string;
@@ -62,11 +65,11 @@ describe("a local copy", () => {
       body: JSON.stringify({ email: "eve@example.com", password: "a long enough password", name: "Eve" }),
     });
     expect(stranger.status).toBe(403);
-    expect((await (await ownerApi(home)).get<{ role: string }>("/v1/me")).role).toBe("owner");
+    expect((await (await ownerApi(me)).get<{ role: string }>("/v1/me")).role).toBe("owner");
   });
 
   it("signs the browser in with a code that works once", async () => {
-    const api = await ownerApi(home);
+    const api = await ownerApi(me);
     const { code } = await api.send<{ code: string }>("/v1/auth/handoff", {});
     const redeem = (c: string) =>
       fetch(`${url}/v1/auth/handoff/redeem`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: c }) });
@@ -133,10 +136,10 @@ describe("a local copy", () => {
 describe("connecting an agent", () => {
   it("issues one grant per agent name and reuses it", async () => {
     expect(agentToken(home, "cursor")).toBeNull();
-    const token = await ensureAgent(home, "cursor");
+    const token = await ensureAgent(me, "cursor");
     expect(agentToken(home, "cursor")).toBe(token);
-    expect(await ensureAgent(home, "cursor")).toBe(token);
-    const api = await ownerApi(home);
+    expect(await ensureAgent(me, "cursor")).toBe(token);
+    const api = await ownerApi(me);
     const grants = await api.get<{ default_channel_id: string; details: { actions: string[] } }[]>("/v1/grants");
     expect(grants).toHaveLength(1);
     // Least privilege: the server's default grant, which cannot forget, bound to the owner's private channel.
@@ -144,14 +147,14 @@ describe("connecting an agent", () => {
   });
 
   it("issues a new grant only when connect is run again after a revoke", async () => {
-    const before = await ensureAgent(home, "cursor");
-    const api = await ownerApi(home);
+    const before = await ensureAgent(me, "cursor");
+    const api = await ownerApi(me);
     await api.send(`/v1/grants/${readRecord(home, "cli")!.agents.cursor!.grantId}`, undefined, "DELETE");
     const up: Upstream = { url: async () => url, token: () => agentToken(home, "cursor") };
     const [refused] = await overStdio(up, [{ jsonrpc: "2.0", id: 1, method: "tools/list" }]);
     expect(refused!.error!.message).toMatch(/mordant connect/);
     expect(agentToken(home, "cursor")).toBe(before);
-    expect(await ensureAgent(home, "cursor")).not.toBe(before);
+    expect(await ensureAgent(me, "cursor")).not.toBe(before);
   });
 
   it("keeps the rest of an app's settings when it adds Mordant", () => {
@@ -173,17 +176,142 @@ describe("connecting an agent", () => {
     mkdirSync(cache, { recursive: true });
     writeFileSync(join(cache, "cli.js"), "");
     symlinkSync(join(cache, "cli.js"), join(tmp, "mordant-bin"));
-    expect(launchFor("cursor", join(tmp, "mordant-bin"), "/nowhere/node", {})).toEqual({ command: "npx", args: ["-y", "mordant", "mcp", "cursor"] });
+    expect(launchFor("cursor", "default", join(tmp, "mordant-bin"), "/nowhere/node", {})).toEqual({ command: "npx", args: ["-y", "mordant", "mcp", "cursor", "--memory", "default"] });
     writeFileSync(join(tmp, "cli.js"), "");
-    expect(launchFor("cursor", join(tmp, "cli.js"), "/usr/bin/node", {}).command).toBe("/usr/bin/node");
-    // A home named when connecting goes into the app's setting, so the app finds the same copy.
-    expect(launchFor("cursor", join(tmp, "cli.js"), "/usr/bin/node", { MORDANT_HOME: "/elsewhere" }).env).toEqual({ MORDANT_HOME: "/elsewhere" });
+    expect(launchFor("cursor", "default", join(tmp, "cli.js"), "/usr/bin/node", {}).command).toBe("/usr/bin/node");
+  });
+
+  it("hands the app the memory by name and the place it was found in", () => {
+    writeFileSync(join(tmp, "cli2.js"), "");
+    // The app runs without the shell's variables. Without these it would look in another folder, or at another memory.
+    const launch = launchFor("cursor", "work", join(tmp, "cli2.js"), "/usr/bin/node", { XDG_DATA_HOME: "/elsewhere", PATH: "/bin" });
+    expect(launch.args.slice(-4)).toEqual(["mcp", "cursor", "--memory", "work"]);
+    expect(launch.env).toEqual({ XDG_DATA_HOME: "/elsewhere" });
+    expect([serverName("default"), serverName("work")]).toEqual(["mordant", "mordant-work"]);
+    const path = join(tmp, "two.json");
+    writeServerEntry(path, launch, serverName("default"));
+    writeServerEntry(path, launch, serverName("work"));
+    expect(Object.keys(JSON.parse(readFileSync(path, "utf8")).mcpServers)).toEqual(["mordant", "mordant-work"]);
+  });
+});
+
+describe("where things are kept", () => {
+  it("follows the XDG folders, and ignores a relative one as the rules say", () => {
+    const r = roots({ XDG_CONFIG_HOME: "/c", XDG_DATA_HOME: "/d", XDG_STATE_HOME: "relative" });
+    expect(r.config).toBe(join("/c", "mordant"));
+    expect(r.data).toBe(join("/d", "mordant"));
+    expect(r.state).toMatch(/[\\/]mordant$/);
+    expect(r.state.startsWith("relative")).toBe(false);
+    expect(roots({ MORDANT_HOME: "/one" })).toEqual({ config: "/one", data: "/one", state: "/one" });
+  });
+
+  it("keeps several memories apart, each with its own folder and port", () => {
+    const env = { XDG_CONFIG_HOME: join(tmp, "xdg", "config"), XDG_DATA_HOME: join(tmp, "xdg", "data"), XDG_STATE_HOME: join(tmp, "xdg", "state") };
+    // An agent app never makes a memory, even the default one.
+    expect(() => memory(undefined, env, { create: false })).toThrow(/mordant new default/);
+    const first = memory(undefined, env);
+    expect(first).toMatchObject({ name: "default", home: join(env.XDG_DATA_HOME, "mordant", "default"), log: join(env.XDG_STATE_HOME, "mordant", "default.log") });
+    // A mistyped name is an error, not a new empty memory.
+    expect(() => memory("wrok", env)).toThrow(/mordant new wrok/);
+    const work = addMemory("work", env);
+    expect(work.home).not.toBe(first.home);
+    expect(work.port).toBe(first.port + 1);
+    expect(() => addMemory("work", env)).toThrow(/already/);
+    expect(() => addMemory("../escape", env)).toThrow();
+    expect(memory("work", env)).toEqual(work);
+    expect(memory(undefined, { ...env, MORDANT_MEMORY: "work" })).toEqual(work);
+    useMemory("work", env);
+    expect(memory(undefined, env)).toEqual(work);
+    expect(memories(env)).toMatchObject({ default: "work", all: [{ name: "default" }, { name: "work" }] });
+  });
+});
+
+/** A line of a Claude Code transcript, with the fields a real one carries that matter here. */
+const line = (type: "user" | "assistant", content: unknown, extra: object = {}) =>
+  JSON.stringify({ type, sessionId: "s", cwd: "/home/me/dev/garden", gitBranch: "main", timestamp: "2026-11-02T09:00:00.000Z", isSidechain: false, message: { role: type, content }, ...extra }) + "\n";
+
+describe("mordant ingest claude", () => {
+  const claudeA = join(tmp, "claude-a");
+  const claudeB = join(tmp, "claude-b");
+  const sessionA = join(claudeA, "projects", "-home-me-dev-garden", "aaaa.jsonl");
+
+  beforeAll(() => {
+    mkdirSync(join(claudeA, "projects", "-home-me-dev-garden"), { recursive: true });
+    mkdirSync(join(claudeB, "projects", "-home-me-dev-kiln"), { recursive: true });
+    writeFileSync(
+      sessionA,
+      '{"type":"queue-operation","operation":"enqueue","content":"ignored"}\n' +
+        "not json at all\n" +
+        line("user", "Plan the <system-reminder>harness note</system-reminder>tomato beds for spring") +
+        line("assistant", [{ type: "thinking", thinking: "private musing" }, { type: "text", text: "Put the tomatoes by the south wall." }, { type: "tool_use", name: "Bash", input: { command: "ls secretdir" } }]) +
+        line("user", [{ type: "tool_result", content: "toolsecret output" }]) +
+        line("user", "subagent chatter", { isSidechain: true }) +
+        line("user", "meta note", { isMeta: true }) +
+        line("assistant", [{ type: "text", text: "Authentication error" }], { message: { role: "assistant", model: "<synthetic>", content: [{ type: "text", text: "Authentication error" }] } }),
+    );
+    writeFileSync(join(claudeB, "projects", "-home-me-dev-kiln", "bbbb.jsonl"), line("user", "Which glaze suits stoneware?", { cwd: "/home/me/dev/kiln" }) + line("assistant", "A celadon."));
+    // A session where the person said nothing is not a memory.
+    writeFileSync(join(claudeB, "projects", "-home-me-dev-kiln", "cccc.jsonl"), line("assistant", "Hello."));
+  });
+
+  it("reads what was said and leaves out tools, thinking, subagents and harness notes", async () => {
+    const session = await readSession(sessionA);
+    expect(session).toMatchObject({ id: "aaaa", cwd: "/home/me/dev/garden", branch: "main", startedAt: "2026-11-02T09:00:00.000Z" });
+    expect(session.turns).toEqual([
+      { by: "me", text: "Plan the tomato beds for spring" },
+      { by: "claude", text: "Put the tomatoes by the south wall." },
+    ]);
+    expect(sessionFiles([claudeA, join(claudeB, "projects")])).toHaveLength(3);
+    expect(() => sessionFiles([join(tmp, "no-such-claude")])).toThrow(/does not exist/);
+  });
+
+  it("brings sessions from two Claude folders into memory, once", async () => {
+    const api = await ownerApi(me);
+    const quiet = { say: () => {} };
+    expect(await ingestClaude(api, me, [claudeA, claudeB], { ...quiet, dryRun: true })).toMatchObject({ added: 2, empty: 1, files: 3 });
+    const recall = async (query: string) =>
+      (await api.send<{ items: { content: string; cues: { dimension: string; value: string }[]; traces: { content?: string }[] }[] }>(
+        "/v1/recall", { channel_id: api.privateChannelId, query, verbatim: true })).items;
+    // Counting brought nothing in.
+    expect(await recall("tomato")).toHaveLength(0);
+
+    expect(await ingestClaude(api, me, [claudeA, claudeB], quiet)).toMatchObject({ added: 2, grown: 0, known: 0, empty: 1 });
+    const [garden] = await recall("tomato");
+    expect(garden!.content).toContain("Claude Code session in garden on 2026-11-02");
+    expect(garden!.content).toContain("Plan the tomato beds for spring");
+    expect(garden!.cues).toEqual(expect.arrayContaining([expect.objectContaining({ dimension: "where", value: "/home/me/dev/garden" })]));
+    const words = garden!.traces.map((t) => t.content).join("");
+    expect(words).toContain("Claude: Put the tomatoes by the south wall.");
+    for (const left of ["toolsecret", "secretdir", "private musing", "harness note", "subagent chatter", "Authentication error"]) expect(words + garden!.content).not.toContain(left);
+    expect(await recall("stoneware glaze")).toHaveLength(1);
+
+    expect(await ingestClaude(api, me, [claudeA, claudeB], quiet)).toMatchObject({ added: 0, grown: 0, known: 2 });
+    expect(await recall("tomato")).toHaveLength(1);
+  });
+
+  it("adds only what was said since, when a session went on", async () => {
+    appendFileSync(sessionA, line("user", "And where do the peppers go?") + line("assistant", "Next to the tomatoes."));
+    const api = await ownerApi(me);
+    expect(await ingestClaude(api, me, [claudeA], { say: () => {} })).toMatchObject({ added: 0, grown: 1 });
+    const items = (await api.send<{ items: { content: string }[] }>("/v1/recall", { channel_id: api.privateChannelId, query: "peppers" })).items;
+    expect(items).toHaveLength(1);
+    expect(items[0]!.content).toMatch(/^More of a Claude Code session/);
+    expect(items[0]!.content).not.toContain("tomato beds");
+  });
+
+  it("keeps one memory's sessions out of another", async () => {
+    const other = memoryAt(join(tmp, "other"));
+    const second = (await startServer(config(other.home)))!;
+    const api = await ownerApi(other);
+    expect((await api.send<{ items: unknown[] }>("/v1/recall", { channel_id: api.privateChannelId, query: "tomato" })).items).toHaveLength(0);
+    expect(await ingestClaude(api, other, [claudeB], { say: () => {} })).toMatchObject({ added: 1 });
+    await second.close();
   });
 });
 
 describe("mordant mcp", () => {
   it("passes an agent's calls to the server and its answers back", async () => {
-    await ensureAgent(home, "claude-desktop");
+    await ensureAgent(me, "claude-desktop");
     const up: Upstream = { url: async () => url, token: () => agentToken(home, "claude-desktop") };
     const replies = await overStdio(up, [
       { jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } } },
@@ -214,7 +342,7 @@ describe("mordant mcp", () => {
 
 describe("mordant demo", () => {
   it("shows a private memory in the private room and keeps it out of the group", async () => {
-    const api = await ownerApi(home);
+    const api = await ownerApi(me);
     const lines: string[] = [];
     await demo(api, (l) => lines.push(l));
     const out = lines.join("\n");
@@ -227,7 +355,7 @@ describe("mordant demo", () => {
   });
 
   it("loads the sample mind once", async () => {
-    const api = await ownerApi(home);
+    const api = await ownerApi(me);
     const count = async () => (await api.get<{ items: unknown[] }>("/v1/mind?limit=100")).items?.length;
     const before = await count();
     const lines: string[] = [];

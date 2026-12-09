@@ -50,8 +50,11 @@ const publicDir = join(dirname(fileURLToPath(import.meta.url)), "public");
 export function createApp(ctx: Ctx) {
   const app = new Hono<Env>();
   // Per caller once authenticated, per address before that (so junk tokens can't dodge it).
-  const callerLimiter = new RateLimiter({ capacity: 120, refillPerSecond: 4 });
-  const ipLimiter = new RateLimiter({ capacity: 300, refillPerSecond: 10 });
+  // A copy on a person's own machine has one user, who may bring in years of sessions at once. The limits there
+  // are loose enough for that. Sign-in keeps its own limit below.
+  const pace = ctx.config.local ? 100 : 1;
+  const callerLimiter = new RateLimiter({ capacity: 120 * pace, refillPerSecond: 4 * pace });
+  const ipLimiter = new RateLimiter({ capacity: 300 * pace, refillPerSecond: 10 * pace });
   const accountLimiter = new RateLimiter({ capacity: 5, refillPerSecond: 1 / 60 });
   // Many people's connections arrive from one harness's few addresses, so this one is looser.
   const registerLimiter = new RateLimiter({ capacity: 30, refillPerSecond: 1 / 10 });

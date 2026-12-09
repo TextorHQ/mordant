@@ -3,14 +3,15 @@ import { closeSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Config } from "../config.js";
 import { loadConfig } from "../config.js";
-import { answers, LOCAL_PORT, readRecord, recordPath, writeRecord, type Cli } from "./home.js";
+import { dirname } from "node:path";
+import { answers, readRecord, writeRecord, type Cli, type Memory } from "./home.js";
 
-/** The settings of a local copy: embedded database in `home`, this machine only. */
-export function localConfig(home: string, env: NodeJS.ProcessEnv = process.env): Config {
+/** The settings of a memory's server: embedded database in its home, this machine only. */
+export function localConfig(m: Memory, env: NodeJS.ProcessEnv = process.env): Config {
   return loadConfig({
     MORDANT_LOCAL: "1",
-    DATA_DIR: home,
-    PORT: env.MORDANT_PORT ?? String(LOCAL_PORT),
+    DATA_DIR: m.home,
+    PORT: env.MORDANT_PORT ?? String(m.port),
     MORDANT_IDLE_MINUTES: env.MORDANT_IDLE_MINUTES,
     MORDANT_THINKER_MODEL: env.MORDANT_THINKER_MODEL,
     MORDANT_MEDIA_MAX_MB: env.MORDANT_MEDIA_MAX_MB,
@@ -23,9 +24,9 @@ export async function running(home: string): Promise<string | null> {
   return run && (await answers(run)) ? `http://127.0.0.1:${run.port}` : null;
 }
 
-const logTail = (home: string) => {
+const logTail = (m: Memory) => {
   try {
-    return readFileSync(recordPath(home, "log"), "utf8").trim().split("\n").slice(-5).join("\n");
+    return readFileSync(m.log, "utf8").trim().split("\n").slice(-5).join("\n");
   } catch {
     return "";
   }
@@ -35,17 +36,19 @@ const logTail = (home: string) => {
  * Starts the local server in the background unless it is already running, and returns its address.
  * Safe to call from several programs at once: the server itself lets only one of them hold the data.
  */
-export async function ensureRunning(home: string, opts: { keep?: boolean } = {}): Promise<string> {
+export async function ensureRunning(m: Memory, opts: { keep?: boolean } = {}): Promise<string> {
+  const { home } = m;
   const up = await running(home);
   if (up) return up;
   mkdirSync(home, { recursive: true, mode: 0o700 });
-  const log = openSync(recordPath(home, "log"), "a", 0o600);
+  mkdirSync(dirname(m.log), { recursive: true, mode: 0o700 });
+  const log = openSync(m.log, "a", 0o600);
   // The same Node and the same flags that run this command, so it works from source as well as when installed.
-  const child = spawn(process.execPath, [...process.execArgv, process.argv[1]!, "serve"], {
+  const child = spawn(process.execPath, [...process.execArgv, process.argv[1]!, "serve", "--memory", m.name], {
     detached: true,
     windowsHide: true,
     stdio: ["ignore", log, log],
-    env: { ...process.env, MORDANT_HOME: home, ...(opts.keep ? { MORDANT_IDLE_MINUTES: "0" } : {}) },
+    env: { ...process.env, ...(opts.keep ? { MORDANT_IDLE_MINUTES: "0" } : {}) },
   });
   closeSync(log);
   let failed: number | null = null;
@@ -58,7 +61,7 @@ export async function ensureRunning(home: string, opts: { keep?: boolean } = {})
     if (failed) break;
     await sleep(100);
   }
-  throw new Error(`Mordant did not start. The end of ${recordPath(home, "log")}:\n${logTail(home)}`);
+  throw new Error(`Mordant did not start. The end of ${m.log}:\n${logTail(m)}`);
 }
 
 /** Stops the local server. Returns false when none was running. */
@@ -103,8 +106,9 @@ export type OwnerApi = {
 const cli = (home: string): Cli => readRecord(home, "cli") ?? { agents: {} };
 
 /** Signs in as the owner, starting the server if needed. The session is kept, so most commands never sign in again. */
-export async function ownerApi(home: string): Promise<OwnerApi> {
-  const url = await ensureRunning(home);
+export async function ownerApi(m: Memory): Promise<OwnerApi> {
+  const { home } = m;
+  const url = await ensureRunning(m);
   const owner = readRecord(home, "owner");
   if (!owner) throw new Error(`${home} holds a Mordant that the mordant command did not set up, so it has no sign-in for it.`);
   let session = cli(home).session;
@@ -137,8 +141,9 @@ export async function ensurePrincipal(api: OwnerApi, kind: "person" | "agent", n
  * The token of the agent connected under this name. Makes the agent and issues its grant the first time,
  * and again only if the server says the grant it held is no longer good. The grant covers the owner's private channel by default.
  */
-export async function ensureAgent(home: string, name: string): Promise<string> {
-  const api = await ownerApi(home);
+export async function ensureAgent(m: Memory, name: string): Promise<string> {
+  const { home } = m;
+  const api = await ownerApi(m);
   const held = cli(home).agents[name];
   const good = held && (await call(api.url, held.token, "/v1/channels").then(() => true, (err) => { if (err instanceof ApiError && err.status === 401) return false; throw err; }));
   if (good) return held.token;

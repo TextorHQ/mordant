@@ -1,13 +1,111 @@
 import { chmodSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
+import { homedir, platform } from "node:os";
+import { isAbsolute, join } from "node:path";
 import { z } from "zod";
 
-/** The port a local Mordant listens on unless MORDANT_PORT names another. */
+/** The port the first memory listens on. Each further memory takes the next one. */
 export const LOCAL_PORT = 4673;
 
-/** The folder a local Mordant keeps everything in: the database, files, and the records below. */
-export const homeDir = (env: NodeJS.ProcessEnv = process.env) => env.MORDANT_HOME || join(homedir(), ".mordant");
+/**
+ * Where Mordant keeps things on this machine, by the XDG Base Directory rules: settings, data, and state
+ * (logs). MORDANT_HOME puts all three in one folder, for a throwaway copy or a test.
+ */
+export type Roots = { config: string; data: string; state: string };
+
+export function roots(env: NodeJS.ProcessEnv = process.env): Roots {
+  if (env.MORDANT_HOME) return { config: env.MORDANT_HOME, data: env.MORDANT_HOME, state: env.MORDANT_HOME };
+  const home = homedir();
+  // XDG says a relative path in one of these is not valid and must be ignored.
+  const xdg = (name: string, fallback: string) => join(env[name] && isAbsolute(env[name]) ? env[name] : fallback, "mordant");
+  if (platform() === "win32") {
+    const local = env.LOCALAPPDATA ?? join(home, "AppData", "Local");
+    return { config: xdg("XDG_CONFIG_HOME", env.APPDATA ?? join(home, "AppData", "Roaming")), data: xdg("XDG_DATA_HOME", local), state: xdg("XDG_STATE_HOME", local) };
+  }
+  return {
+    config: xdg("XDG_CONFIG_HOME", join(home, ".config")),
+    data: xdg("XDG_DATA_HOME", join(home, ".local", "share")),
+    state: xdg("XDG_STATE_HOME", join(home, ".local", "state")),
+  };
+}
+
+/** The variables that decide where a memory is. An agent app must be handed the ones set here, or it would look somewhere else. */
+export const PLACE_VARS = ["MORDANT_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"] as const;
+
+const MemoryName = z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/, "a memory's name is lower-case letters, digits and dashes, 32 at most");
+
+/** The settings file: which memories there are, each one's port, and which one a command means when it names none. */
+const Settings = z.object({
+  default: MemoryName.default("default"),
+  memories: z.record(MemoryName, z.object({ port: z.number().int() })).default({}),
+});
+type Settings = z.infer<typeof Settings>;
+
+const settingsPath = (r: Roots) => join(r.config, "config.json");
+
+function readSettings(r: Roots): Settings {
+  try {
+    return Settings.parse(JSON.parse(readFileSync(settingsPath(r), "utf8")));
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return Settings.parse({});
+    throw new Error(`${settingsPath(r)} could not be read: ${err instanceof Error ? err.message : err}`);
+  }
+}
+
+function writeSettings(r: Roots, value: Settings) {
+  mkdirSync(r.config, { recursive: true, mode: 0o700 });
+  const tmp = `${settingsPath(r)}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify(Settings.parse(value), null, 2) + "\n", { mode: 0o600 });
+  renameSync(tmp, settingsPath(r));
+}
+
+/**
+ * One memory on this machine: its own data, its own server and its own owner. `home` holds the database, the
+ * files and the records below. The record of the running server is kept there too, beside the data it guards,
+ * so every program finds it whatever its environment.
+ */
+export type Memory = { name: string; home: string; log: string; port: number };
+
+const at = (r: Roots, name: string, port: number): Memory => ({ name, home: join(r.data, name), log: join(r.state, `${name}.log`), port });
+
+/** Every memory on this machine, and the name of the one used by default. */
+export function memories(env: NodeJS.ProcessEnv = process.env): { default: string; all: Memory[] } {
+  const r = roots(env);
+  const s = readSettings(r);
+  return { default: s.default, all: Object.entries(s.memories).map(([name, m]) => at(r, name, m.port)) };
+}
+
+/** Makes a memory. It gets the next free port after the ones already given out. */
+export function addMemory(name: string, env: NodeJS.ProcessEnv = process.env): Memory {
+  const r = roots(env);
+  const s = readSettings(r);
+  MemoryName.parse(name);
+  if (s.memories[name]) throw new Error(`There is already a memory named ${name}.`);
+  const port = Math.max(LOCAL_PORT - 1, ...Object.values(s.memories).map((m) => m.port)) + 1;
+  writeSettings(r, { ...s, memories: { ...s.memories, [name]: { port } } });
+  return at(r, name, port);
+}
+
+/** Makes a memory the one a command means when it names none. */
+export function useMemory(name: string, env: NodeJS.ProcessEnv = process.env) {
+  const r = roots(env);
+  const s = readSettings(r);
+  if (!s.memories[name]) throw new Error(`There is no memory named ${name}. Make it with \`mordant new ${name}\`.`);
+  writeSettings(r, { ...s, default: name });
+}
+
+/**
+ * The memory a command works on: the one named, or MORDANT_MEMORY, or the default. The default one is made
+ * on first use. Any other must be made with `mordant new`, so a mistyped name never starts an empty memory.
+ */
+export function memory(name: string | undefined, env: NodeJS.ProcessEnv = process.env, opts: { create?: boolean } = { create: true }): Memory {
+  const r = roots(env);
+  const s = readSettings(r);
+  const wanted = name ?? env.MORDANT_MEMORY ?? s.default;
+  const found = s.memories[wanted];
+  if (found) return at(r, wanted, found.port);
+  if (wanted === s.default && opts.create) return addMemory(wanted, env);
+  throw new Error(`There is no memory named ${wanted}. Make it with \`mordant new ${wanted}\`.`);
+}
 
 /** Who owns this copy. Written once, by the server, when it makes the account. */
 export const Owner = z.object({ email: z.string(), password: z.string() });
@@ -27,10 +125,14 @@ export const Cli = z.object({
 });
 export type Cli = z.infer<typeof Cli>;
 
-const RECORDS = { owner: Owner, run: Run, cli: Cli } as const;
-type Records = { owner: Owner; run: Run; cli: Cli };
+/** How much of each outside session has been brought in, by where it came from, so a second run adds only what is new. */
+export const Ingested = z.record(z.string(), z.record(z.string(), z.number().int()));
+export type Ingested = z.infer<typeof Ingested>;
 
-export const recordPath = (home: string, name: keyof Records | "log") => join(home, name === "log" ? "mordant.log" : `${name}.json`);
+const RECORDS = { owner: Owner, run: Run, cli: Cli, ingested: Ingested } as const;
+type Records = { owner: Owner; run: Run; cli: Cli; ingested: Ingested };
+
+export const recordPath = (home: string, name: keyof Records) => join(home, `${name}.json`);
 
 /** Reads a record. A missing or half-written one reads as absent. */
 export function readRecord<K extends keyof Records>(home: string, name: K): Records[K] | null {

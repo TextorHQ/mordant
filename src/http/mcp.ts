@@ -45,7 +45,7 @@ export function mcpServerFor(ctx: Ctx, caller: Caller) {
       description:
         "Search memories that everyone in the channel may see. Returns the best matches, newest first on ties. " +
         "Each memory comes as its gist, with the cues of its situation and a list of the traces held. Set `verbatim` to get the exact words. " +
-        "Set `cue` to recall by situation, such as everything from one place.",
+        "Set `cue` to recall by situation, such as everything from one place. `associations` are the memories each one brings to mind.",
       inputSchema: RecallInput.shape,
       annotations: { readOnlyHint: true },
     },
@@ -73,7 +73,8 @@ export function mcpServerFor(ctx: Ctx, caller: Caller) {
         "Replay episodes that have not been consolidated yet: the person's rambles and what happened in past sessions, newest first. " +
         "For each batch, `remember` what will still matter later, with `derived_from` set to the episode IDs and source_type `consolidated`: " +
         "a fact for each lasting claim (supersede an older fact it corrects), an intent for each commitment, and, where the episodes show it, " +
-        "a trait, adaptation or narrative about yourself. Keep to what the episodes say. Most episodes yield little, and nothing is a fine answer. " +
+        "a trait, adaptation or narrative about yourself. Before you write an idea, `recall` what the person already holds on it, " +
+        "and set `associated_with` to the IDs of the memories it bears on. Keep to what the episodes say. Most episodes yield little, and nothing is a fine answer. " +
         "Then call this again with `replayed` set to the IDs you have finished with, and repeat until `episodes` is empty.",
       inputSchema: ConsolidateInput.shape,
     },

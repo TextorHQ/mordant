@@ -80,7 +80,7 @@ export async function mindView(ctx, params) {
 
 export async function memoryView(ctx, id, params = new URLSearchParams()) {
   const marked = params.get("subject");
-  const { memory: m, traces, cues, versions, derived_from, derived_into, events } = await api(`/v1/mind/${id}`);
+  const { memory: m, traces, cues, versions, derived_from, derived_into, associated, events } = await api(`/v1/mind/${id}`);
   const err = h("div", { class: "err", role: "alert" });
   const mine = m.owner_id === ctx.me.id;
   // A correction keeps the same audience, so it is written in the channel with the same people.
@@ -181,6 +181,7 @@ export async function memoryView(ctx, id, params = new URLSearchParams()) {
     versions.length > 1 ? h("section", {}, h("h2", {}, "How it changed"), versionList(versions, m.id)) : "",
     derived_from.length ? h("section", {}, h("h2", {}, "Built from"), versionList(derived_from)) : "",
     derived_into.length ? h("section", {}, h("h2", {}, "Built into"), versionList(derived_into)) : "",
+    associated.length ? h("section", {}, h("h2", {}, "Brings to mind"), versionList(associated)) : "",
     h("section", {}, h("h2", {}, "Record"),
       h("ol", { class: "events" }, events.map((e) => h("li", {}, h("span", { class: "knot-meta" }, when(e.at)), " ", OPS[e.op] ?? e.op, e.actor_id ? ` by ${e.actor_id === ctx.me.id ? "you" : ctx.name(e.actor_id)}` : ""))),
       h("p", { class: "muted" }, "Every change is written to a ledger that can't be edited.")),

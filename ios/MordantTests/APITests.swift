@@ -107,4 +107,73 @@ private let base = URL(string: "https://m.test")!
         #expect(sent["source_type"] == "user_stated")
         #expect(sent["channel_id"] == "ch1")
     }
+
+    @Test func aStoryCarriesItsTracesItsSituationAndWhatItBringsToMind() async throws {
+        let fake = Fake(200, #"""
+        {"memory":{"id":"m1","kind":"episode","status":"active","content":"Dana showed me how to prune the roses.","recorded_at":"2026-12-08T15:22:00.000Z"},
+         "traces":[{"modality":"text","fidelity":"verbatim","origin":"perceived","content":"Cut just above a bud."},
+                   {"modality":"document","fidelity":"pointer","origin":"derived","derived_by":"claude","content":null,
+                    "locator":{"resource_server":"drive","resource_id":"doc-9","anchor":"p3"}}],
+         "cues":[{"dimension":"sense","value":"smell of cut grass","origin":"stated"},{"dimension":"where","value":"Private","origin":"observed"},
+                 {"dimension":"where","value":"Dana's back garden","origin":"inferred"}],
+         "associated":[{"id":"m2","kind":"fact","status":"active","content":"Dana keeps bees.","recorded_at":"2026-12-01T10:00:00.000Z"}],
+         "versions":[],"derived_from":[],"derived_into":[],"events":[]}
+        """#)
+        let story = try await API(base: base, token: "tok", transport: fake).story("m1")
+        let traces = try #require(story.traces)
+        let cues = try #require(story.cues)
+        #expect(traces[0].label == "Exact words, verbatim trace")
+        #expect(traces[0].content == "Cut just above a bud.")
+        #expect(traces[1].label == "Where to find it, transactive memory · document · made later by claude")
+        #expect(traces[1].place == "drive:doc-9 § p3")
+        #expect(Cue.line(cues, "where") == "Private (seen by Mordant), Dana's back garden (judged by the agent)")
+        #expect(Cue.line(cues, "sense") == "smell of cut grass (said by a person)")
+        #expect(Cue.line(cues, "feeling") == nil)
+        #expect(story.associated?.map(\.text) == ["Dana keeps bees."])
+    }
+
+    @Test func aStoryFromAnOlderServerHasNoTracesSituationOrLinks() async throws {
+        let fake = Fake(200, #"{"memory":{"id":"m1","kind":"fact","status":"active","recorded_at":"2026-12-08T15:22:00.000Z"},"versions":[],"derived_from":[],"derived_into":[],"events":[]}"#)
+        let story = try await API(base: base, token: "tok", transport: fake).story("m1")
+        #expect(story.traces == nil)
+        #expect(story.cues == nil)
+        #expect(story.associated == nil)
+    }
+
+    @Test func aRambleIsKeptWithItsExactWords() async throws {
+        let fake = Fake(201, #"{"id":"m1"}"#)
+        _ = try await API(base: base, token: "tok", transport: fake).remember("um, so the fair", kind: "episode", channelId: "ch1", verbatim: true)
+        let sent = try JSONDecoder().decode(JSONValue.self, from: try #require(fake.asked.first?.httpBody))
+        guard case .array(let traces)? = sent["traces"], let trace = traces.first else {
+            Issue.record("no traces were sent")
+            return
+        }
+        #expect(traces.count == 1)
+        #expect(trace["fidelity"]?.string == "verbatim")
+        #expect(trace["origin"]?.string == "perceived")
+        #expect(trace["content"]?.string == "um, so the fair")
+    }
+
+    @Test func theServerSaysWhoReadsARambleOrThatNobodyDoes() async throws {
+        let named = try await API(base: base, token: "tok", transport: Fake(200, #"{"reader":{"provider":"Anthropic","model":"claude-opus-5-5"}}"#)).reader()
+        #expect(named == Reader(provider: "Anthropic", model: "claude-opus-5-5"))
+        let nobody = try await API(base: base, token: "tok", transport: Fake(200, #"{"reader":null}"#)).reader()
+        #expect(nobody == nil)
+    }
+
+    @Test func ideasComeOutOfARambleWithWhatEachBringsToMind() async throws {
+        let fake = Fake(200, #"""
+        {"reader":{"provider":"Anthropic","model":"m"},"ideas":[
+          {"id":"i1","kind":"intent","status":"active","content":"Ask Dana for honey.","associated":[{"id":"m2","kind":"fact","content":"Dana keeps bees."}]},
+          {"id":"i2","kind":"fact","status":"active","content":"The fair is in June.","associated":[]}]}
+        """#)
+        let ideas = try await API(base: base, token: "tok", transport: fake).reflect(channelId: "c1", episodeId: "e1")
+        #expect(ideas.map(\.content) == ["Ask Dana for honey.", "The fair is in June."])
+        #expect(ideas[0].associated == [Idea.Linked(id: "m2", content: "Dana keeps bees.")])
+        let asked = try #require(fake.asked.first)
+        #expect(asked.httpMethod == "POST")
+        #expect(asked.url?.absoluteString == "https://m.test/v1/reflect")
+        let sent = try JSONDecoder().decode([String: String].self, from: try #require(asked.httpBody))
+        #expect(sent == ["channel_id": "c1", "episode_id": "e1"])
+    }
 }

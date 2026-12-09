@@ -26,6 +26,7 @@ All notable changes are listed here, built from Conventional Commit messages. Th
 - cues: a memory keeps the situation it was formed in (where, when, what, why, how, what was sensed and felt). `remember` takes `cues`, `recall` returns them, matches a question against them, and takes `cue` to recall by situation
 - associations: `remember` takes `associated_with` to tie a memory to the ones it brings to mind, `recall` returns each memory's `associations`, and a tie is shown only where both ends may be recalled
 - ramble: with `MORDANT_THINKER_MODEL` set, the ideas in a ramble are pulled out right after it is kept, each as a memory of its own built from the ramble and tied to the older memories it bears on (`POST /v1/reflect`). The Ramble page names the model and shows what came out. Without it, a connected agent consolidates as before
+- iOS and Android: a memory's screen shows its situation, the other forms it is kept in and what it brings to mind; a ramble is kept with its exact words, and the ideas pulled out of it are listed under it
 - native Android app (`android/`, Jetpack Compose): sign in to a server, Ramble, Mind with the thread and the weave, a memory's whole story with correct, trust and forget, and read-only settings
 
 ### Bug Fixes

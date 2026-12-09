@@ -145,9 +145,91 @@ struct LedgerEvent: Decodable, Hashable, Sendable {
     let actorId: String?
 }
 
+/// A form a memory is kept in, beside its gist. `science` is the research term.
+enum Fidelity {
+    static let names: [String: (name: String, science: String)] = [
+        "verbatim": ("Exact words", "verbatim trace"),
+        "gist": ("Gist", "gist trace"),
+        "pointer": ("Where to find it", "transactive memory"),
+    ]
+}
+
+/// One form of a memory: its exact words, a later gist, or where the thing is kept.
+struct Trace: Decodable, Hashable, Sendable {
+    struct Locator: Decodable, Hashable, Sendable {
+        let resourceServer: String
+        let resourceId: String
+        let anchor: String?
+    }
+
+    let modality: String
+    let fidelity: String
+    let origin: String
+    let content: String?
+    let locator: Locator?
+    let derivedBy: String?
+
+    /// The line over a trace: its name, the research term, and only what differs.
+    var label: String {
+        var parts = ["\(Fidelity.names[fidelity]?.name ?? fidelity), \(Fidelity.names[fidelity]?.science ?? fidelity)"]
+        if modality != "text" { parts.append(modality) }
+        if origin == "derived", let derivedBy { parts.append("made later by \(derivedBy)") }
+        return parts.joined(separator: " · ")
+    }
+
+    /// For a pointer: the place, as "server:id" with "§ anchor" when there is one.
+    var place: String? {
+        locator.map { "\($0.resourceServer):\($0.resourceId)" + ($0.anchor.map { " § \($0)" } ?? "") }
+    }
+}
+
+/// One thing about the situation a memory was formed in, and how it is known.
+struct Cue: Decodable, Hashable, Sendable {
+    let dimension: String
+    let value: String
+    let origin: String
+
+    /// The parts of a situation, in the order they are shown.
+    static let dimensions: [(id: String, name: String)] = [
+        ("where", "Where"), ("when", "When"), ("what", "What was going on"), ("why", "Why"), ("how", "How"), ("sense", "Sensed"), ("feeling", "Felt"),
+    ]
+    static let origins: [String: String] = ["observed": "seen by Mordant", "stated": "said by a person", "inferred": "judged by the agent"]
+
+    /// The cues of one part of the situation, as one line: each value, then how it is known.
+    static func line(_ cues: [Cue], _ dimension: String) -> String? {
+        let of = cues.filter { $0.dimension == dimension }
+        return of.isEmpty ? nil : of.map { "\($0.value) (\(origins[$0.origin] ?? $0.origin))" }.joined(separator: ", ")
+    }
+}
+
+/// Who reads a ramble to pull the ideas out of it. The server answers nil when nobody does: an agent does it later.
+struct Reader: Decodable, Hashable, Sendable {
+    let provider: String
+    let model: String
+}
+
+/// One idea a model found in a ramble, kept as a memory of its own.
+struct Idea: Decodable, Identifiable, Hashable, Sendable {
+    struct Linked: Decodable, Identifiable, Hashable, Sendable {
+        let id: String
+        let content: String
+    }
+
+    let id: String
+    let kind: String
+    let status: String
+    let content: String
+    /// The older memories this idea brings to mind.
+    let associated: [Linked]
+}
+
 /// One memory with its whole story, as `GET /v1/mind/:id` answers.
 struct MemoryStory: Decodable, Sendable {
     let memory: Memory
+    // A server from before these parts leaves them out.
+    var traces: [Trace]?
+    var cues: [Cue]?
+    var associated: [Memory]?
     let versions: [Memory]
     let derivedFrom: [Memory]
     let derivedInto: [Memory]

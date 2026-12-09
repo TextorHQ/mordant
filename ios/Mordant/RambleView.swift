@@ -19,6 +19,10 @@ struct RambleView: View {
     @State private var lately: [Memory] = []
     @State private var justKept: String?
     @State private var kept = 0
+    // Who reads a ramble to pull the ideas out, if the server has anyone. People are told before they write.
+    @State private var reader: Reader?
+    @State private var ideas: [Idea] = []
+    @State private var note: String?
 
     private var mine: [Channel] { who.channels.filter { $0.memberIds.contains(who.me.id) && $0.kind != "public" } }
 
@@ -27,6 +31,8 @@ struct RambleView: View {
             List {
                 Section {
                     Muted("Think out loud. Each ramble is kept whole, as an episode: what you said, when, and who was there.")
+                    Muted(reader.map { "Then \($0.model), run by \($0.provider), reads it and pulls out the ideas, each as a memory of its own. Your ramble's text is sent to \($0.provider) for that." }
+                        ?? "Your next connected agent pulls the ideas out of it, each as a memory of its own.")
                     TextEditor(text: $text)
                         .font(.body)
                         .fontDesign(.serif)
@@ -44,8 +50,26 @@ struct RambleView: View {
                     Button("Keep it", action: keep)
                         .mainButton()
                         .disabled(busy || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || channelId.isEmpty)
+                    if let note { Muted(note) }
                 }
                 .threadRow()
+
+                if !ideas.isEmpty {
+                    Section("What came out of it") {
+                        ForEach(ideas) { idea in
+                            NavigationLink(value: MemoryRoute(id: idea.id)) {
+                                Knot(status: idea.status, text: idea.content, meta: Kind.name(idea.kind), dye: Family.of(idea.kind).dye)
+                            }
+                            .buttonStyle(.plain)
+                            ForEach(idea.associated) { linked in
+                                // Starts at the same edge as the idea's text: past the stitch and its gap.
+                                NavigationLink(value: MemoryRoute(id: linked.id)) { Muted("Brings to mind: \(linked.content)").padding(.leading, 15) }
+                                    .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    .threadRow()
+                }
 
                 if !lately.isEmpty {
                     Section("Lately") {
@@ -74,6 +98,7 @@ struct RambleView: View {
     private func load() async {
         await store.attempt { api in
             lately = Array(try await api.mind(kind: "episode", limit: 100).filter { $0.isRamble && $0.writerId == who.me.id }.prefix(12))
+            reader = try await api.reader()
         }
     }
 
@@ -84,13 +109,28 @@ struct RambleView: View {
             let said = text.trimmingCharacters(in: .whitespacesAndNewlines)
             var made: String?
             error = await store.attempt { api in
-                made = try await api.remember(said, kind: "episode", channelId: channelId, payload: .object(["mode": .string("ramble")]))
+                made = try await api.remember(said, kind: "episode", channelId: channelId, payload: .object(["mode": .string("ramble")]), verbatim: true)
             }
-            if let made {
-                text = ""
-                justKept = made
-                kept += 1
-                store.changed()
+            guard let keptId = made else { return }
+            text = ""
+            justKept = keptId
+            kept += 1
+            ideas = []
+            store.changed()
+            guard reader != nil else {
+                note = "Kept. Your next connected agent will pull the ideas out of it."
+                return
+            }
+            note = "Kept. Pulling the ideas out of it…"
+            // The ramble is already kept. If the model fails, an agent can still do this.
+            var found: [Idea] = []
+            let failed = await store.attempt { api in found = try await api.reflect(channelId: channelId, episodeId: keptId) }
+            ideas = found
+            if let failed {
+                note = "Kept. The ideas were not pulled out: \(failed) An agent can still do it."
+            } else {
+                note = found.isEmpty ? "Kept. Nothing in it needed a memory of its own." : nil
+                if !found.isEmpty { store.changed() }
             }
         }
     }

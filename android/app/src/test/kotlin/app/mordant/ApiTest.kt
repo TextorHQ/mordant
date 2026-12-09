@@ -111,4 +111,59 @@ class ApiTest {
         assertEquals("user_stated", sent.str("source_type"))
         assertEquals("ch1", sent.str("channel_id"))
     }
+
+    @Test
+    fun `a memory's story carries its traces, its situation and what it brings to mind`() = runBlocking {
+        val fake = Fake(body = """{"memory":{"id":"m1","kind":"episode","content":"Dana showed me how to prune the roses."},
+            "traces":[{"modality":"text","fidelity":"verbatim","origin":"perceived","content":"Cut just above a bud."},
+                      {"modality":"document","fidelity":"pointer","origin":"derived","derived_by":"claude","locator":{"resource_server":"drive","resource_id":"doc-9","anchor":"p3"}}],
+            "cues":[{"dimension":"sense","value":"smell of cut grass","origin":"stated"},{"dimension":"where","value":"Private","origin":"observed"},
+                    {"dimension":"where","value":"Dana's back garden","origin":"inferred"}],
+            "associated":[{"id":"m2","kind":"fact","content":"Dana keeps bees."}],
+            "versions":[],"derived_from":[],"derived_into":[],"events":[]}""")
+        val story = Api("https://m.test", "t", fake).story("m1")
+        assertEquals("Exact words, verbatim trace", story.traces[0].label)
+        assertEquals("Cut just above a bud.", story.traces[0].content)
+        assertEquals("Where to find it, transactive memory · document · made later by claude", story.traces[1].label)
+        assertEquals("drive:doc-9 § p3", story.traces[1].place)
+        assertEquals("Private (seen by Mordant), Dana's back garden (judged by the agent)", situationLine(story.cues, "where"))
+        assertEquals("smell of cut grass (said by a person)", situationLine(story.cues, "sense"))
+        assertNull(situationLine(story.cues, "feeling"))
+        assertEquals(listOf("Dana keeps bees."), story.associated.map { it.content })
+    }
+
+    @Test
+    fun `a story from an older server has no traces, situation or links`() = runBlocking {
+        val story = Api("https://m.test", "t", Fake(body = """{"memory":{"id":"m1"},"versions":[],"derived_from":[],"derived_into":[],"events":[]}""")).story("m1")
+        assertTrue(story.traces.isEmpty() && story.cues.isEmpty() && story.associated.isEmpty())
+    }
+
+    @Test
+    fun `a ramble is kept with its exact words`() = runBlocking {
+        val fake = Fake(body = """{"id":"m1"}""")
+        Api("https://m.test", "t", fake).remember("um, so the fair", "episode", "c1", verbatim = true)
+        val sent = Json.parseToJsonElement(fake.asked.single()[3]!!) as JsonObject
+        val trace = sent["traces"].objects().single()
+        assertEquals(listOf("text", "verbatim", "perceived", "um, so the fair"), listOf("modality", "fidelity", "origin", "content").map { trace.str(it) })
+    }
+
+    @Test
+    fun `the server says who reads a ramble, or that nobody does`() = runBlocking {
+        assertEquals(Reader("Anthropic", "claude-opus-5-5"), Api("https://m.test", "t", Fake(body = """{"reader":{"provider":"Anthropic","model":"claude-opus-5-5"}}""")).reader())
+        assertNull(Api("https://m.test", "t", Fake(body = """{"reader":null}""")).reader())
+    }
+
+    @Test
+    fun `ideas come out of a ramble with what each brings to mind`() = runBlocking {
+        val fake = Fake(body = """{"reader":{"provider":"Anthropic","model":"m"},"ideas":[
+            {"id":"i1","kind":"intent","status":"active","content":"Ask Dana for honey.","associated":[{"id":"m2","kind":"fact","content":"Dana keeps bees."}]},
+            {"id":"i2","kind":"fact","status":"active","content":"The fair is in June.","associated":[]}]}""")
+        val ideas = Api("https://m.test", "t", fake).reflect("c1", "e1")
+        assertEquals(listOf("Ask Dana for honey.", "The fair is in June."), ideas.map { it.content })
+        assertEquals(listOf("m2" to "Dana keeps bees."), ideas[0].bringsToMind)
+        val (method, url, _, body) = fake.asked.single()
+        assertEquals("POST", method)
+        assertEquals("https://m.test/v1/reflect", url)
+        assertEquals("""{"channel_id":"c1","episode_id":"e1"}""", body)
+    }
 }

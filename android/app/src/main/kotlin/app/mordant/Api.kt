@@ -11,8 +11,10 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 
 data class Reply(val status: Int, val body: String)
 
@@ -134,6 +136,8 @@ class Api(private val base: String, private val token: String? = null, private v
         supersedes: String? = null,
         classification: String? = null,
         payload: JsonObject? = null,
+        /** Keep the content as a verbatim trace too. A ramble is the person's own words, so they can be quoted later. */
+        verbatim: Boolean = false,
     ): String = obj("POST", "/v1/memories", buildJsonObject {
         put("content", content)
         put("kind", kind)
@@ -142,7 +146,17 @@ class Api(private val base: String, private val token: String? = null, private v
         if (supersedes != null) put("supersedes", supersedes)
         if (classification != null) put("classification", classification)
         if (payload != null) put("payload", payload)
+        if (verbatim) putJsonArray("traces") {
+            addJsonObject { put("modality", "text"); put("fidelity", "verbatim"); put("origin", "perceived"); put("content", content) }
+        }
     }).str("id") ?: throw ApiError("The server kept the memory but sent no id.")
+
+    /** Who would read a ramble to pull the ideas out of it, or null when the server has no model for that. */
+    suspend fun reader(): Reader? = obj("GET", "/v1/reflect").toReader()
+
+    /** Has the server's model pull the ideas out of one ramble. Each comes back as a memory of its own. */
+    suspend fun reflect(channelId: String, episodeId: String): List<Idea> =
+        obj("POST", "/v1/reflect", buildJsonObject { put("channel_id", channelId); put("episode_id", episodeId) }).toIdeas()
 
     suspend fun forget(id: String, channelId: String) { call("DELETE", "/v1/memories/${q(id)}?channel_id=${q(channelId)}") }
     suspend fun promote(id: String) { call("POST", "/v1/admin/memories/${q(id)}/promote") }

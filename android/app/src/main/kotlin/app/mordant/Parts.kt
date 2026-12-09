@@ -67,26 +67,31 @@ fun LegendStitch(kind: String) {
 
 /** One memory in a thread: a stitch as tall as the memory, a meta line, then the memory itself. */
 @Composable
-fun Knot(m: Memory, meta: String, onClick: () -> Unit, modifier: Modifier = Modifier, dye: Color = LocalDyes.current.getValue(familyOf(m.kind))) {
-    val quiet = m.status == "archived" || m.status == "faded"
+fun Knot(m: Memory, meta: String, onClick: () -> Unit, modifier: Modifier = Modifier, dye: Color = LocalDyes.current.getValue(familyOf(m.kind))) =
+    Knot(m.status, m.content, meta, onClick, modifier, dye)
+
+/** A knot for anything that is a memory in a thread, whatever shape the server sent it in. */
+@Composable
+fun Knot(status: String, content: String, meta: String, onClick: () -> Unit, modifier: Modifier = Modifier, dye: Color) {
+    val quiet = status == "archived" || status == "faded"
     Column(
         modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .heightIn(min = 48.dp)
-            .stitch(dye, MaterialTheme.colorScheme.outlineVariant, m.status)
+            .stitch(dye, MaterialTheme.colorScheme.outlineVariant, status)
             .padding(start = 16.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
     ) {
         Text(
-            if (m.status == "active") meta else "$meta · ${stateWord(m.status)}",
+            if (status == "active") meta else "$meta · ${stateWord(status)}",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
-            m.content,
+            content,
             style = MaterialTheme.typography.bodyLarge.serif,
             color = if (quiet) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-            textDecoration = if (m.status == "archived") TextDecoration.LineThrough else null,
+            textDecoration = if (status == "archived") TextDecoration.LineThrough else null,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
         )

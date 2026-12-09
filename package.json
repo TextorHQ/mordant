@@ -28,6 +28,7 @@
     "cli": "tsx src/cli.ts",
     "eval:leak": "tsx evals/leak/cli.ts",
     "eval:longmemeval": "tsx evals/longmemeval/cli.ts",
+    "eval:brief": "tsx evals/brief/cli.ts",
     "design": "node scripts/design-tokens.mjs && node scripts/logo.mjs"
   },
   "dependencies": {

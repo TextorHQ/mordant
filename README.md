@@ -2,7 +2,7 @@
 
 **Memory your agents can rely on, on your terms.**
 
-Mordant is an open-source memory service for AI agents. Any agent that speaks [MCP](https://modelcontextprotocol.io) or HTTP can store and recall memories here: Claude, Cursor, your own scripts, the agent you switch to next year. Your memory stays yours. Run it on your own NAS, or use the hosted service.
+Mordant is an open-source memory service for AI agents. Any agent that speaks [MCP](https://modelcontextprotocol.io) or HTTP can store and recall memories here: Claude, Cursor, your own scripts, the agent you switch to next year. Your memory stays yours. Run it on your own machine or NAS, or use the hosted service.
 
 What makes it different is one rule, enforced in the database:
 
@@ -27,9 +27,23 @@ Read the docs at <https://docs.mordant.app/>.
 
 Memory kinds follow how people sort memory: `episode` (what happened), `fact` (claims, with time validity and supersession), `intent` (commitments), the agent's self (`trait`, `adaptation`, `narrative`) and `skill` (how to do something, kept as a `SKILL.md` that Claude, Codex and ChatGPT can read) today, with `belief` and `schema` on the roadmap.
 
+## Try it on your machine
+
+You need Node 22 or newer. Nothing else to install, no account to create, no server to keep running:
+
+```sh
+npx mordant demo                 # load a sample mind and watch the recall rule work
+npx mordant connect claude-code  # or claude-desktop, cursor
+npx mordant open                 # look at the mind in your browser
+```
+
+Mordant listens on this machine only, starts when an agent needs it and stops when it has been quiet. It keeps its files in the XDG folders (`~/.local/share/mordant`). You can keep several memories apart (`mordant new work`) and bring in your Claude Code sessions (`mordant ingest claude`). See [docs/local.md](docs/local.md).
+
+> Until the first release is on npm, run it from source: `git clone` this repo, then `npm install && npm run build && npm link`. After that the command is `mordant`.
+
 ## Run it yourself
 
-You need Docker. One container, data stored in `./data`:
+For a household, a team or your phone, run a server. You need Docker. One container, data stored in `./data`:
 
 ```sh
 curl -O https://raw.githubusercontent.com/TextorHQ/mordant/main/docker-compose.yml
@@ -41,6 +55,8 @@ Open <http://localhost:8080> and create your account. The first account becomes 
 > Until the first release is tagged, build the image from source: `git clone` this repo and run `docker compose up -d --build`.
 
 ## Connect an agent
+
+On your own machine, `mordant connect <app>` does all of this. On a server:
 
 1. In the web app, under Settings, add an agent and issue it a grant. Copy the token (shown once).
 2. Add Mordant to your MCP client. For Claude Code:

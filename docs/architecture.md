@@ -76,6 +76,20 @@ Three choices worth knowing:
 - **A client that names itself by URL is fetched with care** (`src/services/client-document.ts`): HTTPS only, public addresses only, no redirects, a size and time limit.
 - **Nothing is sent to a redirect address until it is proven.** A bad request shows an error on the consent page and goes nowhere.
 
+## On a person's own machine
+
+The `mordant` command runs the same server for one person (`src/local/`, `src/serve.ts`). Three things differ, all set by `config.local`:
+
+- **It listens on `127.0.0.1` and checks the `Host` of every request**, so a page elsewhere that points its own name at this machine is turned away.
+- **It makes its owner before it listens.** The password is random and kept in `owner.json` beside the database, readable by the user only. The command signs in with it. `mordant open` asks for a one-time code with that session and the browser trades the code for a session of its own.
+- **One process holds the data folder.** PGlite allows one, so the server writes `run.json` (its process and port) before it opens the database, and a second server that finds a live one leaves. The record is also how every command finds the server.
+
+A machine can hold several memories. Each is a separate server on its own data folder and port, with its own owner, so nothing crosses between two of them: the separation is the process and the folder, not a filter. `~/.config/mordant/config.json` lists them. An app is connected to one by name.
+
+`mordant ingest claude` reads Claude Code's session files and stores each as an episode through `POST /v1/memories`, as the owner, with source type `imported`. It is a client like any other and has no path around the recall check.
+
+Agent apps reach it through `mordant mcp <agent>`, a pass-through from stdio to `/mcp` that starts the server when it is not running. The token it sends is an ordinary grant that `mordant connect` issued through the API as the owner, so the recall check is the same one. The pass-through never issues a grant: after a revoke, only a person running `connect` again does.
+
 ## Consolidation
 
 Two-speed memory (McClelland, McNaughton and O'Reilly 1995): episodes are written fast and raw, and structure is found later by replay. `Memories.consolidate()` hands an agent its person's unreplayed episodes for one audience and marks the ones it has finished (`consolidated_at`). The agent writes what it learned with `remember` and `derived_from`.

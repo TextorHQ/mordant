@@ -33,6 +33,7 @@ function authView() {
         h("button", {}, mode === "signup" ? "Create account" : "Sign in"),
         err,
       ),
+      meta.local ? h("p", { class: "muted" }, "This is your own copy. Run ", h("code", {}, "mordant open"), " to sign in without a password.") : "",
       meta.signup_open
         ? h("p", { class: "muted" }, mode === "signup" ? "Have an account? " : "New here? ",
             h("a", { href: "#", onclick: (e) => { e.preventDefault(); mode = mode === "signup" ? "login" : "signup"; draw(); } }, mode === "signup" ? "Sign in" : "Create one"))
@@ -57,6 +58,12 @@ function route() {
 
 async function render() {
   meta = meta ?? (await api("/v1/meta"));
+  // On a person's own machine, `mordant open` puts a one-time code in the address, so there is no password to type.
+  const handed = meta.local && /^#handoff=(mdt_code_[\w-]+)$/.exec(location.hash);
+  if (handed) {
+    history.replaceState(null, "", location.pathname);
+    await api("/v1/auth/handoff/redeem", { method: "POST", body: { code: handed[1] } }).then((out) => session.set(out.token), () => {});
+  }
   const root = $("#root");
   const nav = $("#nav");
   if (!session.token) {

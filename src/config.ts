@@ -26,6 +26,13 @@ const Env = z.object({
   MORDANT_THINKER_MODEL: z.string().min(1).optional(),
   /** The largest file a memory can hold, in megabytes. Files are kept in DATA_DIR/media. */
   MORDANT_MEDIA_MAX_MB: z.coerce.number().int().min(1).max(1024).default(25),
+  /**
+   * Set by the `mordant` command for a copy on a person's own machine. It listens on this machine only,
+   * makes its owner by itself, and keeps a record of the running server in DATA_DIR.
+   */
+  MORDANT_LOCAL: z.literal("1").optional(),
+  /** A local copy stops after this many minutes with no request. 0 keeps it running. */
+  MORDANT_IDLE_MINUTES: z.coerce.number().min(0).default(30),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
 });
 
@@ -39,6 +46,8 @@ export type Config = {
   trustProxy: number;
   thinkerModel: string | undefined;
   mediaMaxBytes: number;
+  /** Present on a copy that serves one person on their own machine. */
+  local: { idleMinutes: number } | undefined;
   stripe:
     | { secretKey: string; webhookSecret: string; prices: { pro?: string; team?: string } }
     | undefined;
@@ -64,6 +73,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     trustProxy: e.TRUST_PROXY,
     thinkerModel: e.MORDANT_THINKER_MODEL,
     mediaMaxBytes: e.MORDANT_MEDIA_MAX_MB * 1024 * 1024,
+    local: e.MORDANT_LOCAL ? { idleMinutes: e.MORDANT_IDLE_MINUTES } : undefined,
     stripe,
   };
 }

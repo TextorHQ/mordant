@@ -37,6 +37,7 @@ All notable changes are listed here, built from Conventional Commit messages. Th
 - mind: River, a view of Mind that draws each memory as a line over time, thick where it was recalled and thin where it is fading
 - mind: Mind opens on strata, a drawing of what was learned from what happened. A memory's page draws its ties as a small map and shows its strength as a dipped strip
 - skills: the `skill` kind keeps how to do something as an Agent Skills `SKILL.md` that an agent writes and a person approves; served to every agent by the `skills` and `skill` tools, as `skill://` resources, by the MCP Skills extension and at `GET /v1/skills`
+- local: the `mordant` command runs Mordant on a person's own machine with no Docker and no account to create. `mordant connect <app>` gives Claude Code, Claude Desktop or Cursor its own grant and writes the app's setting, `mordant demo` loads a sample mind and shows the recall rule, and `mordant open` opens the web app signed in. The server starts in the background when an agent needs it, listens on `127.0.0.1` only, and stops after 30 quiet minutes. Files follow the XDG folders. `mordant new <name>` makes a further memory with its own server, owner and agents, and `--memory` picks one. `mordant ingest claude` brings in Claude Code sessions from any Claude folder, one episode each with the exact words kept
 
 ### Bug Fixes
 

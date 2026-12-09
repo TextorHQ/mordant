@@ -63,6 +63,9 @@ form.row label, label.inline { display: inline-flex; align-items: center; gap: 0
 label.field { display: grid; gap: 0.25rem; font: 13px var(--sans); color: var(--muted); }
 .card { max-width: 380px; margin: 4rem auto; }
 .card form { display: grid; gap: 0.6rem; }
+.card.wide { max-width: 460px; }
+.card fieldset { display: grid; gap: 0.1rem; border: 1px solid var(--line); border-radius: 6px; padding: 0.4rem 0.8rem; }
+.card legend { font: 13px var(--sans); color: var(--muted); padding: 0 0.3rem; }
 
 /* A stitch is a length of thread, 3px wide, in the dye of a memory's family. It is the only coloured shape. */
 .f-experience { --dye: var(--experience); } .f-knowledge { --dye: var(--knowledge); } .f-capability { --dye: var(--capability); } .f-self { --dye: var(--self); } .f-future { --dye: var(--future); }

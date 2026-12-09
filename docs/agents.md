@@ -1,10 +1,37 @@
 # Connecting agents
 
-Every agent gets its own identity and a grant. Add the agent and issue the grant from Settings in the web app, or with the API (below). The token is shown once.
+Every agent gets its own identity and a grant. There are two ways to make one:
+
+- **Sign in from the agent's app.** Add your server's `/mcp` address as a connector and approve it in the browser. Nothing to copy.
+- **Issue a token.** Add the agent and issue the grant from Settings in the web app, or with the API (below). The token is shown once.
+
+Either way the result is the same grant. It is listed in Settings, and you can revoke it there.
 
 ## MCP
 
-Mordant is an MCP server over Streamable HTTP at `/mcp`. Send the token as `Authorization: Bearer mdt_agent_...`.
+Mordant is an MCP server over Streamable HTTP at `/mcp`.
+
+### Sign in (OAuth)
+
+Add `https://memory.example.com/mcp` as a custom connector or remote MCP server in Claude, ChatGPT, Grok, Cursor or any client that follows the MCP authorization spec. The app opens Mordant in your browser. You sign in, say which agent the app is and what it may do (recall, remember, forget), and go back to the app.
+
+What Mordant implements, so you can check a client against it:
+
+| Piece | Detail |
+| --- | --- |
+| Discovery | A `401` from `/mcp` carries `WWW-Authenticate: Bearer resource_metadata="…"`. Protected resource metadata (RFC 9728) is at `/.well-known/oauth-protected-resource` and `/.well-known/oauth-protected-resource/mcp`. Server metadata (RFC 8414) is at `/.well-known/oauth-authorization-server`. |
+| Client registration | Client ID Metadata Documents (the client names itself by an HTTPS URL), and Dynamic Client Registration (RFC 7591) at `/oauth/register` for clients that need it. Public clients only: no client secret. |
+| Flow | Authorization code with PKCE `S256`. The `resource` parameter (RFC 8707) must name this server. The redirect carries `iss` (RFC 9207). |
+| Redirects | HTTPS, matched exactly. `http://localhost` and `http://127.0.0.1` on any port, for apps on your own computer. |
+| Tokens | Access tokens last one hour. Refresh tokens rotate: each works once. Scope is `memory`; what the agent may do is the grant you approved. |
+
+Set `PUBLIC_URL` to the address people and apps use to reach the server. It is the issuer, and tokens are only good for `PUBLIC_URL/mcp`.
+
+Only an owner or admin can approve a connection, the same people who can issue a token.
+
+### Token
+
+Send a token from Settings as `Authorization: Bearer mdt_agent_...`.
 
 **Claude Code**
 

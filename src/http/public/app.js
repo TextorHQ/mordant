@@ -1,10 +1,13 @@
 // The shell: sign-in, the three places (Ramble, Mind, Settings) and the router between them.
 import { $, api, fill, formData, h, hooks, session } from "./ui.js";
+import { connectView } from "./connect.js";
 import { memoryView, mindView } from "./mind.js";
 import { rambleView } from "./ramble.js";
 import { settingsView } from "./settings.js";
 
 let meta = null;
+/** True on the consent page, where an app is asking to connect. */
+const connecting = location.pathname === "/oauth/authorize";
 
 function authView() {
   const err = h("div", { class: "err", role: "alert" });
@@ -19,7 +22,7 @@ function authView() {
           try {
             const out = await api(`/v1/auth/${mode}`, { method: "POST", body: formData(e.target) });
             session.set(out.token);
-            if (!location.hash) location.hash = "#/ramble";
+            if (!connecting && !location.hash) location.hash = "#/ramble";
             render();
           } catch (x) { err.textContent = x.message; }
         } },
@@ -63,7 +66,7 @@ async function render() {
     return;
   }
   const r = route();
-  fill(nav, PLACES.map((p) => h("a", { href: `#/${p.path}`, "aria-current": p.path === r.place ? "page" : false }, p.name)));
+  if (!connecting) fill(nav, PLACES.map((p) => h("a", { href: `#/${p.path}`, "aria-current": p.path === r.place ? "page" : false }, p.name)));
   try {
     const [me, people, channels] = await Promise.all([api("/v1/me"), api("/v1/principals"), api("/v1/channels")]);
     fill($("#who"), `${me.displayName} · `, h("a", { href: "#", onclick: async (e) => {
@@ -77,11 +80,12 @@ async function render() {
       name: (id) => people.find((p) => p.id === id)?.display_name ?? id.slice(0, 8),
     };
     const view =
-      r.place === "mind" ? (r.id ? memoryView(ctx, r.id, r.params) : mindView(ctx, r.params))
+      connecting ? connectView(ctx)
+      : r.place === "mind" ? (r.id ? memoryView(ctx, r.id, r.params) : mindView(ctx, r.params))
       : r.place === "settings" ? settingsView(ctx)
       : rambleView(ctx);
     fill(root, await view);
-    document.title = `${PLACES.find((p) => p.path === r.place).name} · Mordant`;
+    document.title = `${connecting ? "Connect" : PLACES.find((p) => p.path === r.place).name} · Mordant`;
   } catch (x) {
     if (session.token) fill(root, h("div", { class: "page narrow" }, h("p", { class: "err", role: "alert" }, x.message), h("p", {}, h("a", { href: "#/mind" }, "Back to your mind"))));
   }

@@ -53,6 +53,18 @@ The kinds are grouped and named as the research groups them (`ui.js`): Experienc
 
 The Speak button uses the browser's own speech recognition when it has one. Mordant does not send audio anywhere. Some browsers send it to their vendor's service, and the button says so.
 
+## Sign-in for agents
+
+An agent's app can sign a person in over OAuth 2.1, as the MCP authorization spec describes. Mordant is both the MCP server and its own authorization server (`src/services/oauth.ts`). The consent page is the web app at `/oauth/authorize`.
+
+A connection made this way is an ordinary `agent_grant`: one agent acting for one person, with the actions the person approved. OAuth adds only how the token is handed over. So the recall check, the ledger and revoking work the same for both.
+
+Three choices worth knowing:
+
+- **Tokens are opaque and stored hashed.** They mean something only to this server, so a token can't be replayed against another one.
+- **A client that names itself by URL is fetched with care** (`src/services/client-document.ts`): HTTPS only, public addresses only, no redirects, a size and time limit.
+- **Nothing is sent to a redirect address until it is proven.** A bad request shows an error on the consent page and goes nowhere.
+
 ## Consolidation
 
 Two-speed memory (McClelland, McNaughton and O'Reilly 1995): episodes are written fast and raw, and structure is found later by replay. `Memories.consolidate()` hands an agent its person's unreplayed episodes for one audience and marks the ones it has finished (`consolidated_at`). The agent writes what it learned with `remember` and `derived_from`.

@@ -36,6 +36,7 @@ Memory that agents can rely on and people can trust: not locked to one vendor, s
 - Shared Signals / CAEP receiver for real-time revocation
 - SCIM provisioning, org admin roles, retention policies
 - Subject access, correction and deletion requests with receipts
+- Roles are in: a role is a named group of people that a channel can name, and holding it is checked at recall.
 
 ## v0.5 — memory that learns safely
 

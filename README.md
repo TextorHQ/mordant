@@ -17,6 +17,7 @@ Read the docs at <https://docs.mordant.app/>.
 ## How it works
 
 - **Channels and audiences.** An agent always works in a *channel*: a private space, a one-to-one chat, a group, an org, or a public page. When it stores a memory, the server freezes the channel's current members as the memory's *audience*. Later, a memory is recalled in a channel only if every member there was in that audience.
+- **Roles.** A *role* is a name for a group of people, such as "support". A group or org channel can name a role as a member, and so can an audience. Who holds a role is checked at recall, so a newcomer given the role recalls what the role already knows, and someone who leaves stops. Giving someone a role is the one act that widens what a person sees of the past. Only an owner or admin does it, and it is logged.
 - **Live source checks.** A memory can cite the resources it came from (a file, a ticket, a record). At recall, every viewer must still be able to read each source.
 - **Grants.** Each agent gets its own identity and a grant to act for one person, limited by action (recall, remember, forget), memory kind, and classification (public, internal, confidential, restricted).
 - **Checked inside the search.** Filtering happens in the SQL query, before anything reaches the model. Missing and forbidden memories both answer "not found".

@@ -12,11 +12,62 @@ npx mordant open                 # look at the mind in your browser
 
 ## What happens
 
-Mordant keeps everything in one folder, `~/.mordant`: the database, your files, and its own records. Set `MORDANT_HOME` to use another folder, for example to try something without touching your real memory.
-
 Nothing runs until it is needed. The first command starts Mordant in the background. It listens on this machine only (`127.0.0.1`, port 4673), and it stops by itself after 30 quiet minutes. The next command or agent call starts it again in a second or two.
 
 The first start makes your account, so sign-up is never open to anyone else. `mordant open` signs the browser in with a code that works once. There is no password to remember.
+
+## Where things are kept
+
+Mordant follows the [XDG Base Directory](https://specifications.freedesktop.org/basedir-spec/latest/) rules, on macOS as well as Linux:
+
+| What | Where | Variable |
+| --- | --- | --- |
+| Each memory: database, files, its owner's sign-in, agent tokens | `~/.local/share/mordant/<name>/` | `XDG_DATA_HOME` |
+| Settings: the list of memories and the default one | `~/.config/mordant/config.json` | `XDG_CONFIG_HOME` |
+| Logs | `~/.local/state/mordant/<name>.log` | `XDG_STATE_HOME` |
+
+On Windows the defaults are `%LOCALAPPDATA%\mordant` and `%APPDATA%\mordant`. Set `MORDANT_HOME` to keep all of it in one folder, for example to try something without touching your real memory.
+
+The record of the running server (`run.json`) sits in the memory's data folder, not in `XDG_RUNTIME_DIR`. It is what stops a second server from opening the same data, so it has to be found by every program, and an app started from the dock does not have the shell's variables.
+
+## More than one memory
+
+A memory is a whole Mordant of its own: its own data, its own server and port, its own owner and its own agents. Nothing is shared between two of them.
+
+```sh
+mordant new work                  # make one
+mordant connect cursor -m work    # give Cursor a memory in it
+mordant open -m work
+mordant memories                  # list them
+mordant use work                  # make it the default
+```
+
+The first memory is named `default` and is made on first use. Any other is made with `mordant new`, so a mistyped name is an error and not a new empty memory. `--memory <name>` (or `-m`, or `MORDANT_MEMORY`) picks one for a single command.
+
+An app is connected to one memory by name. It shows up in the app as `mordant`, or as `mordant-work` for a memory named `work`, and an app can be connected to several. Changing the default later does not move an app.
+
+## Bring in your Claude Code sessions
+
+```sh
+mordant ingest claude --dry-run             # count what would come in
+mordant ingest claude                       # from the Claude folders on this machine
+mordant ingest claude ~/.claude ~/work/.claude -m work
+```
+
+With no folder named, it reads `CLAUDE_CONFIG_DIR`, `~/.claude` and `~/.config/claude`. Name any others: a Claude folder, its `projects` folder, one project's folder or one `.jsonl` file.
+
+Each session becomes one episode in your private channel:
+
+- **The gist** is what you asked, in your words. No model sums it up, so nothing leaves your machine.
+- **The exact words** of you and Claude are kept as verbatim traces, up to about 600,000 characters a session.
+- **The cues** are the folder it happened in, the day, the project and branch.
+- **Left out:** tool calls and their output, thinking, subagents' own talk and the harness's notes.
+
+Run it again whenever you like. It keeps count in `ingested.json` and adds only new sessions and what was said since. Six hundred sessions took about ten seconds in a test.
+
+The episodes are raw material, as they are in a person. To turn them into lasting facts, ask a connected agent to consolidate, or set `MORDANT_THINKER_MODEL`.
+
+Know what you are bringing in. A session can hold anything you typed or Claude wrote back, a pasted key included. Every agent you connect to that memory can recall it. A separate memory for imports (`mordant new archive`) keeps them apart until you have looked.
 
 ## Connect an agent
 
@@ -38,6 +89,8 @@ The setting tells the app to run `mordant mcp <name>`. That small program speaks
 | `mordant demo` | Loads a sample mind once (you, Alice and Bob), then asks one question in two rooms to show that a private memory stays out of the group. |
 | `mordant connect <app>` | Gives an agent app its own memory here. |
 | `mordant open` | Opens the web app, signed in. |
+| `mordant ingest claude [folder...]` | Brings in Claude Code sessions. `--dry-run` only counts. |
+| `mordant memories`, `new <name>`, `use <name>` | Lists memories, makes one, sets the default. |
 | `mordant status` | Says whether Mordant is running, where its data is and which apps are connected. |
 | `mordant start` | Starts it in the background. With `--keep` it runs until you stop it. |
 | `mordant stop` | Stops it. |
@@ -46,16 +99,17 @@ The setting tells the app to run `mordant mcp <name>`. That small program speaks
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `MORDANT_HOME` | `~/.mordant` | Where everything is kept. |
-| `MORDANT_PORT` | `4673` | Port on `127.0.0.1`. |
+| `MORDANT_HOME` | unset | One folder for everything, in place of the XDG folders. |
+| `MORDANT_MEMORY` | the default | The memory a command works on. |
+| `MORDANT_PORT` | `4673`, then one more for each memory | Port on `127.0.0.1`, for this run only. |
 | `MORDANT_IDLE_MINUTES` | `30` | Quiet minutes before it stops. `0` keeps it running. |
 | `MORDANT_THINKER_MODEL` | unset | As in [self-hosting](self-hosting.md): the Claude model that pulls ideas out of a ramble. |
 
 ## Limits
 
-- One person. For a household or a team, [run it with Docker](self-hosting.md).
+- One person per memory. For a household or a team, [run it with Docker](self-hosting.md).
 - Other devices can't reach it, so the phone apps and sign-in from claude.ai or ChatGPT need a hosted or self-hosted server.
-- The embedded database allows one process per data folder. Mordant keeps a record of the running server in `run.json` and a second start leaves it alone. Don't run the server commands (`migrate`, `tenants`, `verify-ledger`) against `~/.mordant` while it is running.
-- Anyone who can read `~/.mordant` as you can read your memory. The folder and its records are readable by your user only.
-- To back up, stop Mordant and copy the folder. To start over, stop it and remove the folder.
+- The embedded database allows one process per data folder. Mordant keeps a record of the running server in `run.json` and a second start leaves it alone. Don't run the server commands (`migrate`, `tenants`, `verify-ledger`) against a memory's folder while it is running.
+- Anyone who can read a memory's folder as you can read that memory. The folder and its records are readable by your user only.
+- To back up, stop Mordant and copy the memory's folder. To start over, stop it, remove the folder and take the name out of `config.json`.
 - Tested on Linux. macOS should behave the same. Windows is untested.

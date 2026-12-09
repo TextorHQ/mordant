@@ -37,7 +37,7 @@ npx mordant connect claude-code  # or claude-desktop, cursor
 npx mordant open                 # look at the mind in your browser
 ```
 
-Mordant keeps its data in `~/.mordant`, listens on this machine only, starts when an agent needs it and stops when it has been quiet. See [docs/local.md](docs/local.md).
+Mordant listens on this machine only, starts when an agent needs it and stops when it has been quiet. It keeps its files in the XDG folders (`~/.local/share/mordant`). You can keep several memories apart (`mordant new work`) and bring in your Claude Code sessions (`mordant ingest claude`). See [docs/local.md](docs/local.md).
 
 > Until the first release is on npm, run it from source: `git clone` this repo, then `npm install && npm run build && npm link`. After that the command is `mordant`.
 

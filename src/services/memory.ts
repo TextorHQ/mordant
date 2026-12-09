@@ -446,7 +446,7 @@ export class Memories {
               m.recorded_at, m.valid_from, m.valid_to, m.confidence, m.payload,
               greatest(coalesce(ts_rank(m.search, tsq.q), 0),
                 coalesce((select max(ts_rank(t.search, tsq.q)) from memory_trace t where t.memory_id = m.id), 0),
-                coalesce((select max(ts_rank(c.search, tsq.q)) from memory_cue c where c.memory_id = m.id), 0))::float8 as score
+                coalesce((select max(ts_rank(c.search, tsq.q)) from memory_cue c where c.memory_id = m.id and c.origin <> 'observed'), 0))::float8 as score
        from memory_record m cross join tsq
        join audience a on a.id = m.audience_id
        where m.tenant_id = $1
@@ -456,7 +456,7 @@ export class Memories {
          and (m.valid_to is null or m.valid_to > now())
          and (tsq.q is null or m.search @@ tsq.q
            or exists (select 1 from memory_trace t where t.memory_id = m.id and t.search @@ tsq.q)
-           or exists (select 1 from memory_cue c where c.memory_id = m.id and c.search @@ tsq.q))
+           or exists (select 1 from memory_cue c where c.memory_id = m.id and c.origin <> 'observed' and c.search @@ tsq.q))
          and ($13::text is null or exists (
            select 1 from memory_cue c where c.memory_id = m.id and c.dimension = $13 and lower(c.value) = lower($14)))
          and ($7::uuid[] is null or m.id = any($7::uuid[]))
@@ -666,7 +666,7 @@ export class Memories {
          and ($5::text[] is null or m.status = any($5::text[]))
          and (tsq.q is null or m.search @@ tsq.q
            or exists (select 1 from memory_trace t where t.memory_id = m.id and t.search @@ tsq.q)
-           or exists (select 1 from memory_cue c where c.memory_id = m.id and c.search @@ tsq.q))
+           or exists (select 1 from memory_cue c where c.memory_id = m.id and c.origin <> 'observed' and c.search @@ tsq.q))
        order by coalesce(ts_rank(m.search, tsq.q), 0) desc, m.recorded_at desc
        limit $6 offset $7`,
       [person.tenantId, person.id, input.query.trim(), input.kinds ?? null, input.statuses ?? null, input.limit, input.offset],

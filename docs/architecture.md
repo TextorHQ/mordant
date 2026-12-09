@@ -87,7 +87,7 @@ People index an event by where and when it happened, what was going on, why and 
 `memory_cue` holds one row per cue: a `dimension` (`where`, `when`, `what`, `why`, `how`, `sense`, `feeling`), a `value` in words, and an `origin`.
 
 - **Who was there is not a cue.** It is the memory's audience, which the server fixes from the channel. A caller can't state it.
-- **`observed` is the server's word only.** The server writes one cue for itself: `where` is the channel the memory was recorded in. A person's cues are `stated`. An agent's are `inferred` unless it says a person stated them.
+- **`observed` is the server's word only.** The server writes one cue for itself: `where` is the channel the memory was recorded in. A person's cues are `stated`. An agent's are `inferred` unless it says a person stated them. A question does not match the observed cue, or a word like "private" would bring back a whole channel; `recall({cue})` does.
 - **A sense is stored as described.** No agent smells. "Smell of cut grass" is a cue in words, not a recording.
 - **One feeling per memory.** It does not touch `confidence`.
 - **A cue is read only with its memory**, like a trace. Recall returns each memory's cues, matches a question against them, and takes `cue` to recall by situation. Each of these runs inside `admitted()`.

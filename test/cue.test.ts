@@ -76,6 +76,16 @@ describe("cues: the situation a memory was formed in", () => {
     })).rejects.toThrow();
   });
 
+  it("does not match a question against the channel's name, only a cue that asks for it", async () => {
+    const m = await ctx.memories.remember(w.caller, { channel_id: w.ch.alice, content: "Paid the plumber." });
+    const channel = (await ctx.memories.recall(w.caller, { channel_id: w.ch.alice, query: "plumber" }))
+      .items[0]!.cues.find((c) => c.origin === "observed")!.value;
+    const byText = await ctx.memories.recall(w.caller, { channel_id: w.ch.alice, query: channel });
+    expect(byText.items.map((i) => i.id)).not.toContain(m.id);
+    const byCue = await ctx.memories.recall(w.caller, { channel_id: w.ch.alice, cue: { dimension: "where", value: channel } });
+    expect(byCue.items.map((i) => i.id)).toContain(m.id);
+  });
+
   it("writes the same cue once", async () => {
     const m = await ctx.memories.remember(w.caller, {
       channel_id: w.ch.private, content: "Twice told.", cues: [{ dimension: "what", value: "Release" }, { dimension: "what", value: "release" }],

@@ -94,7 +94,7 @@ A memory's `content` is its gist: what it means. `remember` also takes `traces`,
 
 The dimensions are `where`, `when`, `what`, `why`, `how`, `sense` and `feeling`. A memory has at most one feeling. Who was there is not a cue: the channel sets it. The server adds one cue of its own, the channel the memory was recorded in.
 
-`recall` returns each memory's cues. A question also matches cue words, so "cut grass" finds the memory above. To recall by situation alone, pass `cue`, such as `{ "dimension": "where", "value": "her back garden" }`.
+`recall` returns each memory's cues. A question also matches cue words, so "cut grass" finds the memory above. It does not match the channel's name. To recall by situation alone, pass `cue`, such as `{ "dimension": "where", "value": "her back garden" }`.
 
 ### The agent's self
 

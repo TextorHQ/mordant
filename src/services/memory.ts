@@ -5,6 +5,7 @@ import {
   classificationRank, isSelfKind, landsAsCandidate, trustFor, type Action, type Caller, type ChannelKind, type Classification, type MemoryKind,
 } from "../domain.js";
 import { canonicalJson, sha256 } from "./crypto.js";
+import { opened } from "./dreaming.js";
 import { appendEvent } from "./ledger.js";
 import { memoryMediaStore, plainMime, plainName, takes, type MediaFile, type MediaInfo, type MediaStore } from "./media.js";
 import { lockTenantPlan } from "./plans.js";
@@ -75,6 +76,10 @@ export type Trace = {
   derived_by: string | null;
   captured_at: string | null;
   recorded_at: string;
+  /** A file the owner keeps: it never fades. */
+  pinned: boolean;
+  /** When the file faded, or null. A faded file still opens. */
+  faded_at: string | null;
 };
 
 export const CUE_DIMENSIONS = ["where", "when", "what", "why", "how", "sense", "feeling"] as const;
@@ -648,7 +653,7 @@ export class Memories {
   private async tracesOf(q: Queryable, tenantId: string, memoryIds: string[], withContent: boolean): Promise<Trace[]> {
     if (!memoryIds.length) return [];
     return q.query<Trace>(
-      `select id, memory_id, modality, fidelity, origin, locator, media, derived_by, captured_at, recorded_at
+      `select id, memory_id, modality, fidelity, origin, locator, media, derived_by, captured_at, recorded_at, pinned, faded_at
               ${withContent ? ", content_text as content" : ""}
        from memory_trace where tenant_id = $1 and memory_id = any($2::uuid[]) order by memory_id, position`,
       [tenantId, memoryIds],
@@ -749,6 +754,7 @@ export class Memories {
       const items = await this.admitted(q, caller, channel, { query: "", ids: [input.memory_id], kinds: WORLD_KINDS, limit: 1 });
       if (!items.length) throw new NotFound();
       const file = await this.fileOf(q, caller.tenantId, input.memory_id, input.trace_id);
+      await opened(q, { tenantId: caller.tenantId, memoryId: input.memory_id, traceId: input.trace_id, actorId: caller.actorId });
       await this.logDecision(q, caller, channel, "(file)", items, { trace_id: input.trace_id, sha256: file.sha256 });
       return file;
     });
@@ -756,13 +762,17 @@ export class Memories {
 
   /** The file of a trace, for a person looking at their own mind. */
   async mindMedia(person: Viewer, memoryId: string, traceId: string): Promise<Media> {
-    const [seen] = await this.db.query<{ id: string }>(
-      `select m.id from memory_record m join audience a on a.id = m.audience_id
-       where m.tenant_id = $1 and m.id = $3 and m.status <> 'tombstoned' and ${VISIBLE_TO_PERSON}`,
-      [person.tenantId, person.id, memoryId],
-    );
-    if (!seen) throw new NotFound();
-    return this.fileOf(this.db, person.tenantId, memoryId, traceId);
+    return this.db.tx(async (q) => {
+      const [seen] = await q.query<{ id: string }>(
+        `select m.id from memory_record m join audience a on a.id = m.audience_id
+         where m.tenant_id = $1 and m.id = $3 and m.status <> 'tombstoned' and ${VISIBLE_TO_PERSON}`,
+        [person.tenantId, person.id, memoryId],
+      );
+      if (!seen) throw new NotFound();
+      const file = await this.fileOf(q, person.tenantId, memoryId, traceId);
+      await opened(q, { tenantId: person.tenantId, memoryId, traceId, actorId: person.id });
+      return file;
+    });
   }
 
   async self(caller: Caller, raw: SelfInput = {}) {
@@ -1121,7 +1131,7 @@ export class Memories {
               m.subject_ids, m.source_refs, m.classification, m.sensitive_tags, m.confidence, m.derived_from, m.skill_name,
               (select array_agg(am.principal_id) from audience_member am where am.audience_id = m.audience_id) as audience_member_ids,
               coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'modality', t.modality, 'fidelity', t.fidelity, 'origin', t.origin,
-                  'content', t.content_text, 'media', t.media, 'consent_ref', t.consent_ref, 'locator', t.locator, 'derived_by', t.derived_by, 'captured_at', t.captured_at) order by t.position)
+                  'content', t.content_text, 'media', t.media, 'consent_ref', t.consent_ref, 'locator', t.locator, 'derived_by', t.derived_by, 'captured_at', t.captured_at, 'pinned', t.pinned, 'faded_at', t.faded_at) order by t.position)
                 from memory_trace t where t.memory_id = m.id), '[]'::jsonb) as traces,
               coalesce((select jsonb_agg(jsonb_build_object('dimension', c.dimension, 'value', c.value, 'origin', c.origin) order by c.dimension, lower(c.value))
                 from memory_cue c where c.memory_id = m.id), '[]'::jsonb) as cues,

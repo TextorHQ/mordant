@@ -12,6 +12,7 @@ import type { Ctx } from "../context.js";
 import { BadRequest, CHANNEL_KINDS, Forbidden, LimitReached, NotFound, type Caller } from "../domain.js";
 import { newToken, sha256 } from "../services/crypto.js";
 import { requireAdmin, type Person } from "../services/accounts.js";
+import { MEDIA_POLICIES } from "../services/dreaming.js";
 import type { MediaFile } from "../services/media.js";
 import { ForgetInput, Reason, type Media, type MindInput } from "../services/memory.js";
 import { OAuthError, SCOPE } from "../services/oauth.js";
@@ -408,6 +409,18 @@ export function createApp(ctx: Ctx) {
   app.get("/v1/mind/:id", authPerson, async (c) => c.json(await ctx.memories.mindItem(me(c), idParam(c))));
   app.get("/v1/mind/:id/traces/:trace/file", authPerson, async (c) =>
     fileResponse(c, await ctx.memories.mindMedia(me(c), idParam(c), idParam(c, "trace"))));
+  // Keep a file, or stop keeping it. Only the memory's owner may; anyone else is told it is not found.
+  app.put("/v1/mind/:id/traces/:trace/pin", authPerson, async (c) => {
+    const b = z.object({ pinned: z.boolean() }).parse(await c.req.json());
+    return c.json(await ctx.dreaming.pin(me(c), idParam(c), idParam(c, "trace"), b.pinned));
+  });
+
+  // ---- how a person keeps files, in their own store (any signed-in person, not only admins) ----
+  app.get("/v1/settings/media-retention", authPerson, async (c) => c.json(await ctx.dreaming.retention(me(c))));
+  app.put("/v1/settings/media-retention", authPerson, async (c) => {
+    const b = z.object({ policy: z.enum(MEDIA_POLICIES) }).parse(await c.req.json());
+    return c.json(await ctx.dreaming.setRetention(me(c), b.policy));
+  });
 
   // ---- memory (agents and people) ----
   // A memory with files comes as multipart: the memory as JSON in the part `memory`, and the file of trace N in the part `trace.N`.

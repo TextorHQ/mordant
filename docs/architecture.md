@@ -168,7 +168,21 @@ A trace can hold a picture, a sound, a video, a screen or a document (migration 
 - **A file is never run.** It is served under its stored type with `nosniff`, in a CSP sandbox, and as a download unless it is a plain picture, sound or video.
 - **One request, one transaction.** The memory and its files arrive together as multipart, so there are no uploads waiting for a memory. If the write fails, the bytes are taken out again.
 
-Not built yet: search by what a picture or sound holds (embeddings), fading media to its gist over time, and a limit on stored bytes for each plan in hosted mode.
+Not built yet: search by what a picture or sound holds (embeddings), dropping the bytes of a file that has faded (see below), and a limit on stored bytes for each plan in hosted mode.
+
+#### Fading files
+
+People keep the gist of an event longer than its sights and sounds. A file fades the same way (migration `0017`, `src/services/dreaming.ts`, `test/dreaming.test.ts`).
+
+- **Each person chooses how their own store keeps files.** `media_retention` holds one row for each person, `fade` or `keep`. No row means `fade`. Set it at `GET` and `PUT /v1/settings/media-retention`, with `{ "policy": "fade" | "keep" }`. Any signed-in person can, not only admins. It applies from then on: switching to `keep` does not bring back a file that has already faded. Each change is a `media_retention_set` event.
+- **A file fades when nothing has touched it for 90 days.** The memory's owner must have chosen `fade`, the file must not be pinned, and the memory must not be forgotten. A touch is the latest of the file's `recorded_at`, its `opened_at`, and the last time its memory was handed to anyone in a recall (`access_decision`, the log that gives the mind view its recall days). The 90 days is `FADE_AFTER_DAYS`, a first guess to tune.
+- **Text is never touched.** Only a trace with `media` set can fade.
+- **Fading hides nothing and deletes nothing.** The row gets `faded_at`. The bytes stay in the media store, and the file still opens. Opening a file sets `opened_at`, and if it had faded, clears `faded_at` and writes a `media_restored` event in the same transaction.
+- **The dreaming job does the fading.** `Dreaming.run(now)` finds the files due, tenant by tenant, sets `faded_at`, and writes one `media_faded` event for each (the memory is the record, `detail` has the trace and its modality, and no one is the actor). The server runs it a minute after start-up and every six hours. Running it twice, or in two processes, writes each event once: the rows are locked and only a row that has not faded is marked. A failure is logged and the server carries on.
+- **A person can pin a file.** `PUT /v1/mind/{memory_id}/traces/{trace_id}/pin` with `{ "pinned": true | false }`. Only the memory's owner can; anyone else gets not found. A pinned file never fades, and pinning a faded file brings it back. Letting go counts as a touch. Each change is a `media_pinned` event.
+- **Every client sees the state.** A memory's traces carry `pinned` and `faded_at`. `mediaState()` reads them as `fresh`, `pinned` or `faded`. A row can't be both pinned and faded.
+
+Not yet: dropping the bytes. Nothing deletes a file except forgetting its memory. Dropping waits for previews and embeddings, so that a gist, a small preview and a way to find the file by what it holds are saved first.
 
 ### Cues: the situation
 

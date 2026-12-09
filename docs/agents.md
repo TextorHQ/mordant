@@ -254,6 +254,10 @@ curl "$URL/v1/mind/$ID" -H "Authorization: Bearer $SESSION"
 curl -X PUT "$URL/v1/mind/$ID/kept-in-mind" -H "Authorization: Bearer $SESSION"
 ```
 
+## Showing memory in your own app
+
+An app can show a person's mind, and a card for one memory, inside a frame, with the same views as the web app. See [Embedding Mordant](embed.md).
+
 ## Roles
 
 A role names a group of people, such as "support". An owner or admin makes one and sets who holds it. A group or org channel can name a role as a member.

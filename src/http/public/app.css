@@ -217,6 +217,12 @@ th { color: var(--muted); font-weight: 600; }
 .stats { display: flex; gap: 2rem; font: 15px var(--font-sans); }
 .stats b { display: block; font: 600 1.75rem/1.2 var(--font-display); }
 
+/* In a frame there is no header, and the page sits close to its edges. A card is one memory on its thread. */
+.embed main { padding: 1rem var(--space-4); }
+.embed .memory.mini { max-width: none; margin: 0; }
+.embed .memory.mini .content { font-size: 1.25rem; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.card-foot { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; align-items: center; margin: 0.5rem 0 0; font: 15px var(--font-sans); color: var(--muted); }
+
 @media (prefers-reduced-motion: reduce) { .block { transition: none; } button { transition: none; } .knot.kept { animation: none; } }
 @media (max-width: 760px) {
   :root { --gutter: 20px; }

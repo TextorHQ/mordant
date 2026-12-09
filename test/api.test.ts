@@ -28,9 +28,10 @@ describe("self-hosted HTTP API", () => {
   let agentToken = "";
   let privateChannel = "";
 
-  it("has no password-free sign-in outside a person's own machine", async () => {
+  it("has no password-free sign-in without a code from a signed-in person", async () => {
     expect((await call("GET", "/v1/meta")).body.local).toBe(false);
-    expect((await app.request("/v1/auth/handoff/redeem", { method: "POST", body: "{}" })).status).toBe(404);
+    expect((await call("POST", "/v1/auth/handoff/redeem", undefined, { code: "mdt_code_guess" })).status).toBe(401);
+    expect((await call("POST", "/v1/auth/handoff", undefined, {})).status).toBe(401);
   });
 
   it("lets the first user sign up, then closes sign-up", async () => {

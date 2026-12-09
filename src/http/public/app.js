@@ -1,11 +1,13 @@
 // The shell: sign-in, the three places (Ramble, Mind, Settings) and the router between them.
 import { $, api, fill, formData, h, hooks, session } from "./ui.js";
 import { connectView } from "./connect.js";
-import { memoryView, mindView } from "./mind.js";
+import { embedded, ready, signedOutInFrame, startEmbed } from "./embed.js";
+import { cardView, memoryView, mindView } from "./mind.js";
 import { rambleView } from "./ramble.js";
 import { settingsView } from "./settings.js";
 
 let meta = null;
+let started = false;
 /** Set when the provider sent a person back and Mordant turned them away. */
 let refused = false;
 /** True on the consent page, where an app is asking to connect. */
@@ -53,15 +55,22 @@ const PLACES = [
   { path: "mind", name: "Mind" },
   { path: "settings", name: "Settings" },
 ];
+/** A frame shows memory only. Its places have no header, so the page that frames it chooses between them with the address. */
+const FRAMED = [...PLACES.filter((p) => p.path !== "settings"), { path: "card", name: "Memory" }];
 
 function route() {
   const [path, query = ""] = location.hash.replace(/^#\/?/, "").split("?");
   const [place = "", id] = path.split("/");
-  return { place: PLACES.some((p) => p.path === place) ? place : "ramble", id, params: new URLSearchParams(query) };
+  const places = embedded ? FRAMED : PLACES;
+  return { place: places.some((p) => p.path === place) ? place : embedded ? "mind" : "ramble", id, params: new URLSearchParams(query) };
 }
 
 async function render() {
   meta = meta ?? (await api("/v1/meta"));
+  if (embedded && !started) {
+    started = true;
+    startEmbed(meta);
+  }
   // On a person's own machine, `mordant open` puts a one-time code in the address, so there is no password to type.
   const handed = meta.local && /^#handoff=(mdt_code_[\w-]+)$/.exec(location.hash);
   if (handed) {
@@ -75,19 +84,32 @@ async function render() {
     if (back[1] === "refused") refused = true;
     else await api("/v1/auth/oidc/redeem", { method: "POST", body: { code: back[1] } }).then((out) => session.set(out.token), () => { refused = true; });
   }
+  // A frame is given a code in its address. It trades the code for a session and takes the code out of the address.
+  const given = embedded && new URLSearchParams(location.search).get("code");
+  if (given) {
+    const rest = new URLSearchParams(location.search);
+    rest.delete("code");
+    history.replaceState(null, "", `${location.pathname}${rest.size ? `?${rest}` : ""}${location.hash}`);
+    await api("/v1/auth/handoff/redeem", { method: "POST", body: { code: given } }).then((out) => session.set(out.token), () => session.set(null));
+  }
   const root = $("#root");
   const nav = $("#nav");
   if (!session.token) {
+    if (embedded) {
+      fill(root, h("p", { class: "muted", role: "alert" }, "Mordant needs you to sign in again."));
+      signedOutInFrame();
+      return;
+    }
     fill(nav);
     $("#who").textContent = `v${meta.version} · ${meta.mode.replace("_", "-")}`;
     fill(root, authView());
     return;
   }
   const r = route();
-  if (!connecting) fill(nav, PLACES.map((p) => h("a", { href: `#/${p.path}`, "aria-current": p.path === r.place ? "page" : false }, p.name)));
+  if (!connecting && !embedded) fill(nav, PLACES.map((p) => h("a", { href: `#/${p.path}`, "aria-current": p.path === r.place ? "page" : false }, p.name)));
   try {
     const [me, people, channels] = await Promise.all([api("/v1/me"), api("/v1/principals"), api("/v1/channels")]);
-    fill($("#who"), `${me.displayName} · `, h("a", { href: "#", onclick: async (e) => {
+    if (!embedded) fill($("#who"), `${me.displayName} · `, h("a", { href: "#", onclick: async (e) => {
       e.preventDefault();
       await api("/v1/auth/logout", { method: "POST" }).catch(() => {});
       session.set(null);
@@ -99,13 +121,16 @@ async function render() {
     };
     const view =
       connecting ? connectView(ctx)
+      : r.place === "card" ? cardView(ctx, r.id)
       : r.place === "mind" ? (r.id ? memoryView(ctx, r.id, r.params) : mindView(ctx, r.params))
       : r.place === "settings" ? settingsView(ctx)
       : rambleView(ctx);
     fill(root, await view);
-    document.title = `${connecting ? "Connect" : PLACES.find((p) => p.path === r.place).name} · Mordant`;
+    document.title = `${connecting ? "Connect" : [...PLACES, ...FRAMED].find((p) => p.path === r.place).name} · Mordant`;
   } catch (x) {
     if (session.token) fill(root, h("div", { class: "page narrow" }, h("p", { class: "err", role: "alert" }, x.message), h("p", {}, h("a", { href: "#/mind" }, "Back to your mind"))));
+  } finally {
+    if (embedded) ready();
   }
 }
 

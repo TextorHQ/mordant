@@ -2,6 +2,7 @@
 import { river } from "./river.js";
 import { dip, strata, tieMap } from "./strata.js";
 import { weave } from "./weave.js";
+import { tell } from "./embed.js";
 import { api, CUE_ORIGINS, CUES, day, FAMILIES, familyOf, FIDELITIES, FILES, fill, kindOf, guard, h, knot, KINDS, size, SOURCES, STATES, stateWord, stitch, time, when } from "./ui.js";
 
 const WRITABLE = ["episode", "fact", "intent"];
@@ -80,6 +81,30 @@ export async function mindView(ctx, params) {
       q ? h("p", { class: "muted" }, `${memories.length} ${memories.length === 1 ? "memory matches" : "memories match"} “${q}”, best match first.`) : "",
       view === "weave" ? weave(memories, ctx, { subject, href: (p) => href({ ...here, ...p }) }) : view === "thread" ? thread : view === "river" ? river(memories) : strata(memories)),
   );
+}
+
+/** The line above a memory: its kind, when, and its state if it is not current. */
+const memoryMeta = (m) =>
+  h("p", { class: "knot-meta" }, KINDS[m.kind]?.name ?? m.kind, m.skill_name ? [" · ", h("code", {}, m.skill_name)] : "", " · ", when(m.recorded_at), m.status === "active" ? "" : [" · ", stateWord(m.status)]);
+
+/** Where a memory came from, and who wrote it. */
+const cameFrom = (m, ctx) => [
+  SOURCES[m.source_type] ?? m.source_type, m.agent_id ? `, written by ${ctx.name(m.agent_id)}` : "",
+  (m.source_refs ?? []).map((s) => h("code", {}, ` ${s.resource_server}:${s.resource_id}`)),
+];
+
+/** A memory on its thread: the meta line, then its words. The full view adds its files below. */
+const memoryHead = (m, ...more) =>
+  h("article", { class: `memory f-${familyOf(m.kind)} s-${m.status}` }, memoryMeta(m), h("p", { class: "content" }, m.content), more);
+
+/** One memory, small, for a page that frames Mordant. "Open" asks that page to show the whole memory. */
+export async function cardView(ctx, id) {
+  const { memory: m } = await api(`/v1/mind/${id}`);
+  const open = h("a", { href: `#/mind/${m.id}`, onclick: (e) => { if (tell({ type: "mordant:open", id: m.id })) e.preventDefault(); } }, "Open");
+  const card = memoryHead(m);
+  card.classList.add("mini");
+  card.append(h("p", { class: "card-foot" }, h("span", {}, "Came from ", cameFrom(m, ctx), m.status === "active" ? [" · ", stateWord(m.status)] : ""), open));
+  return card;
 }
 
 export async function memoryView(ctx, id, params = new URLSearchParams()) {
@@ -185,8 +210,7 @@ export async function memoryView(ctx, id, params = new URLSearchParams()) {
     fact("State", [stateWord(m.status), ". ", STATES[m.status]?.says]),
     fact("True from", m.valid_from && when(m.valid_from)),
     fact("True until", m.valid_to && when(m.valid_to)),
-    fact("Came from", [SOURCES[m.source_type] ?? m.source_type, m.agent_id ? `, written by ${ctx.name(m.agent_id)}` : "",
-      (m.source_refs ?? []).map((s) => h("code", {}, ` ${s.resource_server}:${s.resource_id}`))]),
+    fact("Came from", cameFrom(m, ctx)),
     fact("Sensitivity", m.classification),
     fact("Confidence", m.confidence == null ? "" : `${Math.round(m.confidence * 100)}%`),
     fact("Holds", [dip(m), ". ", m.recall_count ? `Recalled ${m.recall_count} ${m.recall_count === 1 ? "time" : "times"}, last ${when(m.last_recalled_at)}.` : "Never recalled."]),
@@ -239,10 +263,7 @@ export async function memoryView(ctx, id, params = new URLSearchParams()) {
 
   return h("div", { class: "page narrow" },
     h("p", {}, h("a", { href: "#/mind" }, "← Mind")),
-    h("article", { class: `memory f-${familyOf(m.kind)} s-${m.status}` },
-      h("p", { class: "knot-meta" }, KINDS[m.kind]?.name ?? m.kind, m.skill_name ? [" · ", h("code", {}, m.skill_name)] : "", " · ", when(m.recorded_at), m.status === "active" ? "" : [" · ", stateWord(m.status)]),
-      h("p", { class: "content" }, m.content),
-      traceList),
+    memoryHead(m, traceList),
     m.superseded_by ? h("p", { class: "note" }, "A newer memory replaced this one. ", h("a", { href: `#/mind/${m.superseded_by}` }, "See what replaced it.")) : "",
     err, promote,
     h("section", {}, h("h2", {}, "The situation"), situation),

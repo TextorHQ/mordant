@@ -44,7 +44,8 @@ export function mcpServerFor(ctx: Ctx, caller: Caller) {
       title: "Recall memories",
       description:
         "Search memories that everyone in the channel may see. Returns the best matches, newest first on ties. " +
-        "Each memory comes as its gist, with a list of the traces held. Set `verbatim` to get the exact words.",
+        "Each memory comes as its gist, with the cues of its situation and a list of the traces held. Set `verbatim` to get the exact words. " +
+        "Set `cue` to recall by situation, such as everything from one place.",
       inputSchema: RecallInput.shape,
       annotations: { readOnlyHint: true },
     },
@@ -57,7 +58,8 @@ export function mcpServerFor(ctx: Ctx, caller: Caller) {
       title: "Remember",
       description:
         "Store a memory. Its audience is fixed to the people in the channel right now; content can't widen it. " +
-        "Write `content` as the gist. Add `traces` for the exact words when they matter, or for a pointer to where the thing is.",
+        "Write `content` as the gist. Add `traces` for the exact words when they matter, or for a pointer to where the thing is. " +
+        "Add `cues` for the situation: where it happened, what was going on, why, and what was sensed or felt.",
       inputSchema: RememberInput.shape,
     },
     async (args) => text(await ctx.memories.remember(caller, args)),

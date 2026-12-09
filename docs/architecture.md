@@ -80,7 +80,20 @@ The rules, all enforced in `Memories.remember()` and `Memories.recall()` and cov
 - **Search reads traces too.** A question can match words that only the verbatim trace holds.
 - **Forgetting erases every trace.** Each trace's hash is in the ledger event that recorded the memory.
 
-The situation around a memory (who, where, when, why, and what was sensed or felt) and media are the next steps. The proposal is in the project's research notes.
+### Cues: the situation
+
+People index an event by where and when it happened, what was going on, why and how (the event-indexing model, Zwaan and Radvansky 1998), and by what they sensed and felt. Any of these can bring the memory back, and a cue present when the memory was formed works best (encoding specificity, Tulving and Thomson 1973).
+
+`memory_cue` holds one row per cue: a `dimension` (`where`, `when`, `what`, `why`, `how`, `sense`, `feeling`), a `value` in words, and an `origin`.
+
+- **Who was there is not a cue.** It is the memory's audience, which the server fixes from the channel. A caller can't state it.
+- **`observed` is the server's word only.** The server writes one cue for itself: `where` is the channel the memory was recorded in. A person's cues are `stated`. An agent's are `inferred` unless it says a person stated them. A question does not match the observed cue, or a word like "private" would bring back a whole channel; `recall({cue})` does.
+- **A sense is stored as described.** No agent smells. "Smell of cut grass" is a cue in words, not a recording.
+- **One feeling per memory.** It does not touch `confidence`.
+- **A cue is read only with its memory**, like a trace. Recall returns each memory's cues, matches a question against them, and takes `cue` to recall by situation. Each of these runs inside `admitted()`.
+- **Cue values stay out of the ledger.** The ledger can't be erased, and forgetting erases cues.
+
+`test/cue.test.ts` covers these. Images, sound and video, and places as a map, are the next steps. The proposal is in the project's research notes.
 
 ## The self
 
@@ -105,6 +118,7 @@ See `src/db/migrations/`. Key tables:
 | `agent_grant` | One agent acting for one person, with `authorization_details`. Token stored as a SHA-256 hash. |
 | `memory_record` | The memory envelope: kind, status, content, time validity, provenance, trust, audience, sources, classification, lineage. |
 | `memory_trace` | The other forms a memory is kept in: exact words, a later gist, or a pointer to where the thing is. |
+| `memory_cue` | The situation a memory was formed in: where, when, what, why, how, what was sensed and felt. |
 | `event_log` | Append-only, hash-chained ledger of every change. |
 | `access_decision` | One row per recall: subject, actor, viewers, admitted IDs, policy version, context hash. |
 

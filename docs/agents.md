@@ -1,6 +1,6 @@
 # Connecting agents
 
-Every agent gets its own identity and a grant. There are two ways to make one:
+Every agent gets its own identity and a grant. On your own machine, `mordant connect <app>` makes both and sets the app up: see [Try it on your machine](local.md). On a server there are two ways to make one:
 
 - **Sign in from the agent's app.** Add your server's `/mcp` address as a connector and approve it in the browser. Nothing to copy.
 - **Issue a token.** Add the agent and issue the grant from Settings in the web app, or with the API (below). The token is shown once.

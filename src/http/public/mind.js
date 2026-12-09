@@ -122,8 +122,8 @@ export async function memoryView(ctx, id, params = new URLSearchParams()) {
   // The memory above is the gist. These are the other forms it is kept in.
   const traceList = h("ol", { class: "versions traces" }, traces.map((t) =>
     h("li", {},
-      h("span", { class: "knot-meta" }, FIDELITIES[t.fidelity]?.name ?? t.fidelity, " · ", t.modality,
-        t.origin === "derived" ? ` · made later by ${t.derived_by}` : "", " ", h("small", {}, FIDELITIES[t.fidelity]?.science)),
+      h("span", { class: "knot-meta" }, h("b", {}, FIDELITIES[t.fidelity]?.name ?? t.fidelity), " ", h("small", {}, FIDELITIES[t.fidelity]?.science),
+        t.modality === "text" ? "" : ` · ${t.modality}`, t.origin === "derived" ? ` · made later by ${t.derived_by}` : ""),
       t.fidelity === "pointer"
         ? h("span", {}, FIDELITIES.pointer.says, " ", h("code", {}, `${t.locator.resource_server}:${t.locator.resource_id}${t.locator.anchor ? ` § ${t.locator.anchor}` : ""}`))
         : h("span", { class: "trace-text" }, t.content))));

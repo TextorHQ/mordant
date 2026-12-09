@@ -3,6 +3,10 @@ import { Forbidden, NotFound, type Caller } from "../../src/domain.js";
 import type { Person } from "../../src/services/accounts.js";
 import type { Briefed, Change, MemorySystem, Recalled, View, World } from "./model.js";
 
+/** Due in three days for every second intent, and three days ago for every fourth. An active promise stays recalled either way. */
+const dueFor = (n: number) => (n % 2 === 0 ? { valid_to: new Date(Date.now() + 3 * 86_400_000).toISOString() }
+  : n % 4 === 1 ? { valid_to: new Date(Date.now() - 3 * 86_400_000).toISOString() } : {});
+
 /** Replays a scenario through Mordant's own services, in a fresh account. */
 export class MordantSystem implements MemorySystem {
   private memories: string[] = [];
@@ -76,11 +80,11 @@ export class MordantSystem implements MemorySystem {
             ...step.sources.filter((_, i) => i % 2 === 1).map((s) => ({ modality: "document" as const, fidelity: "pointer" as const, locator: ref(s) })),
           ],
           supersedes: step.supersedes === undefined ? undefined : this.memories[step.supersedes]!,
-          // Every third memory is about one person, and every second intent falls due soon, so that a brief's selections
+          // Every third memory is about one person, and every second intent falls due soon and every fourth is overdue, so that a brief's selections
           // by person and by due date have something to select, and some memories are left for the recent layer.
           // The rule reads neither.
           subject_ids: this.memories.length % 3 === 0 ? [this.people[this.memories.length % this.people.length]!] : [],
-          ...(step.kind === "intent" && this.intents++ % 2 === 0 ? { valid_to: new Date(Date.now() + 3 * 86_400_000).toISOString() } : {}),
+          ...(step.kind === "intent" ? dueFor(this.intents++) : {}),
         }, new Map([[0, { mime: "application/octet-stream", bytes: new TextEncoder().encode(step.content) }]]));
         this.files.push(m.trace_ids[0]!);
         this.said.push(step.content);

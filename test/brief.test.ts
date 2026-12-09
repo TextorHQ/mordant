@@ -38,6 +38,32 @@ describe("keeping a fact in mind", () => {
     expect(await events(f.id)).toEqual(["remember", "keep_in_mind", "release_from_mind"]);
   });
 
+  it("passes to the fact that replaces it, with the change in the ledger", async () => {
+    const old = await k.say("fact", "Olivia's quillmove address is 4 Elm Road", k.w.ch.private);
+    await k.keep(old.id);
+    const next = await k.say("fact", "Olivia's quillmove address is 9 Oak Lane", k.w.ch.private, { supersedes: old.id });
+    expect(await mark(old.id)).toBeNull();
+    expect(await mark(next.id)).not.toBeNull();
+    expect(await events(old.id)).toEqual(["remember", "keep_in_mind", "supersede", "release_from_mind"]);
+    expect(await events(next.id)).toEqual(["remember", "keep_in_mind"]);
+    const brief = await k.ask(k.w.ch.private, "unrelated");
+    expect(layerOf(brief).map((i) => i.id)).toContain(next.id);
+  });
+
+  it("does not pass to a replacement that is not active, or from a fact that was not kept", async () => {
+    const plain = await k.say("fact", "Olivia's quillplain colour is green", k.w.ch.private);
+    const plainNext = await k.say("fact", "Olivia's quillplain colour is blue", k.w.ch.private, { supersedes: plain.id });
+    expect(await mark(plainNext.id)).toBeNull();
+    const old = await k.say("fact", "Olivia's quillcand sport is golf", k.w.ch.private);
+    await k.keep(old.id);
+    const cand = await k.say("fact", "A page says Olivia's quillcand sport is chess", k.w.ch.private, { supersedes: old.id, source_type: "web" });
+    expect(cand.status).toBe("candidate");
+    expect(await mark(old.id)).not.toBeNull();
+    await k.ctx.memories.promote(k.w.olivia.tenantId, k.w.olivia.id, cand.id);
+    expect(await mark(old.id)).toBeNull();
+    expect(await mark(cand.id)).not.toBeNull();
+  });
+
   it("changes nothing the second time", async () => {
     const f = await k.say("fact", "Olivia drinks her coffee black", k.w.ch.private);
     const first = await k.keep(f.id);
@@ -319,6 +345,21 @@ describe("the recent layer", () => {
     expect(brief.recent.text).toMatch(/due="\d{4}-\d{2}-\d{2}"/);
   }));
 
+  it("keeps an overdue promise and says it is overdue, by date only", using(async (b) => {
+    const ch = b.w.ch.private;
+    const late = await b.say("intent", "Send the overdue invoice", ch, { valid_to: inDays(1) });
+    await b.ctx.db.query("update memory_record set valid_to = now() - interval '30 days' where id = $1", [late.id]);
+    const soon = await b.say("intent", "Renew the licence", ch, { valid_to: inDays(2) });
+    const brief = await b.ask(ch, "zzz");
+    const item = (id: string) => brief.recent.items.find((i) => i.id === id)!;
+    expect(item(late.id).overdue).toBe(true);
+    expect(item(soon.id).overdue).toBe(false);
+    const block = (id: string) => brief.recent.text.split("</memory>").find((t) => t.includes(`ref="${item(id).ref}"`))!;
+    expect(block(late.id)).toMatch(/due="\d{4}-\d{2}-\d{2}" overdue="true">/);
+    expect(block(soon.id)).not.toContain("overdue");
+    expect(brief.standing.unchanged ? "" : brief.standing.text).not.toContain("overdue");
+  }));
+
   it("does not repeat what the cued layer holds", using(async (b) => {
     const ch = b.w.ch.private;
     const m = await b.say("episode", "Went over the orchard plan", ch);
@@ -410,7 +451,7 @@ describe("evidence, never instructions", () => {
   it("escapes the frame's own attributes", () => {
     const item: BriefItem = {
       id: "0".repeat(8), ref: "00000000", kind: 'fa"ct<', content: "x", why: "recent",
-      source: { source_type: 's&t', source_trust: 't"', recorded_at: "2026-12-01T10:00:00.000Z", written_by: "person" }, valid_to: null, tokens: 1,
+      source: { source_type: 's&t', source_trust: 't"', recorded_at: "2026-12-01T10:00:00.000Z", written_by: "person" }, valid_to: null, overdue: false, tokens: 1,
     };
     const text = renderBriefLayer("recent", [item]);
     expect(text).toContain('kind="fa&quot;ct&lt;" why="recent" source="s&amp;t" trust="t&quot;" by="person" recorded="2026-12-01">');

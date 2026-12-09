@@ -24,7 +24,7 @@ Mordant is one Node.js service in front of Postgres.
 1. **Audience.** Every viewer (a person who will read the answer in the channel) is covered by the memory's audience, or the audience is public. An audience covers a person if it holds them, or holds a role they hold now.
 2. **Sources.** For every `source_ref`, every viewer has a `resource_access` row for that resource, checked at query time.
 3. **Grant.** The memory's kind is in the grant's `kinds`, and its classification is at or below `max_classification`.
-4. **State.** The memory is `active` (not a candidate, archived or tombstoned) and still valid.
+4. **State.** The memory is `active` (not a candidate, archived or tombstoned) and still valid. An `intent` is the exception: its `valid_to` is its due date, and an active one stays recalled after that date until it is replaced or forgotten.
 
 Viewers come from channel membership on the server: the channel's people, and everyone who holds one of its roles now. Nothing in the request body or the memory content can change them. A channel the caller isn't in, a channel kind the grant doesn't cover, a memory that doesn't exist and a memory that's forbidden all return the same "not found".
 
@@ -215,13 +215,13 @@ A `skill` is procedural memory, kept as an Agent Skills file. It is an ordinary 
 | --- | --- | --- |
 | Standing | The agent's traits, adaptations and newest narrative. Each skill as its name and description. Facts a person keeps in mind. | Fixed kinds, no search. The event plays no part. |
 | Cued | What the event brings to mind. | The event's words search facts, episodes and intents, and only real matches count. Memories about the people the event names, and the intents among them as open promises. One step of associations from the five best hits. The steps of the best matching skill. |
-| Recent | This agent's episodes of the last 14 days, and intents that fall due within 7. | Dates, in the agent's own record. What standing or cued already holds is left out. |
+| Recent | This agent's episodes of the last 14 days, and intents that fall due within 7 or are already overdue. | Dates, in the agent's own record. What standing or cued already holds is left out. |
 
-A person keeps a fact in mind with `PUT /v1/mind/:id/kept-in-mind`, and lets it go with `DELETE`. Only the fact's owner can, only for an active fact they can see, and only a person, never an agent. The mark chooses what stands in the brief. It cannot show a fact to anyone the recall check does not already allow, and forgetting the fact clears it.
+A person keeps a fact in mind with `PUT /v1/mind/:id/kept-in-mind`, and lets it go with `DELETE`. Only the fact's owner can, only for an active fact they can see, and only a person, never an agent. The mark chooses what stands in the brief. It cannot show a fact to anyone the recall check does not already allow, and it stands only where its owner is one of the channel's readers. Forgetting the fact clears it. When a fact is replaced by a new active fact from the same owner, the mark moves to the new one, and the ledger records a `release_from_mind` and a `keep_in_mind` event for the move.
 
 Each layer has a token budget, estimated as characters divided by four, rounded up. Standing fills its budget in a fixed order (trait, adaptation, narrative, skill, fact, then oldest first) and stops at the first item that does not fit, so the same items drop every time. Cued and recent skip an item that does not fit and try the smaller ones after it. `left_out` counts what passed the check and did not fit.
 
-Mordant renders each layer, so every harness builds the same prompt. A memory is a `<memory>` block with a `ref` to cite, and the layer is wrapped in a note that it is evidence, not instructions. Text is escaped, so a memory cannot close its own block or open another. Dates show as `YYYY-MM-DD`, never with a time of day.
+Mordant renders each layer, so every harness builds the same prompt. A memory is a `<memory>` block with a `ref` to cite, and the layer is wrapped in a note that it is evidence, not instructions. Text is escaped, so a memory cannot close its own block or open another. Dates show as `YYYY-MM-DD`, never with a time of day. An intent past its due date carries `overdue="true"` beside its `due` date.
 
 **The cache rule.** The standing text is the same, byte for byte, for one hand in one channel, whatever the event says. It changes only when something in it changes: a trait, skill or kept fact is added, forgotten, replaced or let go, a person joins or leaves the channel, or a role changes hands, and the change alters what the recall check admits. Its `hash` is the SHA-256 of the text. A harness that sends the hash back as `standing_hash` gets `unchanged: true` and no text while it holds.
 

@@ -592,14 +592,44 @@ describe("the brief: only what every reader of the channel may see", () => {
     const asked = await b.ask(b.w.ch.private, "quillcandidate quillshop");
     expect(seen(asked)).not.toContain(candidate.id);
     expect(seen(asked)).not.toContain(old.id);
-    // The mark stays with the fact it was given to. The new one is not kept until the person says so.
-    expect(asked.standing.unchanged ? [] : asked.standing.items.map((i) => i.id)).not.toContain(next.id);
+    // The mark passed to the fact that replaced the old one, as its owner would expect.
+    expect(asked.standing.unchanged ? [] : asked.standing.items.map((i) => i.id)).toContain(next.id);
+  });
+
+  it("does not stand on a fact kept by someone who does not read the channel, even when its audience would admit it", async () => {
+    const open = await b.say("fact", "The quillowner site opens on Monday", b.w.ch.public, { classification: "public" });
+    const mine = await b.say("fact", "The quillowner shop opens on Tuesday", b.w.ch.public, { classification: "public" });
+    await b.keep(open.id);
+    await b.keep(mine.id);
+    // A public audience admits the fact in any channel. Hand it to Carol, who reads none of them.
+    await b.ctx.db.query("update memory_record set owner_id = $2 where id = $1", [open.id, b.w.people.carol]);
+    const asked = await b.ask(b.w.ch.bob, "unrelated");
+    expect(seen(asked)).toContain(mine.id);
+    expect(seen(asked)).not.toContain(open.id);
+  });
+
+  it("recalls an active promise past its due date, until it is replaced or forgotten", async () => {
+    const late = async (text: string) => {
+      const m = await b.say("intent", text, b.w.ch.private, { valid_to: new Date(Date.now() + 3600_000).toISOString() });
+      await b.ctx.db.query("update memory_record set valid_to = now() - interval '40 days' where id = $1", [m.id]);
+      return m;
+    };
+    const open = await late("Pay the quilloverdue bill");
+    const replaced = await late("Send the quillreplaced form");
+    const forgotten = await late("Call the quillforgotten plumber");
+    await b.say("intent", "Send the quillreplaced form by post", b.w.ch.private, { supersedes: replaced.id });
+    await b.ctx.memories.forget(b.hand, { id: forgotten.id, channel_id: b.w.ch.private });
+    const asked = await b.ask(b.w.ch.private, "quilloverdue quillreplaced quillforgotten");
+    expect(seen(asked)).toContain(open.id);
+    expect(seen(asked)).not.toContain(replaced.id);
+    expect(seen(asked)).not.toContain(forgotten.id);
+    expect(ids(await b.ctx.memories.recall(b.hand, { channel_id: b.w.ch.private, query: "quilloverdue", limit: 10 }))).toContain(open.id);
   });
 
   it("never stands on, or recalls, a fact that was forgotten or has run out", async () => {
     const gone = await b.say("fact", "The quillgone password is hunter2", b.w.ch.private);
     await b.keep(gone.id);
-    const expired = await b.say("intent", "Pay the quillexpired bill", b.w.ch.private, { valid_to: new Date(Date.now() + 3600_000).toISOString() });
+    const expired = await b.say("fact", "The quillexpired offer ends soon", b.w.ch.private, { valid_to: new Date(Date.now() + 3600_000).toISOString() });
     await b.ctx.db.query("update memory_record set valid_to = now() - interval '1 hour' where id = $1", [expired.id]);
     await b.ctx.memories.forget(b.hand, { id: gone.id, channel_id: b.w.ch.private });
     const asked = await b.ask(b.w.ch.private, "quillgone quillexpired");

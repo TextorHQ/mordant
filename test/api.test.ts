@@ -28,6 +28,11 @@ describe("self-hosted HTTP API", () => {
   let agentToken = "";
   let privateChannel = "";
 
+  it("has no password-free sign-in outside a person's own machine", async () => {
+    expect((await call("GET", "/v1/meta")).body.local).toBe(false);
+    expect((await app.request("/v1/auth/handoff/redeem", { method: "POST", body: "{}" })).status).toBe(404);
+  });
+
   it("lets the first user sign up, then closes sign-up", async () => {
     expect((await call("GET", "/v1/meta")).body).toMatchObject({ mode: "self_hosted", signup_open: true });
     const r = await call("POST", "/v1/auth/signup", undefined, { email: "owen@example.com", password: "a long enough password", name: "Owen" });

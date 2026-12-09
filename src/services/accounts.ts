@@ -68,6 +68,11 @@ export class Accounts {
     return this.newSession(p.id);
   }
 
+  /** Signs a person in without a password. Only for a caller that has already proved who it is. */
+  startSession(person: Person) {
+    return this.newSession(person.id);
+  }
+
   private async newSession(personId: string) {
     const t = newToken("mdt_session");
     await this.db.query(

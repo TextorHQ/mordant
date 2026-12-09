@@ -9,6 +9,7 @@ import { getConnInfo } from "@hono/node-server/conninfo";
 import { z, ZodError } from "zod";
 import type { Ctx } from "../context.js";
 import { BadRequest, CHANNEL_KINDS, Forbidden, LimitReached, NotFound, type Caller } from "../domain.js";
+import { newToken, sha256 } from "../services/crypto.js";
 import { requireAdmin, type Person } from "../services/accounts.js";
 import type { MediaFile } from "../services/media.js";
 import { ForgetInput, Reason, type Media, type MindInput } from "../services/memory.js";
@@ -68,6 +69,15 @@ export function createApp(ctx: Ctx) {
       return "unknown";
     }
   };
+
+  // A local copy answers only when it is addressed as this machine. A page elsewhere that points its own
+  // name at 127.0.0.1 is turned away before anything else runs.
+  if (ctx.config.local) {
+    app.use("*", async (c, next) => {
+      if (!["127.0.0.1", "localhost", "[::1]"].includes(new URL(c.req.url).hostname)) return c.json({ error: "forbidden" }, 403);
+      await next();
+    });
+  }
 
   // Registered first, so it has the last word on a file's headers: a file is served in a sandbox, with nothing allowed.
   app.use("/v1/*", async (c, next) => {
@@ -178,6 +188,7 @@ export function createApp(ctx: Ctx) {
       name: "mordant",
       version: VERSION,
       mode: ctx.config.mode,
+      local: Boolean(ctx.config.local),
       signup_open: await ctx.accounts.signupAllowed(),
       billing_enabled: ctx.billing.enabled,
       media_max_bytes: ctx.config.mediaMaxBytes,
@@ -202,6 +213,26 @@ export function createApp(ctx: Ctx) {
     return c.body(null, 204);
   });
   app.get("/v1/me", authPerson, (c) => c.json(me(c)));
+
+  // On a person's own machine, `mordant open` signs the browser in without a password. It asks for a code
+  // with the owner's session and puts the code in the address it opens. The page trades the code for a session
+  // of its own. A code works once and for a minute, so one left in a history is worth nothing.
+  if (ctx.config.local) {
+    const handoffs = new Map<string, { person: Person; expires: number }>();
+    app.post("/v1/auth/handoff", authPerson, (c) => {
+      const code = newToken("mdt_code");
+      handoffs.set(code.hash, { person: me(c), expires: Date.now() + 60_000 });
+      return c.json({ code: code.token }, 201);
+    });
+    app.post("/v1/auth/handoff/redeem", async (c) => {
+      if (!accountLimiter.take(`handoff:${clientIp(c)}`)) return c.json({ error: "rate_limited" }, 429);
+      const { code } = z.object({ code: z.string() }).parse(await c.req.json());
+      const held = handoffs.get(sha256(code));
+      handoffs.delete(sha256(code));
+      if (!held || held.expires < Date.now()) return c.json({ error: "unauthorized" }, 401);
+      return c.json({ token: await ctx.accounts.startSession(held.person) });
+    });
+  }
 
   // ---- management (people only) ----
   app.get("/v1/principals", authPerson, async (c) => c.json(await ctx.accounts.listPrincipals(me(c))));

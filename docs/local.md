@@ -104,7 +104,10 @@ The setting tells the app to run `mordant mcp <name>`. That small program speaks
 | `MORDANT_PORT` | `4673`, then one more for each memory | Port on `127.0.0.1`, for this run only. |
 | `MORDANT_IDLE_MINUTES` | `30` | Quiet minutes before it stops. `0` keeps it running. |
 | `MORDANT_EMBED_ORIGINS` | none | Pages that may show this memory in a frame, such as another desktop app. See [embedding](embed.md). |
+| `MORDANT_BOOTSTRAP_SECRET` | unset | For an app that starts Mordant as its child. See [child process](child-process.md). |
 | `MORDANT_THINKER_MODEL` | unset | As in [self-hosting](self-hosting.md): the Claude model that pulls ideas out of a ramble. |
+
+An app can also start Mordant as its own child process, with no account step. See [run Mordant as a child process](child-process.md).
 
 ## Limits
 

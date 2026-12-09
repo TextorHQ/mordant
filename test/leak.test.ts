@@ -256,3 +256,18 @@ describe("leak sweep: zero forbidden items across random histories", () => {
     }
   });
 });
+
+describe("recall by plain question", () => {
+  it("finds a memory that shares some of the question's words, best match first", async () => {
+    const dentist = await ctx.memories.remember(w.caller, { channel_id: w.ch.private, kind: "fact", content: "Olivia's dentist is Dr. Marsh on Pine Street." });
+    const street = await ctx.memories.remember(w.caller, { channel_id: w.ch.private, kind: "fact", content: "Pine Street is closed for repairs." });
+    const found = ids(await recall(w.caller, w.ch.private, "Who is my dentist and what street are they on?"));
+    expect(found.slice(0, 2)).toEqual([dentist.id, street.id]);
+  });
+
+  it("treats a quote or an operator as words, and a query of only stop words as no query", async () => {
+    const m = await ctx.memories.remember(w.caller, { channel_id: w.ch.private, kind: "fact", content: "The quarterly zebra report is due." });
+    expect(ids(await recall(w.caller, w.ch.private, `"zebra" -report & | !`))).toContain(m.id);
+    expect(ids(await recall(w.caller, w.ch.private, "the of and")).length).toBeGreaterThan(0);
+  });
+});

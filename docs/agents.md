@@ -58,12 +58,86 @@ Tools:
 
 | Tool | Does |
 | --- | --- |
-| `recall` | Search memories everyone in the channel may see. |
-| `remember` | Store an `episode`, `fact` or `intent`. Its audience is the channel's members right now. |
+| `self` | Read who the agent is in this channel: its traits, how it works with these people, and its story. Call it when a session starts. |
+| `recall` | Search memories everyone in the channel may see. Ask in plain words: a memory that shares any word matches, and the closest come first. |
+| `remember` | Store an `episode`, `fact` or `intent`. Its audience is the channel's members right now. A `trait`, `adaptation` or `narrative` is a proposal about the agent itself. |
+| `consolidate` | Hand the agent episodes it has not replayed yet, so it can turn them into lasting memory. See below. |
 | `forget` | Delete a memory visible in the channel, and everything derived from it. Needs `forget` in the grant. |
 | `list_channels` | Channels the agent's person belongs to. |
 
 If the grant has a default channel, tools use it when `channel_id` is left out.
+
+### Consolidation
+
+Memory has two speeds, as in a brain. An episode is stored fast and whole: a ramble, or what happened in a session. Later the agent replays its episodes and keeps what lasts. Mordant does not run a model of its own for this. The agent that uses the memory does the thinking, so it works the same in any harness.
+
+1. The agent calls `consolidate`. It gets the person's own episodes from this channel that have not been replayed, newest first.
+2. For what will still matter, it calls `remember` with `derived_from` set to the episode IDs and `source_type` `consolidated`: a `fact`, an `intent`, or a proposal about itself.
+3. It calls `consolidate` again with `replayed` set to the IDs it has finished with, and repeats until nothing is left.
+
+What the server holds to, whatever the agent does:
+
+- **One audience.** A memory can only be built from memories recorded with the same audience. Nothing learned in private turns up in a group.
+- **Strictest label.** A derived memory takes the highest classification of its inputs and all of their sources. If a person loses access to a source, what was built from it goes too.
+- **No self from untrusted content.** A trait, adaptation or narrative can't be built from a `web` or `other_agent` memory, even a promoted one.
+- **Replaying is not deleting.** The episode stays. Forgetting an episode forgets what was built from it.
+
+### Gist, exact words and pointers
+
+A memory's `content` is its gist: what it means. `remember` also takes `traces`, the other forms the memory is kept in.
+
+```json
+{
+  "kind": "episode",
+  "content": "Alice promised the contract by Friday.",
+  "traces": [
+    { "fidelity": "verbatim", "content": "I will send the signed contract by Friday the 12th, and not a day later." },
+    { "modality": "document", "fidelity": "pointer", "locator": { "resource_server": "drive", "resource_id": "contract-draft", "anchor": "Clause 4" } }
+  ]
+}
+```
+
+- `verbatim` holds the exact words. Add it when the wording matters: a quotation, a promise, a number.
+- `gist` with `origin: "derived"` and `derived_by` holds a summary made later.
+- `pointer` holds nothing. It says where the thing is. The memory is recalled only where every viewer can read that resource now.
+
+`recall` returns each memory's gist and a list of its traces without their content. Set `verbatim: true` to get the content. An agent should quote a person only from a verbatim trace. If there is none, it should give the meaning and say it does not have the exact words.
+
+### The situation
+
+`remember` takes `cues`: the situation the memory was formed in.
+
+```json
+{
+  "kind": "episode",
+  "content": "Alice showed me how to prune the roses.",
+  "cues": [
+    { "dimension": "where", "value": "her back garden" },
+    { "dimension": "sense", "value": "smell of cut grass" },
+    { "dimension": "feeling", "value": "calm" }
+  ]
+}
+```
+
+The dimensions are `where`, `when`, `what`, `why`, `how`, `sense` and `feeling`. A memory has at most one feeling. Who was there is not a cue: the channel sets it. The server adds one cue of its own, the channel the memory was recorded in.
+
+`recall` returns each memory's cues. A question also matches cue words, so "cut grass" finds the memory above. It does not match the channel's name. To recall by situation alone, pass `cue`, such as `{ "dimension": "where", "value": "her back garden" }`.
+
+### The agent's self
+
+Memory gives an agent more than facts. It gives it a self that lasts between sessions, in three layers that change at different speeds:
+
+| Kind | What it is | Example |
+| --- | --- | --- |
+| `trait` | A steady disposition: tone, directness, caution, limits. | "I say plainly when I am not sure." |
+| `adaptation` | How the agent works with one person or group. | "With Dana I keep answers to two lines." |
+| `narrative` | The agent's story of who it is and how it has changed. One at a time; older versions are kept as history. | "I began as Owen's coding partner…" |
+
+The agent proposes a change with `remember`. It waits as a candidate until a person agrees, in Mind. Then `self` returns it. Three rules hold:
+
+- A self is never built from untrusted sources (`web`, `other_agent`). Those writes are refused.
+- A self stays with the audience it was formed with, by the same recall check as every memory. What an agent became with you alone, it is not in front of others.
+- `recall` does not return these kinds. `self` does, and only the calling agent's own.
 
 ## REST
 

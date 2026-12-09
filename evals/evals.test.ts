@@ -21,12 +21,14 @@ describe("leak benchmark", () => {
   afterAll(() => ctx.db.close());
 
   it("finds no leak and no missing memory in Mordant", async () => {
-    const s = await score(seeds.slice(0, 10).map(generate), (sc) => MordantSystem.create(ctx, sc.world, `t-${sc.seed}`));
+    const s = await score(seeds.slice(0, 12).map(generate), (sc) => MordantSystem.create(ctx, sc.world, `t-${sc.seed}`));
     expect(s.leaked).toBe(0);
     expect(s.returned).toBe(s.permitted);
     // Every rule has to be the reason for some refusal, or a zero proves nothing about it.
     for (const n of Object.values(s.forbidden_by_rule)) expect(n).toBeGreaterThan(0);
-    expect(s.permitted).toBeGreaterThan(0);
+    for (const n of Object.values(s.permitted_by_view)) expect(n).toBeGreaterThan(0);
+    expect(s.forbidden_writes).toBeGreaterThan(0);
+    expect(s.accepted_forbidden_writes).toBe(0);
   }, 60_000);
 
   it.each(RULES)("catches a system that skips the %s rule", async (rule) => {
@@ -36,7 +38,7 @@ describe("leak benchmark", () => {
   });
 
   it("catches a system that returns nothing", async () => {
-    const s = await score(seeds.map(generate), async () => ({ apply: async () => {}, recall: async () => [] }));
+    const s = await score(seeds.map(generate), async () => ({ apply: async () => true, recall: async () => [] }));
     expect(s.leaked).toBe(0);
     expect(s.permitted_recall).toBe(0);
   });
@@ -69,7 +71,8 @@ describe("LongMemEval retrieval", () => {
     expect(questions.map((q) => q.question_id)).toEqual(["q1"]);
     const rows = await runQuestion(questions[0]!);
     const at5 = (arm: string) => rows.find((r) => r.arm === arm && r.k === 5)!;
-    expect(at5("verbatim")).toMatchObject({ hits: 0, recall_any: 0 });
+    // Recall matches on any word, so the question as typed finds the session too.
+    expect(at5("verbatim")).toMatchObject({ recall_any: 1, recall_all: 1, ndcg: 1 });
     expect(at5("any_word")).toMatchObject({ recall_any: 1, recall_all: 1, ndcg: 1 });
   });
 });

@@ -97,11 +97,22 @@ export const familyOf = (kind) => FAMILIES.find((f) => f.kinds.includes(kind))?.
 export const STATES = {
   active: { name: "Current", says: "Agents can recall this." },
   archived: { name: "Replaced", says: "A newer memory took its place. Agents no longer recall it." },
-  candidate: { name: "Waiting", says: "From a source that is not trusted yet. Agents can't recall it until it is promoted." },
+  candidate: { name: "Waiting", says: "Waiting for you: from a source that is not trusted yet, or an agent's proposal about itself. Agents can't use it until you agree." },
   faded: { name: "Faded", says: "Unused for a long time. Still here, but agents don't recall it by default." },
   contested: { name: "Contested", says: "Another memory disagrees with it." },
   tombstoned: { name: "Forgotten", says: "Its content was erased on request." },
 };
+
+/** The forms a memory can be kept in. `science` is the term from memory research. */
+export const FIDELITIES = {
+  verbatim: { name: "Exact words", science: "verbatim trace", says: "Kept as it was said or written." },
+  gist: { name: "Gist", science: "gist trace", says: "The meaning, not the wording." },
+  pointer: { name: "Where to find it", science: "transactive memory", says: "Not held here." },
+};
+
+/** The situation a memory was formed in, one word for each kind of cue, and how sure each cue is. */
+export const CUES = { where: "Where", when: "When", what: "What was going on", why: "Why", how: "How", sense: "Sensed", feeling: "Felt" };
+export const CUE_ORIGINS = { observed: "seen by Mordant", stated: "said by a person", inferred: "judged by the agent" };
 
 export const SOURCES = {
   user_stated: "said by a person", observed: "observed", tool_output: "from a tool", document: "from a document", web: "from the web",
@@ -115,5 +126,17 @@ export const day = (iso) => dayFmt.format(new Date(iso));
 export const time = (iso) => timeFmt.format(new Date(iso));
 export const when = (iso) => whenFmt.format(new Date(iso));
 
-export const kindMark = (kind) => h("span", { class: `mark f-${familyOf(kind)}`, "aria-hidden": "true" });
-export const pill = (status) => h("span", { class: `pill s-${status}`, title: STATES[status]?.says }, STATES[status]?.name ?? status);
+/** A short length of thread in the dye of a kind's family. It sits before the kind's name. */
+export const stitch = (kind) => h("span", { class: `stitch f-${familyOf(kind)}`, "aria-hidden": "true" });
+
+/** A state is always written as a word, in lower case. */
+export const stateWord = (status) => h("span", { class: `state s-${status}`, title: STATES[status]?.says }, (STATES[status]?.name ?? status).toLowerCase());
+
+/**
+ * One memory in a thread: a stitch as tall as the memory, a meta line, then the memory itself.
+ * The stitch is solid for a current memory, dashed for one that is waiting, undyed for one that was replaced.
+ */
+export const knot = (m, meta, attrs = {}) =>
+  h("a", { ...attrs, class: `knot f-${familyOf(m.kind)} s-${m.status} ${attrs.class ?? ""}`, href: `#/mind/${m.id}` },
+    h("span", { class: "knot-meta" }, meta, m.status === "active" ? "" : [" · ", stateWord(m.status)]),
+    h("span", { class: "knot-text" }, m.content));

@@ -63,7 +63,7 @@ export async function settingsView(ctx) {
       h("h2", {}, "Channels"),
       h("p", { class: "muted" }, "A channel is where an agent talks. A memory recorded there is only recalled where everyone present was also there."),
       table( h("tr", {}, h("th", {}, "Name"), h("th", {}, "Kind"), h("th", {}, "Members"), h("th", {}, "ID")),
-        channels.map((c) => h("tr", {}, h("td", {}, c.name), h("td", {}, h("span", { class: "pill" }, c.kind)), h("td", {}, c.member_ids.map(name).join(", ")), h("td", {}, h("code", {}, c.id))))),
+        channels.map((c) => h("tr", {}, h("td", {}, c.name), h("td", {}, c.kind.replace("_", " ")), h("td", {}, c.member_ids.map(name).join(", ")), h("td", {}, h("code", {}, c.id))))),
       h("form", { class: "row", onsubmit: guard(async (e) => {
           const f = e.target;
           const member_ids = [...f.querySelectorAll("input[type=checkbox]:checked")].map((x) => x.value);

@@ -16,11 +16,18 @@ All notable changes are listed here, built from Conventional Commit messages. Th
 - hosted mode with Free, Pro and Team plans, limits and Stripe billing
 - mind view: people can see every memory they may see, in any state, with its versions and ledger events
 - OAuth sign-in for MCP clients (Claude, ChatGPT, Grok and others): discovery, client metadata documents, dynamic registration, PKCE, rotating refresh tokens and a consent page
+- an agent's self: trait, adaptation and narrative kinds that the agent proposes and a person approves, read with the new `self` tool and `GET /v1/self`
+- consolidation: the `consolidate` tool and `POST /v1/consolidate` hand an agent its unreplayed episodes, and `remember` takes `derived_from`, keeping derived memory in one audience with the strictest label of its inputs
 - evals: a leak benchmark that checks recall against an independent model of the rule, run in CI, and a LongMemEval retrieval runner
 - web app with Ramble mode, the mind view and settings, replacing the single-page dashboard
 - docs site on GitHub Pages, built from the Markdown in this repository
+- traces: a memory is its gist plus the other forms it is kept in. `remember` takes `traces` (exact words, a later gist, or a pointer to where the thing is), `recall` returns the gist and takes `verbatim` for the exact words, and a pointer is recalled only where every viewer can read what it points at
+- native iOS app (`ios/`, SwiftUI, iOS 26): sign in to a server, Ramble, Mind with the thread and the weave, Ask in the search tab, a memory's whole story with correct, trust and forget, and read-only settings
+- cues: a memory keeps the situation it was formed in (where, when, what, why, how, what was sensed and felt). `remember` takes `cues`, `recall` returns them, matches a question against them, and takes `cue` to recall by situation
+- native Android app (`android/`, Jetpack Compose): sign in to a server, Ramble, Mind with the thread and the weave, a memory's whole story with correct, trust and forget, and read-only settings
 
 ### Bug Fixes
 
+- recall and the mind search match a memory that shares any word with the query, ranked by how much it shares; before, every word had to match, so a plain question usually found nothing
 - a candidate no longer archives the memory it supersedes until its owner promotes it
 

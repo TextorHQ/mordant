@@ -2,7 +2,7 @@ import type { Queryable } from "../db/index.js";
 import { canonicalJson, sha256 } from "./crypto.js";
 
 export type LedgerOp =
-  | "remember" | "supersede" | "promote" | "forget" | "cascade_forget"
+  | "remember" | "supersede" | "promote" | "forget" | "cascade_forget" | "consolidate"
   | "grant_issued" | "grant_revoked" | "channel_members_set" | "resource_access_set" | "plan_changed";
 
 /**

@@ -81,7 +81,7 @@ async function render() {
     };
     const view =
       connecting ? connectView(ctx)
-      : r.place === "mind" ? (r.id ? memoryView(ctx, r.id) : mindView(ctx, r.params))
+      : r.place === "mind" ? (r.id ? memoryView(ctx, r.id, r.params) : mindView(ctx, r.params))
       : r.place === "settings" ? settingsView(ctx)
       : rambleView(ctx);
     fill(root, await view);

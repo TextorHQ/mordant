@@ -1,5 +1,6 @@
 // The mind: walk through every memory you may see, in any state, or ask for one.
-import { api, day, FAMILIES, familyOf, guard, h, KINDS, kindMark, pill, SOURCES, STATES, time, when } from "./ui.js";
+import { weave } from "./weave.js";
+import { api, CUE_ORIGINS, CUES, day, FAMILIES, familyOf, FIDELITIES, guard, h, knot, KINDS, SOURCES, STATES, stateWord, stitch, time, when } from "./ui.js";
 
 const WRITABLE = ["episode", "fact", "intent"];
 const STATE_FILTERS = [
@@ -15,12 +16,8 @@ const href = (p) => {
   return `#/mind${q.size ? `?${q}` : ""}`;
 };
 
-const knot = (m, ctx) =>
-  h("a", { class: `knot ${m.status === "archived" ? "past" : ""}`, href: `#/mind/${m.id}` },
-    kindMark(m.kind),
-    h("span", { class: "knot-meta" }, `${time(m.recorded_at)} · ${KINDS[m.kind]?.name ?? m.kind}`, m.status === "active" ? "" : [" · ", pill(m.status)],
-      m.audience_kind === "owner_only" ? "" : ` · ${audience(m, ctx)}`),
-    h("span", { class: "knot-text" }, m.content));
+const threadKnot = (m, ctx) =>
+  knot(m, `${time(m.recorded_at)} · ${KINDS[m.kind]?.name ?? m.kind}${m.audience_kind === "owner_only" ? "" : ` · ${audience(m, ctx)}`}`);
 
 const audience = (m, ctx) =>
   m.audience_kind === "public" ? "everyone" : (m.audience_member_ids ?? []).map((id) => (id === ctx.me.id ? "you" : ctx.name(id))).join(", ");
@@ -29,6 +26,9 @@ export async function mindView(ctx, params) {
   const kind = params.get("kind") ?? "";
   const state = params.get("state") ?? "";
   const q = params.get("q") ?? "";
+  const view = params.get("view") === "weave" ? "weave" : "";
+  const subject = params.get("subject") ?? "";
+  const here = { kind, state, q, view, subject };
   const query = new URLSearchParams({ limit: "200" });
   if (kind) query.set("kinds", kind);
   if (state) query.set("statuses", state);
@@ -39,19 +39,23 @@ export async function mindView(ctx, params) {
   const total = summary.filter((r) => !state || r.status === state).reduce((n, r) => n + r.n, 0);
 
   const map = h("nav", { class: "map", "aria-label": "Kinds of memory" },
-    h("a", { class: `map-all ${kind ? "" : "on"}`, href: href({ state, q }), "aria-current": kind ? false : "true" }, "All memory ", h("b", {}, total)),
+    h("a", { class: `map-all ${kind ? "" : "on"}`, href: href({ ...here, kind: "" }), "aria-current": kind ? false : "true" }, "All memory ", h("b", {}, total)),
     FAMILIES.map((f) => h("div", { class: "family" },
-      h("h3", {}, h("span", { class: `mark f-${f.id}`, "aria-hidden": "true" }), f.name),
-      f.kinds.map((k) => h("a", { class: kind === k ? "on" : "", href: href({ kind: k, state, q }), "aria-current": kind === k ? "true" : false, title: KINDS[k].says },
+      h("h3", {}, stitch(f.kinds[0]), f.name),
+      f.kinds.map((k) => h("a", { class: kind === k ? "on" : "", href: href({ ...here, kind: k }), "aria-current": kind === k ? "true" : false, title: KINDS[k].says },
         KINDS[k].plural, " ", h("b", {}, count(k)), h("small", {}, KINDS[k].science))))),
   );
 
-  const ask = h("form", { class: "ask", role: "search", onsubmit: (e) => { e.preventDefault(); location.hash = href({ kind, state, q: e.target.q.value.trim() }); } },
+  const ask = h("form", { class: "ask", role: "search", onsubmit: (e) => { e.preventDefault(); location.hash = href({ ...here, q: e.target.q.value.trim() }); } },
     h("input", { name: "q", type: "search", value: q, placeholder: "Ask your memory", "aria-label": "Ask your memory" }),
     h("button", {}, "Ask"));
 
-  const states = h("div", { class: "chips", role: "group", "aria-label": "State" },
-    STATE_FILTERS.map((s) => h("a", { class: state === s.id ? "on" : "", href: href({ kind, state: s.id, q }), "aria-current": state === s.id ? "true" : false, title: STATES[s.id]?.says }, s.name)));
+  const states = h("div", { class: "filters", role: "group", "aria-label": "State" },
+    STATE_FILTERS.map((s) => h("a", { class: state === s.id ? "on" : "", href: href({ ...here, state: s.id }), "aria-current": state === s.id ? "true" : false, title: STATES[s.id]?.says }, s.name)));
+
+  const views = h("div", { class: "filters", role: "group", "aria-label": "View" },
+    [{ id: "", name: "Thread" }, { id: "weave", name: "Weave" }].map((v) =>
+      h("a", { class: view === v.id ? "on" : "", href: href({ ...here, view: v.id, subject: "" }), "aria-current": view === v.id ? "true" : false }, v.name)));
 
   const days = new Map();
   for (const m of memories) {
@@ -61,21 +65,22 @@ export async function mindView(ctx, params) {
   }
   const thread = h("div", { class: "thread" },
     memories.length
-      ? [...days].map(([d, ms]) => [h("h2", {}, d), ms.map((m) => knot(m, ctx))])
+      ? [...days].map(([d, ms]) => [h("h2", {}, d), ms.map((m) => threadKnot(m, ctx))])
       : h("p", { class: "muted empty" }, q || kind || state ? "Nothing here matches." : ["Nothing is remembered yet. ", h("a", { href: "#/ramble" }, "Ramble"), " to start."]));
 
   return h("div", { class: "page mind" },
     h("div", { class: "mind-side" }, h("h1", {}, "Mind"), map),
     h("div", { class: "mind-main" },
-      ask, states,
+      ask, h("div", { class: "filter-rows" }, views, states),
       kind ? h("p", { class: "lede" }, h("b", {}, KINDS[kind].plural), ` (${KINDS[kind].science}). `, KINDS[kind].says) : "",
       q ? h("p", { class: "muted" }, `${memories.length} ${memories.length === 1 ? "memory matches" : "memories match"} “${q}”, best match first.`) : "",
-      thread),
+      view === "weave" ? weave(memories, ctx, { subject, href: (p) => href({ ...here, ...p }) }) : thread),
   );
 }
 
-export async function memoryView(ctx, id) {
-  const { memory: m, versions, derived_from, derived_into, events } = await api(`/v1/mind/${id}`);
+export async function memoryView(ctx, id, params = new URLSearchParams()) {
+  const marked = params.get("subject");
+  const { memory: m, traces, cues, versions, derived_from, derived_into, events } = await api(`/v1/mind/${id}`);
   const err = h("div", { class: "err", role: "alert" });
   const mine = m.owner_id === ctx.me.id;
   // A correction keeps the same audience, so it is written in the channel with the same people.
@@ -86,11 +91,14 @@ export async function memoryView(ctx, id) {
   const fact = (label, value) => (value ? [h("dt", {}, label), h("dd", {}, value)] : "");
   const about = h("dl", { class: "about" },
     fact("Kind", [`${KINDS[m.kind]?.name ?? m.kind} `, h("small", {}, KINDS[m.kind]?.science)]),
-    fact("State", [pill(m.status), " ", STATES[m.status]?.says]),
+    fact("State", [stateWord(m.status), ". ", STATES[m.status]?.says]),
     fact("Recorded", when(m.recorded_at)),
     fact("True from", m.valid_from && when(m.valid_from)),
     fact("True until", m.valid_to && when(m.valid_to)),
     fact("Who was there", audience(m, ctx)),
+    fact("About", (m.subject_ids ?? []).length
+      ? m.subject_ids.map((id, i) => [i ? ", " : "", id === marked ? h("mark", {}, id === ctx.me.id ? "you" : ctx.name(id)) : id === ctx.me.id ? "you" : ctx.name(id)])
+      : ""),
     fact("Came from", [SOURCES[m.source_type] ?? m.source_type, m.agent_id ? `, written by ${ctx.name(m.agent_id)}` : "",
       (m.source_refs ?? []).map((s) => h("code", {}, ` ${s.resource_server}:${s.resource_id}`))]),
     fact("Sensitivity", m.classification),
@@ -101,9 +109,24 @@ export async function memoryView(ctx, id) {
   const versionList = (list, current) =>
     h("ol", { class: "versions" }, list.map((v) =>
       h("li", { class: v.id === current ? "here" : "" },
-        h("span", { class: "knot-meta" }, when(v.recorded_at), " · ", pill(v.status), v.id === current ? " · this one" : ""),
+        h("span", { class: "knot-meta" }, when(v.recorded_at), " · ", stateWord(v.status), v.id === current ? " · this one" : ""),
         v.status === "tombstoned" ? h("span", { class: "muted" }, "Forgotten. Its content was erased.")
           : v.id === current ? h("span", {}, v.content) : h("a", { href: `#/mind/${v.id}` }, v.content))));
+
+  // The situation the memory was formed in: one row for each kind of cue, with how each cue is known.
+  const situation = h("dl", { class: "about" }, Object.keys(CUES).map((d) => {
+    const of = cues.filter((c) => c.dimension === d);
+    return of.length ? [h("dt", {}, CUES[d]), h("dd", {}, of.map((c, i) => [i ? ", " : "", c.value, " ", h("small", {}, CUE_ORIGINS[c.origin] ?? c.origin)]))] : "";
+  }));
+
+  // The memory above is the gist. These are the other forms it is kept in.
+  const traceList = h("ol", { class: "versions traces" }, traces.map((t) =>
+    h("li", {},
+      h("span", { class: "knot-meta" }, h("b", {}, FIDELITIES[t.fidelity]?.name ?? t.fidelity), " ", h("small", {}, FIDELITIES[t.fidelity]?.science),
+        t.modality === "text" ? "" : ` · ${t.modality}`, t.origin === "derived" ? ` · made later by ${t.derived_by}` : ""),
+      t.fidelity === "pointer"
+        ? h("span", {}, FIDELITIES.pointer.says, " ", h("code", {}, `${t.locator.resource_server}:${t.locator.resource_id}${t.locator.anchor ? ` § ${t.locator.anchor}` : ""}`))
+        : h("span", { class: "trace-text" }, t.content))));
 
   const correct = canCorrect
     ? h("details", { class: "act" },
@@ -132,22 +155,29 @@ export async function memoryView(ctx, id) {
           }) }, "Forget this memory"))
     : "";
 
+  const ofSelf = ["trait", "adaptation", "narrative"].includes(m.kind) && m.agent_id;
   const promote = m.status === "candidate" && ctx.me.role !== "member"
     ? h("div", { class: "act" },
-        h("button", { onclick: guard(err, async () => { await api(`/v1/admin/memories/${m.id}/promote`, { method: "POST" }); ctx.redraw(); }) }, "Trust it"),
-        h("p", { class: "muted" }, "Agents will be able to recall it."))
+        h("button", { onclick: guard(err, async () => { await api(`/v1/admin/memories/${m.id}/promote`, { method: "POST" }); ctx.redraw(); }) },
+          ofSelf ? `Make it part of ${ctx.name(m.agent_id)}` : "Trust it"),
+        h("p", { class: "muted" }, ofSelf
+          ? `${ctx.name(m.agent_id)} proposed this about itself. Once you agree, it reads this as part of who it is${m.kind === "narrative" ? ", in place of its story so far" : ""}.`
+          : "Agents will be able to recall it."))
     : "";
 
   const OPS = { remember: "Remembered", supersede: "Replaced", promote: "Trusted", forget: "Forgotten", cascade_forget: "Forgotten with its source" };
 
   return h("div", { class: "page narrow" },
     h("p", {}, h("a", { href: "#/mind" }, "← Mind")),
-    h("article", { class: `memory f-${familyOf(m.kind)}` },
-      h("p", { class: "knot-meta" }, kindMark(m.kind), KINDS[m.kind]?.name ?? m.kind, " · ", when(m.recorded_at)),
-      h("p", { class: `content ${m.status === "archived" ? "past" : ""}` }, m.content)),
+    h("article", { class: `memory f-${familyOf(m.kind)} s-${m.status}` },
+      h("p", { class: "knot-meta" }, KINDS[m.kind]?.name ?? m.kind, " · ", when(m.recorded_at), m.status === "active" ? "" : [" · ", stateWord(m.status)]),
+      h("p", { class: "content" }, m.content)),
     m.superseded_by ? h("p", { class: "note" }, "A newer memory replaced this one. ", h("a", { href: `#/mind/${m.superseded_by}` }, "See what replaced it.")) : "",
     err, promote, correct,
     h("section", {}, h("h2", {}, "About this memory"), about),
+    cues.length ? h("section", {}, h("h2", {}, "The situation"), situation) : "",
+    traces.length ? h("section", {}, h("h2", {}, "Also kept as"),
+      h("p", { class: "muted" }, "What you read above is the gist. An agent gets the gist, and asks for these when it needs them."), traceList) : "",
     versions.length > 1 ? h("section", {}, h("h2", {}, "How it changed"), versionList(versions, m.id)) : "",
     derived_from.length ? h("section", {}, h("h2", {}, "Built from"), versionList(derived_from)) : "",
     derived_into.length ? h("section", {}, h("h2", {}, "Built into"), versionList(derived_into)) : "",

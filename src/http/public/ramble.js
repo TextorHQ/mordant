@@ -1,5 +1,5 @@
 // Ramble: say what is on your mind and keep it. Each ramble is stored whole, as an episode.
-import { api, day, fill, guard, h, time } from "./ui.js";
+import { api, day, fill, guard, h, knot, time } from "./ui.js";
 
 const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
 
@@ -39,23 +39,23 @@ export async function rambleView(ctx) {
         } }, "Speak")
     : null;
 
-  const drawKept = async () => {
+  const drawKept = async (justKept) => {
     const recent = (await api("/v1/mind?kinds=episode&limit=100")).filter((m) => m.payload?.mode === "ramble" && m.writer_id === ctx.me.id).slice(0, 12);
     fill(kept,
       recent.length ? h("h2", {}, "Lately") : "",
-      recent.map((m) => h("a", { class: `knot ${m.status === "archived" ? "past" : ""}`, href: `#/mind/${m.id}` },
-        h("span", { class: "mark f-experience", "aria-hidden": "true" }),
-        h("span", { class: "knot-meta" }, `${day(m.recorded_at)}, ${time(m.recorded_at)}`),
-        h("span", { class: "knot-text" }, m.content))),
+      recent.length ? h("div", { class: "thread" },
+        recent.map((m) => knot(m, `${day(m.recorded_at)}, ${time(m.recorded_at)}`, { class: m.id === justKept ? "kept" : "" }))) : "",
     );
   };
 
   const form = h("form", { class: "ramble", onsubmit: guard(err, async () => {
       listening?.stop();
-      await api("/v1/memories", { method: "POST", body: { content: text.value.trim(), kind: "episode", channel_id: where.value, source_type: "user_stated", payload: { mode: "ramble" } } });
+      const made = await api("/v1/memories", { method: "POST", body: { content: text.value.trim(), kind: "episode", channel_id: where.value, source_type: "user_stated", payload: { mode: "ramble" },
+        // A ramble is the person's own words, so it is kept as a verbatim trace too. Consolidation can then find the gist and still quote it.
+        traces: [{ modality: "text", fidelity: "verbatim", origin: "perceived", content: text.value.trim() }] } });
       text.value = "";
       text.focus();
-      await drawKept();
+      await drawKept(made.id);
     }) },
     text,
     h("div", { class: "row" },

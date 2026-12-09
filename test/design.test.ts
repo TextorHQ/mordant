@@ -56,6 +56,10 @@ describe("design tokens", () => {
     execFileSync("node", ["scripts/design-tokens.mjs", "--check"], { stdio: "pipe" });
   });
 
+  it("the logo, favicons and app icon sources match design/tokens.json", () => {
+    execFileSync("node", ["scripts/logo.mjs", "--check"], { stdio: "pipe" });
+  });
+
   it.each(themes)("text reads on paper and raised in %s", (theme) => {
     for (const ground of ["paper", "raised"]) {
       for (const name of text) {

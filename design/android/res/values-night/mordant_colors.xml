@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Generated from design/tokens.json by scripts/design-tokens.mjs. Do not edit. -->
 <resources>
-    <color name="mordant_paper">#17150F</color>
-    <color name="mordant_raised">#201D16</color>
-    <color name="mordant_line">#3A352D</color>
-    <color name="mordant_ink">#ECE6DA</color>
-    <color name="mordant_muted">#A59D8F</color>
-    <color name="mordant_accent">#E09A62</color>
-    <color name="mordant_accent_low">#3B2515</color>
-    <color name="mordant_accent_high">#F4CBA6</color>
-    <color name="mordant_on_accent">#17150F</color>
+    <color name="mordant_paper">#111110</color>
+    <color name="mordant_raised">#1B1B19</color>
+    <color name="mordant_line">#30302D</color>
+    <color name="mordant_ink">#E9E9E4</color>
+    <color name="mordant_muted">#A1A19A</color>
+    <color name="mordant_accent">#E9E9E4</color>
+    <color name="mordant_accent_low">#262624</color>
+    <color name="mordant_accent_high">#E9E9E4</color>
+    <color name="mordant_on_accent">#111110</color>
     <color name="mordant_ok">#7CC48A</color>
     <color name="mordant_bad">#E58A8A</color>
     <color name="mordant_experience">#E0826F</color>

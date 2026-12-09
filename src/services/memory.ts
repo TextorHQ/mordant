@@ -1,8 +1,8 @@
 import { z } from "zod";
 import type { Db, Queryable } from "../db/index.js";
 import {
-  BadRequest, CLASSIFICATIONS, Forbidden, LimitReached, MEMORY_KINDS, NotFound, SourceRef, SOURCE_TYPES, WRITABLE_KINDS,
-  classificationRank, landsAsCandidate, trustFor, type Action, type Caller, type ChannelKind, type MemoryKind,
+  BadRequest, CLASSIFICATIONS, Forbidden, LimitReached, MEMORY_KINDS, NotFound, SELF_KINDS, SourceRef, SOURCE_TYPES, WORLD_KINDS, WRITABLE_KINDS,
+  classificationRank, isSelfKind, landsAsCandidate, trustFor, type Action, type Caller, type ChannelKind, type Classification, type MemoryKind,
 } from "../domain.js";
 import { canonicalJson, sha256 } from "./crypto.js";
 import { appendEvent } from "./ledger.js";
@@ -15,33 +15,136 @@ export const Reason = z.string().max(500).transform((s) => s.replace(/[\u0000-\u
 
 const ChannelId = z.string().uuid().optional().describe("Channel to work in. Defaults to the grant's default channel.");
 
+export const TRACE_MODALITIES = ["text", "document"] as const;
+export const TRACE_FIDELITIES = ["verbatim", "gist", "pointer"] as const;
+export const TRACE_ORIGINS = ["perceived", "derived"] as const;
+
+const Locator = SourceRef.extend({ anchor: z.string().max(500).optional().describe("Where inside the resource: a heading, a page, a line.") });
+
+/**
+ * One form in which a memory is kept. The memory's `content` is its gist; traces are the evidence behind it.
+ * The terms are from memory research: people keep a verbatim trace and a gist trace of the same event,
+ * and often keep only where a thing is (a pointer), not the thing.
+ */
+export const TraceInput = z.object({
+  modality: z.enum(TRACE_MODALITIES).default("text"),
+  fidelity: z.enum(TRACE_FIDELITIES)
+    .describe("verbatim: the exact words, unchanged. gist: the meaning in your words. pointer: you do not hold it, but `locator` says where it is."),
+  origin: z.enum(TRACE_ORIGINS).default("perceived")
+    .describe("perceived: taken in as it happened. derived: made later, such as a summary. A derived trace names what made it in `derived_by`."),
+  content: z.string().min(1).max(100_000).optional(),
+  locator: Locator.optional().describe("For a pointer: the resource that holds it. Recall checks that every viewer can read it now."),
+  derived_by: z.string().min(1).max(200).optional().describe("The model or method that made a derived trace."),
+  captured_at: z.string().datetime().optional(),
+}).superRefine((t, ctx) => {
+  const issue = (message: string) => ctx.addIssue({ code: "custom", message });
+  if (t.fidelity === "pointer") {
+    if (!t.locator) issue("a pointer needs a locator");
+    if (t.content !== undefined) issue("a pointer holds no content: it says where the content is");
+  } else {
+    if (t.locator) issue("only a pointer has a locator");
+    if (t.content === undefined) issue(`a ${t.fidelity} trace needs content`);
+  }
+  if (t.origin === "derived" && !t.derived_by) issue("a derived trace names what made it in derived_by");
+  // Exact words are taken in, never made later. A quotation built from a summary is a false memory.
+  if (t.origin === "derived" && t.fidelity === "verbatim") issue("a verbatim trace is perceived, never derived");
+});
+export type TraceInput = z.input<typeof TraceInput>;
+
+/** A trace as recall and the mind view return it. `content` is present only when the exact form was asked for. */
+export type Trace = {
+  id: string;
+  memory_id: string;
+  modality: (typeof TRACE_MODALITIES)[number];
+  fidelity: (typeof TRACE_FIDELITIES)[number];
+  origin: (typeof TRACE_ORIGINS)[number];
+  content?: string | null;
+  locator: z.infer<typeof Locator> | null;
+  derived_by: string | null;
+  captured_at: string | null;
+  recorded_at: string;
+};
+
+export const CUE_DIMENSIONS = ["where", "when", "what", "why", "how", "sense", "feeling"] as const;
+export const CUE_ORIGINS = ["observed", "stated", "inferred"] as const;
+
+const CueValue = z.string().max(200).transform((v) => v.replace(/\s+/g, " ").trim()).pipe(z.string().min(1));
+
+/**
+ * One cue from the situation a memory was formed in. People index an event by where and when it happened,
+ * what was going on, why and how, and by what they sensed and felt, and any of these can bring it back.
+ */
+export const CueInput = z.object({
+  dimension: z.enum(CUE_DIMENSIONS)
+    .describe(
+      "where: the place, real or virtual. when: the moment in words, such as 'during the release'. what: the task or topic at hand. " +
+      "why: the goal or cause. how: the way it was done or the way to get there. sense: something seen, heard, smelled, tasted or touched, as described. " +
+      "feeling: the mood. Who was there is not a cue: the channel sets it.",
+    ),
+  value: CueValue,
+  origin: z.enum(["stated", "inferred"]).optional()
+    .describe("stated: a person said it. inferred: you judged it from what was said. Defaults to stated for a person and inferred for an agent."),
+});
+export type CueInput = z.input<typeof CueInput>;
+
+export type Cue = { memory_id: string; dimension: (typeof CUE_DIMENSIONS)[number]; value: string; origin: (typeof CUE_ORIGINS)[number] };
+
 // These schemas are the one input contract for REST and MCP alike.
 export const RememberInput = z.object({
   content: z.string().min(1).max(20_000),
   kind: z.enum(WRITABLE_KINDS).default("episode")
-    .describe("episode: what happened. fact: a claim about the world (may supersede an older fact). intent: a commitment or reminder."),
+    .describe(
+      "episode: what happened. fact: a claim about the world (may supersede an older fact). intent: a commitment or reminder. " +
+      "trait, adaptation, narrative: a proposal about who you are (see the `self` tool). The person approves it before it counts.",
+    ),
   channel_id: ChannelId,
   classification: z.enum(CLASSIFICATIONS).optional(),
   source_type: z.enum(SOURCE_TYPES).default("user_stated")
     .describe("Where this came from. web and other_agent land as candidates for the owner to review."),
   source_refs: z.array(SourceRef).max(50).default([]),
-  subject_ids: z.array(z.string().uuid()).max(50).default([]),
+  subject_ids: z.array(z.string().uuid()).max(50).default([])
+    .describe("IDs of the people or agents this memory is about, from list_channels. Set it whenever the memory is about someone."),
   sensitive_tags: z.array(z.string().max(50)).max(20).default([]),
   valid_from: z.string().datetime().optional(),
   valid_to: z.string().datetime().optional(),
   payload: z.record(z.string(), z.unknown()).default({}),
   confidence: z.number().min(0).max(1).optional(),
   supersedes: z.string().uuid().optional().describe("ID of a memory you own, from this channel, that this one replaces."),
+  derived_from: z.array(z.string().uuid()).max(50).default([])
+    .describe("IDs of the memories this one was built from, all from this channel. Set it when you consolidate, with source_type consolidated."),
+  traces: z.array(TraceInput).max(20).default([])
+    .describe(
+      "The forms this memory is kept in. `content` is the gist: what it means. Add a verbatim trace when the exact words matter " +
+      "(a quotation, a promise, a number), and a pointer when you only know where the thing is.",
+    ),
+  cues: z.array(CueInput).max(30).default([])
+    .refine((cues) => cues.filter((c) => c.dimension === "feeling").length <= 1, "a memory has one feeling")
+    .describe("The situation the memory was formed in: where, when, what was going on, why, how, and what was sensed and felt. Add the ones you know."),
 });
 export type RememberInput = z.input<typeof RememberInput>;
 
 export const RecallInput = z.object({
-  query: z.string().max(1_000).default("").describe("Words to search for. Empty returns the most recent memories."),
+  query: z.string().max(1_000).default("").describe("What you want to know, as a question or as words. Memories that share any word match, best first. Empty returns the most recent."),
   channel_id: ChannelId,
-  kinds: z.array(z.enum(WRITABLE_KINDS)).optional(),
+  kinds: z.array(z.enum(WORLD_KINDS)).optional(),
   limit: z.number().int().min(1).max(100).default(10),
+  verbatim: z.boolean().default(false)
+    .describe("Return the content of each memory's traces, such as the exact words. Without it you get the gist and a list of the traces held."),
+  cue: z.object({ dimension: z.enum(CUE_DIMENSIONS), value: CueValue }).optional()
+    .describe("Only memories formed in this situation, such as { dimension: 'where', value: 'kitchen' }."),
 });
 export type RecallInput = z.input<typeof RecallInput>;
+
+export const SelfInput = z.object({ channel_id: ChannelId });
+
+export const ConsolidateInput = z.object({
+  channel_id: ChannelId,
+  replayed: z.array(z.string().uuid()).max(100).default([])
+    .describe("IDs of episodes from an earlier batch that you have finished with, whether or not they held anything worth keeping."),
+  limit: z.number().int().min(1).max(50).default(20),
+});
+export type ConsolidateInput = z.input<typeof ConsolidateInput>;
+export type SelfInput = z.input<typeof SelfInput>;
 
 export const ForgetInput = z.object({
   id: z.string().uuid(),
@@ -62,6 +165,10 @@ export type RecalledMemory = {
   confidence: number | null;
   payload: Record<string, unknown>;
   score: number;
+  /** The forms this memory is kept in. Set by recall; empty when the memory is only its gist. */
+  traces?: Trace[];
+  /** The situation the memory was formed in. Set by recall. */
+  cues?: Omit<Cue, "memory_id">[];
 };
 
 /** A person looking at their own mind. Not an agent, and not acting in a channel. */
@@ -93,6 +200,8 @@ export type MindMemory = {
   valid_to: string | null;
   superseded_by: string | null;
   derived_from: string[];
+  subject_ids: string[];
+  salience: number;
   owner_id: string;
   agent_id: string | null;
   writer_id: string;
@@ -105,7 +214,7 @@ export type MindMemory = {
 
 const MIND_COLUMNS = `m.id, m.kind, m.status, m.content_text as content, m.payload, m.classification,
   m.source_type, m.source_trust, m.source_refs, m.recorded_at, m.valid_from, m.valid_to, m.superseded_by,
-  m.derived_from, m.owner_id, m.agent_id, m.writer_id, m.confidence, m.recall_count, m.last_recalled_at,
+  m.derived_from, m.subject_ids, m.salience, m.owner_id, m.agent_id, m.writer_id, m.confidence, m.recall_count, m.last_recalled_at,
   a.kind as audience_kind,
   (select array_agg(am.principal_id) from audience_member am where am.audience_id = m.audience_id) as audience_member_ids`;
 
@@ -118,6 +227,15 @@ const VISIBLE_TO_PERSON = `(
       select 1 from resource_access ra
       where ra.tenant_id = m.tenant_id and ra.principal_id = $2
         and ra.resource_server = s->>'resource_server' and ra.resource_id = s->>'resource_id'))`;
+
+/**
+ * Turns the text in parameter `n` into a search that matches a memory sharing any of its words.
+ * Results are ranked by how much they share. So a question in plain words finds its answer, and
+ * nobody has to pick keywords. Null when the text has no words worth searching for.
+ */
+const anyWord = (n: number) =>
+  `select case when numnode(q) = 0 then null else replace(q::text, '&', '|')::tsquery end as q
+   from (select plainto_tsquery('english', $${n}) as q) words`;
 
 type Channel = { id: string; kind: ChannelKind; memberIds: string[] };
 
@@ -180,7 +298,11 @@ export class Memories {
       throw new Forbidden(`this grant allows at most ${caller.details.max_classification}`);
     }
     const trust = trustFor(input.source_type, caller.agentId === null ? "person" : "agent");
-    const status = landsAsCandidate(trust) ? "candidate" : "active";
+    const self = isSelfKind(input.kind);
+    if (self && !caller.agentId) throw new BadRequest(`a ${input.kind} describes an agent, so an agent proposes it`);
+    if (self && landsAsCandidate(trust)) throw new Forbidden("an agent's self is never built from untrusted sources");
+    // A change to who the agent is always waits for a person.
+    const status = self || landsAsCandidate(trust) ? "candidate" : "active";
 
     return this.db.tx(async (q) => {
       const channel = await this.channelFor(q, caller, input.channel_id);
@@ -202,6 +324,33 @@ export class Memories {
       // The audience is everyone present in the channel right now, bound by the server.
       const audienceId = await this.audienceFor(q, caller.tenantId, channel.kind, channel.memberIds);
 
+      // A derived memory is built within one audience and keeps the strictest label of what it was built from.
+      // Its inputs passed the recall check, so that label is within the grant.
+      let label = classification;
+      let sourceRefs = input.source_refs;
+      const derivedFrom = [...new Set(input.derived_from)];
+      if (derivedFrom.length) {
+        const visible = await this.admitted(q, caller, channel, { ids: derivedFrom, limit: derivedFrom.length, query: "" });
+        if (visible.length !== derivedFrom.length) throw new NotFound();
+        const inputs = await q.query<{ audience_id: string; classification: Classification; source_trust: string; source_refs: SourceRef[] }>(
+          "select audience_id, classification, source_trust, source_refs from memory_record where id = any($1::uuid[])",
+          [derivedFrom],
+        );
+        if (inputs.some((i) => i.audience_id !== audienceId)) throw new Forbidden("build a memory only from memories recorded with this same audience");
+        if (self && inputs.some((i) => i.source_trust === "t4_untrusted")) throw new Forbidden("an agent's self is never built from untrusted sources");
+        for (const i of inputs) if (classificationRank(i.classification) > classificationRank(label)) label = i.classification;
+        const refs = new Map([...input.source_refs, ...inputs.flatMap((i) => i.source_refs)].map((r) => [`${r.resource_server}\u0000${r.resource_id}`, r]));
+        sourceRefs = [...refs.values()];
+      }
+
+      // A pointer names a resource. It joins the memory's sources, so the one live check in admitted()
+      // covers it: a memory that points at a document is recalled only where everyone can read that document.
+      const pointed = input.traces.flatMap((t) => (t.locator ? [{ resource_server: t.locator.resource_server, resource_id: t.locator.resource_id }] : []));
+      if (pointed.length) {
+        const refs = new Map([...sourceRefs, ...pointed].map((r) => [`${r.resource_server}\u0000${r.resource_id}`, r]));
+        sourceRefs = [...refs.values()];
+      }
+
       // Superseding replaces a memory for everyone who could see it, so only its owner may,
       // and only with the same audience: a replacement can never narrow or widen who sees it.
       let supersedes: string | null = null;
@@ -218,28 +367,53 @@ export class Memories {
         `insert into memory_record (
            tenant_id, owner_id, agent_id, writer_id, kind, status, content_text, payload,
            valid_from, valid_to, source_type, source_trust, content_hash,
-           audience_id, subject_ids, source_refs, classification, sensitive_tags, label, confidence, supersedes)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::uuid[], $16, $17, $18::text[], $19, $20, $21)
+           audience_id, subject_ids, source_refs, classification, sensitive_tags, label, confidence, supersedes, derived_from)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::uuid[], $16, $17, $18::text[], $19, $20, $21, $22::uuid[])
          returning id, recorded_at`,
         [
           caller.tenantId, caller.personId, caller.agentId, caller.actorId,
           input.kind, status, input.content, JSON.stringify(input.payload),
           input.valid_from ?? null, input.valid_to ?? null, input.source_type, trust, sha256(input.content),
-          audienceId, input.subject_ids, JSON.stringify(input.source_refs), classification, input.sensitive_tags,
-          JSON.stringify({ confidentiality: [classification], integrity: trust }), input.confidence ?? null,
-          status === "candidate" ? supersedes : null,
+          audienceId, input.subject_ids, JSON.stringify(sourceRefs), label, input.sensitive_tags,
+          JSON.stringify({ confidentiality: [label], integrity: trust }), input.confidence ?? null,
+          status === "candidate" ? supersedes : null, derivedFrom,
         ],
       );
+      const traces: { id: string; modality: string; fidelity: string; origin: string; content_hash: string }[] = [];
+      for (const [position, t] of input.traces.entries()) {
+        const hash = sha256(t.content ?? canonicalJson(t.locator));
+        const [row] = await q.query<{ id: string }>(
+          `insert into memory_trace (tenant_id, memory_id, modality, fidelity, origin, content_text, locator, derived_by, captured_at, content_hash, position)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning id`,
+          [caller.tenantId, m!.id, t.modality, t.fidelity, t.origin, t.content ?? null, t.locator ? JSON.stringify(t.locator) : null,
+            t.derived_by ?? null, t.captured_at ?? null, hash, position],
+        );
+        traces.push({ id: row!.id, modality: t.modality, fidelity: t.fidelity, origin: t.origin, content_hash: hash });
+      }
+      // The server saw one thing for itself: which channel this was said in. Everything else is the caller's word.
+      const [named] = await q.query<{ name: string }>("select name from channel where id = $1", [channel.id]);
+      const saidOrJudged = caller.agentId === null ? "stated" : "inferred";
+      const cues = new Map<string, { dimension: string; value: string; origin: string }>();
+      for (const c of input.cues) cues.set(`${c.dimension}\u0000${c.value.toLowerCase()}`, { ...c, origin: c.origin ?? saidOrJudged });
+      const here = named!.name.replace(/\s+/g, " ").trim().slice(0, 200);
+      if (here) cues.set(`where\u0000${here.toLowerCase()}`, { dimension: "where", value: here, origin: "observed" });
+      for (const c of cues.values()) {
+        await q.query("insert into memory_cue (memory_id, tenant_id, dimension, value, origin) values ($1, $2, $3, $4, $5)",
+          [m!.id, caller.tenantId, c.dimension, c.value, c.origin]);
+      }
       // A candidate replaces nothing until its owner promotes it.
       if (supersedes && status === "active") await this.supersede(q, caller.tenantId, caller.actorId, supersedes, m!.id);
       await appendEvent(q, {
         tenantId: caller.tenantId, actorId: caller.actorId, op: "remember", recordId: m!.id,
         detail: {
           grant_id: caller.grantId, person_id: caller.personId, kind: input.kind, status, audience_id: audienceId,
-          channel_id: channel.id, classification,
+          channel_id: channel.id, classification: label, ...(derivedFrom.length ? { derived_from: derivedFrom } : {}),
+          ...(traces.length ? { traces } : {}),
+          // Cue values stay out of the ledger: it can't be erased, and forgetting must erase them.
+          cues: cues.size,
         },
       });
-      return { id: m!.id, status, kind: input.kind, classification, audience_id: audienceId, recorded_at: m!.recorded_at };
+      return { id: m!.id, status, kind: input.kind, classification: label, audience_id: audienceId, recorded_at: m!.recorded_at, trace_ids: traces.map((t) => t.id) };
     });
   }
 
@@ -253,7 +427,13 @@ export class Memories {
     q: Queryable,
     caller: Caller,
     channel: Channel,
-    opts: { query: string; kinds?: readonly MemoryKind[]; limit: number; ids?: string[] },
+    opts: {
+      query: string; kinds?: readonly MemoryKind[]; limit: number; ids?: string[];
+      /** Narrow further: one agent's own, one person's own, what consolidation has not replayed, one exact audience. */
+      agentId?: string; ownerId?: string; unconsolidated?: boolean; audienceId?: string;
+      /** Only memories formed in this situation. */
+      cue?: { dimension: string; value: string };
+    },
   ): Promise<RecalledMemory[]> {
     const allowed: readonly MemoryKind[] = caller.details.kinds;
     const kinds = (opts.kinds ?? allowed).filter((k) => allowed.includes(k));
@@ -261,10 +441,12 @@ export class Memories {
     const maxRank = publicOnly ? 0 : classificationRank(caller.details.max_classification);
     return q.query<RecalledMemory>(
       `with viewers as (select unnest($3::uuid[]) as pid),
-            tsq as (select case when $4 = '' then null else websearch_to_tsquery('english', $4) end as q)
+            tsq as (${anyWord(4)})
        select m.id, m.kind, m.content_text as content, m.classification, m.source_type,
               m.recorded_at, m.valid_from, m.valid_to, m.confidence, m.payload,
-              coalesce(ts_rank(m.search, tsq.q), 0)::float8 as score
+              greatest(coalesce(ts_rank(m.search, tsq.q), 0),
+                coalesce((select max(ts_rank(t.search, tsq.q)) from memory_trace t where t.memory_id = m.id), 0),
+                coalesce((select max(ts_rank(c.search, tsq.q)) from memory_cue c where c.memory_id = m.id and c.origin <> 'observed'), 0))::float8 as score
        from memory_record m cross join tsq
        join audience a on a.id = m.audience_id
        where m.tenant_id = $1
@@ -272,8 +454,16 @@ export class Memories {
          and m.kind = any($2::text[])
          and classification_rank(m.classification) <= $5
          and (m.valid_to is null or m.valid_to > now())
-         and (tsq.q is null or m.search @@ tsq.q)
+         and (tsq.q is null or m.search @@ tsq.q
+           or exists (select 1 from memory_trace t where t.memory_id = m.id and t.search @@ tsq.q)
+           or exists (select 1 from memory_cue c where c.memory_id = m.id and c.origin <> 'observed' and c.search @@ tsq.q))
+         and ($13::text is null or exists (
+           select 1 from memory_cue c where c.memory_id = m.id and c.dimension = $13 and lower(c.value) = lower($14)))
          and ($7::uuid[] is null or m.id = any($7::uuid[]))
+         and ($9::uuid is null or m.agent_id = $9)
+         and ($10::uuid is null or m.owner_id = $10)
+         and (not $11 or m.consolidated_at is null)
+         and ($12::uuid is null or m.audience_id = $12)
          -- 1. audience
          and (
            a.kind = 'public'
@@ -291,8 +481,49 @@ export class Memories {
                  and ra.resource_server = s->>'resource_server' and ra.resource_id = s->>'resource_id')))
        order by score desc, m.recorded_at desc
        limit $8`,
-      [caller.tenantId, kinds, channel.memberIds, opts.query.trim(), maxRank, publicOnly, opts.ids ?? null, opts.limit],
+      [caller.tenantId, kinds, channel.memberIds, opts.query.trim(), maxRank, publicOnly, opts.ids ?? null, opts.limit, opts.agentId ?? null,
+        opts.ownerId ?? null, opts.unconsolidated ?? false, opts.audienceId ?? null, opts.cue?.dimension ?? null, opts.cue?.value ?? null],
     );
+  }
+
+  /**
+   * The traces of memories that have already passed a visibility check. A trace is never read on its own:
+   * `memoryIds` must come from admitted() or from the mind view's own check, in the same call.
+   * The content is left out unless the exact form was asked for.
+   */
+  private async tracesOf(q: Queryable, tenantId: string, memoryIds: string[], withContent: boolean): Promise<Trace[]> {
+    if (!memoryIds.length) return [];
+    return q.query<Trace>(
+      `select id, memory_id, modality, fidelity, origin, locator, derived_by, captured_at, recorded_at
+              ${withContent ? ", content_text as content" : ""}
+       from memory_trace where tenant_id = $1 and memory_id = any($2::uuid[]) order by memory_id, position`,
+      [tenantId, memoryIds],
+    );
+  }
+
+  /** The cues of memories that have already passed a visibility check. Like a trace, a cue is never read on its own. */
+  private async cuesOf(q: Queryable, tenantId: string, memoryIds: string[]): Promise<Cue[]> {
+    if (!memoryIds.length) return [];
+    return q.query<Cue>(
+      `select memory_id, dimension, value, origin from memory_cue
+       where tenant_id = $1 and memory_id = any($2::uuid[])
+       order by memory_id, array_position($3::text[], dimension), lower(value)`,
+      [tenantId, memoryIds, CUE_DIMENSIONS],
+    );
+  }
+
+  /** Every read by an agent is written down: who asked, who would see the answer, what was admitted. */
+  private async logDecision(q: Queryable, caller: Caller, channel: Channel, query: string, items: RecalledMemory[]) {
+    const ids = items.map((i) => i.id);
+    // The hash covers everything the agent was given: the gist, its cues, and any trace content it asked for.
+    const given = (i: RecalledMemory) => (i.traces ?? []).filter((t) => t.content != null).map((t) => ({ id: t.id, content: t.content }));
+    const contextHash = sha256(canonicalJson(items.map((i) => ({ id: i.id, content: i.content, ...(given(i).length ? { traces: given(i) } : {}), ...(i.cues?.length ? { cues: i.cues } : {}) }))));
+    await q.query(
+      `insert into access_decision (tenant_id, grant_id, subject_id, actor_id, channel_id, viewer_ids, query, admitted_ids, policy_version, context_hash)
+       values ($1, $2, $3, $4, $5, $6::uuid[], $7, $8::uuid[], $9, $10)`,
+      [caller.tenantId, caller.grantId, caller.personId, caller.actorId, channel.id, channel.memberIds, query, ids, POLICY_VERSION, contextHash],
+    );
+    return contextHash;
   }
 
   async recall(caller: Caller, raw: RecallInput) {
@@ -300,21 +531,70 @@ export class Memories {
     const input = RecallInput.parse(raw);
     return this.db.tx(async (q) => {
       const channel = await this.channelFor(q, caller, input.channel_id);
-      const items = await this.admitted(q, caller, channel, { query: input.query, kinds: input.kinds, limit: input.limit });
+      const items = await this.admitted(q, caller, channel, { query: input.query, kinds: input.kinds ?? WORLD_KINDS, limit: input.limit, cue: input.cue });
       const ids = items.map((i) => i.id);
+      const traces = await this.tracesOf(q, caller.tenantId, ids, input.verbatim);
+      for (const i of items) i.traces = traces.filter((t) => t.memory_id === i.id);
+      const cues = await this.cuesOf(q, caller.tenantId, ids);
+      for (const i of items) i.cues = cues.filter((c) => c.memory_id === i.id).map(({ dimension, value, origin }) => ({ dimension, value, origin }));
       if (ids.length) {
         await q.query(
           "update memory_record set recall_count = recall_count + 1, last_recalled_at = now() where id = any($1::uuid[])",
           [ids],
         );
       }
-      const contextHash = sha256(canonicalJson(items.map((i) => ({ id: i.id, content: i.content }))));
-      await q.query(
-        `insert into access_decision (tenant_id, grant_id, subject_id, actor_id, channel_id, viewer_ids, query, admitted_ids, policy_version, context_hash)
-         values ($1, $2, $3, $4, $5, $6::uuid[], $7, $8::uuid[], $9, $10)`,
-        [caller.tenantId, caller.grantId, caller.personId, caller.actorId, channel.id, channel.memberIds, input.query, ids, POLICY_VERSION, contextHash],
-      );
+      const contextHash = await this.logDecision(q, caller, channel, input.query, items);
       return { items, context_hash: contextHash, policy_version: POLICY_VERSION };
+    });
+  }
+
+  /**
+   * Who this agent is in this channel: its approved traits, how it works with these people, and its story.
+   * It passes the same recall rule as everything else, so a self formed with one audience stays with it.
+   */
+  async self(caller: Caller, raw: SelfInput = {}) {
+    this.requireAction(caller, "recall");
+    if (!caller.agentId) throw new BadRequest("only an agent has a self to read");
+    const input = SelfInput.parse(raw);
+    return this.db.tx(async (q) => {
+      const channel = await this.channelFor(q, caller, input.channel_id);
+      const items = await this.admitted(q, caller, channel, { query: "", kinds: SELF_KINDS, limit: 100, agentId: caller.agentId! });
+      await this.logDecision(q, caller, channel, "(self)", items);
+      const of = (kind: string) => items.filter((i) => i.kind === kind).map(({ id, content, recorded_at }) => ({ id, content, recorded_at }));
+      return { traits: of("trait"), adaptations: of("adaptation"), narrative: of("narrative")[0] ?? null };
+    });
+  }
+
+  /**
+   * Consolidation, the slow half of two-speed memory. Rambles and events are stored fast, as raw
+   * episodes. Later the agent replays them and keeps what lasts: facts, intents, and proposals about itself.
+   *
+   * This hands over the person's own episodes that have not been replayed, newest first, and marks
+   * the ones the agent has finished with. The agent writes what it learned with `remember` and `derived_from`.
+   */
+  async consolidate(caller: Caller, raw: ConsolidateInput = {}) {
+    this.requireAction(caller, "recall");
+    this.requireAction(caller, "remember");
+    const input = ConsolidateInput.parse(raw);
+    return this.db.tx(async (q) => {
+      const channel = await this.channelFor(q, caller, input.channel_id);
+      // Only episodes recorded with exactly this audience: what is built from them must stay with it.
+      const audienceId = await this.audienceFor(q, caller.tenantId, channel.kind, channel.memberIds);
+      const mine = { kinds: ["episode"] as const, ownerId: caller.personId, unconsolidated: true, audienceId, query: "" };
+      const replayed = [...new Set(input.replayed)];
+      if (replayed.length) {
+        const seen = await this.admitted(q, caller, channel, { ...mine, ids: replayed, limit: replayed.length });
+        if (seen.length !== replayed.length) throw new NotFound();
+        await q.query("update memory_record set consolidated_at = now() where id = any($1::uuid[])", [replayed]);
+        await appendEvent(q, { tenantId: caller.tenantId, actorId: caller.actorId, op: "consolidate", detail: { replayed, channel_id: channel.id } });
+      }
+      const batch = await this.admitted(q, caller, channel, { ...mine, limit: input.limit + 1 });
+      const items = batch.slice(0, input.limit);
+      await this.logDecision(q, caller, channel, "(consolidate)", items);
+      return {
+        episodes: items.map(({ id, content, recorded_at, source_type, payload }) => ({ id, content, recorded_at, source_type, payload })),
+        more: batch.length > input.limit,
+      };
     });
   }
 
@@ -357,6 +637,9 @@ export class Memories {
         [tenantId, frontier],
       );
       frontier = rows.map((r) => r.id);
+      // Forgetting erases every form of the memory, not only its gist.
+      if (frontier.length) await q.query("delete from memory_trace where tenant_id = $1 and memory_id = any($2::uuid[])", [tenantId, frontier]);
+      if (frontier.length) await q.query("delete from memory_cue where tenant_id = $1 and memory_id = any($2::uuid[])", [tenantId, frontier]);
       for (const r of frontier) {
         removed.push(r);
         await appendEvent(q, { tenantId, actorId, op: r === id ? "forget" : "cascade_forget", recordId: r, detail: { reason: reason ?? null, root: id } });
@@ -374,14 +657,16 @@ export class Memories {
   async mind(person: Viewer, raw: MindInput = {}): Promise<MindMemory[]> {
     const input = MindInput.parse(raw);
     return this.db.query<MindMemory>(
-      `with tsq as (select case when $3 = '' then null else websearch_to_tsquery('english', $3) end as q)
+      `with tsq as (${anyWord(3)})
        select ${MIND_COLUMNS}
        from memory_record m cross join tsq
        join audience a on a.id = m.audience_id
        where m.tenant_id = $1 and m.status <> 'tombstoned' and ${VISIBLE_TO_PERSON}
          and ($4::text[] is null or m.kind = any($4::text[]))
          and ($5::text[] is null or m.status = any($5::text[]))
-         and (tsq.q is null or m.search @@ tsq.q)
+         and (tsq.q is null or m.search @@ tsq.q
+           or exists (select 1 from memory_trace t where t.memory_id = m.id and t.search @@ tsq.q)
+           or exists (select 1 from memory_cue c where c.memory_id = m.id and c.origin <> 'observed' and c.search @@ tsq.q))
        order by coalesce(ts_rank(m.search, tsq.q), 0) desc, m.recorded_at desc
        limit $6 offset $7`,
       [person.tenantId, person.id, input.query.trim(), input.kinds ?? null, input.statuses ?? null, input.limit, input.offset],
@@ -429,7 +714,7 @@ export class Memories {
       "select id from memory_record where tenant_id = $1 and derived_from && array[$2]::uuid[]",
       [person.tenantId, id],
     );
-    const [versions, derivedFrom, derivedInto, events] = await Promise.all([
+    const [versions, derivedFrom, derivedInto, events, traces, cues] = await Promise.all([
       visible(chain.map((r) => r.id)),
       visible(memory.derived_from),
       visible(derived.map((r) => r.id)),
@@ -437,8 +722,11 @@ export class Memories {
         "select seq, at, actor_id, op, detail from event_log where tenant_id = $1 and record_id = $2 order by seq",
         [person.tenantId, id],
       ),
+      // The memory passed the person's own check above. Nothing is hidden from them, so the content comes too.
+      this.tracesOf(this.db, person.tenantId, [id], true),
+      this.cuesOf(this.db, person.tenantId, [id]),
     ]);
-    return { memory, versions, derived_from: derivedFrom, derived_into: derivedInto, events };
+    return { memory, traces, cues: cues.map(({ dimension, value, origin }) => ({ dimension, value, origin })), versions, derived_from: derivedFrom, derived_into: derivedInto, events };
   }
 
   /** Owner review: every memory in the account, including candidates waiting for promotion. */
@@ -466,17 +754,27 @@ export class Memories {
     if (rows.length) await appendEvent(q, { tenantId, actorId, op: "supersede", recordId: oldId, detail: { by: newId } });
   }
 
-  /** Owner promotes a candidate (untrusted write) so agents can recall it. It replaces the memory it named only now. */
+  /** Owner promotes a candidate (an untrusted write, or a change to an agent's self). It replaces the memory it named only now. */
   async promote(tenantId: string, actorId: string, id: string) {
     await this.db.tx(async (q) => {
-      const rows = await q.query<{ supersedes: string | null }>(
+      const [m] = await q.query<{ supersedes: string | null; kind: MemoryKind; agent_id: string | null; audience_id: string }>(
         `update memory_record m set status = 'active', supersedes = null from memory_record old
-         where old.id = m.id and m.id = $1 and m.tenant_id = $2 and m.status = 'candidate' returning old.supersedes`,
+         where old.id = m.id and m.id = $1 and m.tenant_id = $2 and m.status = 'candidate'
+         returning old.supersedes, m.kind, m.agent_id, m.audience_id`,
         [id, tenantId],
       );
-      if (!rows.length) throw new NotFound();
+      if (!m) throw new NotFound();
       await appendEvent(q, { tenantId, actorId, op: "promote", recordId: id });
-      if (rows[0]!.supersedes) await this.supersede(q, tenantId, actorId, rows[0]!.supersedes, id);
+      if (m.supersedes) await this.supersede(q, tenantId, actorId, m.supersedes, id);
+      if (m.kind === "narrative") {
+        // An agent has one story per audience. The new one takes the place of the old.
+        const older = await q.query<{ id: string }>(
+          `select id from memory_record where tenant_id = $1 and kind = 'narrative' and status = 'active'
+             and agent_id = $2 and audience_id = $3 and id <> $4`,
+          [tenantId, m.agent_id, m.audience_id, id],
+        );
+        for (const o of older) await this.supersede(q, tenantId, actorId, o.id, id);
+      }
     });
   }
 
@@ -503,7 +801,12 @@ export class Memories {
       `select m.id, m.kind, m.status, m.content_text as content, m.payload, m.owner_id, m.agent_id, m.writer_id,
               m.valid_from, m.valid_to, m.recorded_at, m.superseded_by, m.source_type, m.source_trust,
               m.subject_ids, m.source_refs, m.classification, m.sensitive_tags, m.confidence, m.derived_from,
-              (select array_agg(am.principal_id) from audience_member am where am.audience_id = m.audience_id) as audience_member_ids
+              (select array_agg(am.principal_id) from audience_member am where am.audience_id = m.audience_id) as audience_member_ids,
+              coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'modality', t.modality, 'fidelity', t.fidelity, 'origin', t.origin,
+                  'content', t.content_text, 'locator', t.locator, 'derived_by', t.derived_by, 'captured_at', t.captured_at) order by t.position)
+                from memory_trace t where t.memory_id = m.id), '[]'::jsonb) as traces,
+              coalesce((select jsonb_agg(jsonb_build_object('dimension', c.dimension, 'value', c.value, 'origin', c.origin) order by c.dimension, lower(c.value))
+                from memory_cue c where c.memory_id = m.id), '[]'::jsonb) as cues
        from memory_record m where tenant_id = $1 and status <> 'tombstoned' order by recorded_at`,
       [tenantId],
     );

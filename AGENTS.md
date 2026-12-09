@@ -10,5 +10,4 @@ Read CONTRIBUTING.md. The short version:
 - Write every memory change and its `appendEvent` call in one transaction.
 - Schema changes go in a new file in `src/db/migrations/`.
 - Anything a person sees follows `docs/design.md`. Colours come from `design/tokens.json`; run `npm run design` after changing it. The design skills are in `.claude/skills/`.
-- Anything a person sees follows `docs/design.md`. Colours come from `design/tokens.json`; run `npm run design` after changing it. The design skills are in `.claude/skills/`.
 - Commits: lowercase Conventional Commits.

@@ -107,7 +107,7 @@ export const STATES = {
 export const FIDELITIES = {
   verbatim: { name: "Exact words", science: "verbatim trace", says: "Kept as it was said or written." },
   gist: { name: "Gist", science: "gist trace", says: "The meaning, not the wording." },
-  pointer: { name: "Pointer", science: "transactive memory", says: "Not held here. This is where it is." },
+  pointer: { name: "Where to find it", science: "transactive memory", says: "Not held here." },
 };
 
 export const SOURCES = {

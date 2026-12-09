@@ -43,6 +43,7 @@ main { padding: 2rem; }
 .page.narrow { max-width: 680px; }
 .lede { color: var(--muted); font-size: 1.05rem; margin: 0 0 1.25rem; max-width: 60ch; }
 .muted { color: var(--muted); }
+p.muted { font: 14.5px/1.5 var(--sans); }
 .err { color: var(--bad); min-height: 1.2em; font: 14px var(--sans); }
 .note { background: var(--raised); padding: 0.6rem 0.9rem; border-radius: 6px; }
 section { margin: 2.25rem 0; }
@@ -152,6 +153,7 @@ mark { background: var(--raised); color: var(--ink); padding: 0 0.2em; text-deco
 .versions li + li, .events li + li { margin-top: 4px; }
 .events li { display: block; font: 14px var(--sans); }
 .versions li.here { border-left-color: var(--ink); }
+.traces .knot-meta b { color: var(--ink); font-weight: 500; }
 .trace-text { font-family: var(--serif); white-space: pre-wrap; }
 .act { margin: 1rem 0; }
 .act summary { cursor: pointer; font: 15px var(--sans); color: var(--accent); min-height: 44px; display: inline-flex; align-items: center; }

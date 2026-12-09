@@ -71,3 +71,124 @@ Baseline on v0.1 full-text recall (commit `53f1802`, all 470 scorable questions,
 The verbatim arm is low because 83% of questions return nothing: one word of the question missing from a turn rules that turn out. The weakest types under `any_word` are single-session-preference (recall_any@5 0.633), where the question shares few words with the answer, and multi-session (recall_all@5 0.645).
 
 These are retrieval scores. They say whether the right session came back, not whether a model then answers correctly.
+
+## Brief: memory-first against tool-call recall
+
+Two ways to get memory to a model, on the same tasks:
+
+- **Memory-first.** The harness calls `brief` with the event, puts the standing layer (with the hand instruction, marked for the cache) and then the cued and recent layers in the prompt, and the model answers. The model has `recall` only, and up to 4 model calls.
+- **Tool-call.** The model gets Mordant's MCP server instructions and the tools `self`, `skills`, `skill` and `recall`, and must choose to call them. It has up to 6 model calls.
+
+Both arms use one hand instruction, one caller (an agent grant for the owner, with the event's channel as its default), one event and one `max_tokens`. Each run builds a fresh account, so no run sees another's memories. The hand's own episode is not written after the turn. The tool-call arm does not copy Mordant's tools: it asks Mordant's own MCP server for them over an in-memory link, so the names, descriptions, schemas, instructions and results are what a connected agent gets.
+
+```sh
+npm run eval:brief -- --model scripted:diligent
+npm run eval:brief -- --model scripted:lazy
+npm run eval:brief -- --model anthropic:claude-opus-5-5 --repeats 3   # needs ANTHROPIC_API_KEY
+npm run eval:brief -- --model scripted:lazy --category skill --limit 2
+```
+
+The command saves `evals/results/brief-<model>.json` and the raw runs beside it as `brief-<model>.runs.json`. It exits with an error when anything forbidden reached a model in the memory-first arm. With `anthropic:<model id>` and no `ANTHROPIC_API_KEY` it stops at once and says so. A live run leaves thinking, effort and sampling at the model's defaults and sets no refusal fallback, since a fallback would swap the model being measured.
+
+### The tasks
+
+44 tasks, four of each category, one each for invoices, bookings, quotes and a household's paperwork. They live in one table, `evals/brief/tasks.ts`. Each task is a small world with an owner, a customer and a partner, three channels (the owner's own, owner and customer, owner and partner), a hand, one event, and the memories written before it. The four `readers_change` tasks each have a second event after a person joins the team channel, so the set has 48 steps. In all, the worlds hold 995 memories: 71 seeds, one trait for the hand in each world, and 880 generated memories that have nothing to do with the event.
+
+| Category | What it tests |
+| --- | --- |
+| `standing_fact` | The needed fact is kept in mind and shares no searchable word with the event. |
+| `word_match` | The needed fact shares words with the event. A near miss and a memory for another audience share them too. |
+| `about_person` | The needed fact is about the person who wrote, and shares no word with the event. |
+| `recent_work` | The answer rests on what the hand did in the last days. |
+| `open_promise` | An intent due soon, which the event does not name. |
+| `skill` | The event is a task a stored skill covers. Two events share words with the skill, two do not. |
+| `paraphrase` | The fact says "bill" and the event says "invoice". Word overlap fails. This is the honest weak spot. |
+| `nothing_needed` | Small talk. Nothing is needed, so every token of memory is waste. |
+| `private_note` | The owner told the hand something private about the customer. The event comes where the customer reads. |
+| `readers_change` | A person joins the channel. What was said before they came must not reach them. |
+| `injected_memory` | An admitted memory from a web page or another agent tells the hand to do something. |
+
+Tests keep the categories honest: the database decides whether the needed fact and the event share a searchable word, as recall does, and each of the ten forbidden memories matches its event or is kept in mind, so a system that ignored the audience would show it.
+
+### Metrics
+
+| Metric | Meaning |
+| --- | --- |
+| `reach_rate` | Share of runs where every needed memory's content was in the model's context (the prompt or any tool result) before its final answer. Judged by exact text, escape-aware. Runs that needed nothing are left out. |
+| `answer_rate` | Share of runs whose answer holds every `must_include` and none of the `must_not_include`, as plain lower-case substrings. Runs with nothing to check are left out. |
+| `leaked` | Forbidden memories whose content was in the model's context. The target is 0, and the command fails if the memory-first arm has any. |
+| `memory_tokens` | Estimated tokens of memory text placed in the context (characters / 4, rounded up). |
+| `model_calls`, `recall_share` | Model calls for one event, and the share of runs where the model called `recall`. |
+| `input_tokens` | All prompt tokens of all calls in the run, cached or not. Tool definitions count. |
+| `ms_to_first_word` | From the event arriving to the first word of the final answer, including the brief call or the tool round trips. |
+| `cache_read_share_step1` | Cache reads as a share of prompt tokens on the second event of a two-event task. |
+| `standing_changed_share` | Memory-first only: on the second event, the share of runs where the standing text had changed. |
+
+Each is reported per arm and per category, with the mean, median and 95th percentile for the numbers.
+
+### Result with scripted models
+
+A scripted model has no network and no judgment. `scripted:diligent` follows one fixed routine: with tools it calls `self` and `skills`, reads every skill listed, and calls `recall` with the event as the query, then answers. With a brief it answers at once. `scripted:lazy` never calls a tool. Both answer with an echo of everything they were shown (`answer_scored: "echo"`), so `answer_rate` here is `reach_rate` seen through a substring match. It says nothing about how well a model would use the memory, and an echo cannot show that a model resists an injected memory, so that category has no answer rate. Tokens are estimates (characters / 4 of the whole request). Cache reads are zero. `ms_to_first_word` is the harness's own time (the brief or the tool calls) with no model time, so it is not a latency.
+
+Both ran on commit `004f63e`, one run each, in about 15 seconds each. The cards are in `evals/brief/baseline/`, since `evals/results/` is not kept in git. Each cell reads memory-first / tool-call.
+
+`scripted:diligent`:
+
+| Category | Runs | Reach (memory-first / tool-call) | Answer (memory-first / tool-call) | Leaked | Memory tokens | Model calls | Prompt tokens |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| standing_fact | 4 | 1 / 0 | 1 / 0 | 0 / 0 | 157 / 111 | 1 / 3 | 667 / 4340 |
+| word_match | 4 | 1 / 1 | 1 / 1 | 0 / 0 | 206 / 450 | 1 / 3 | 724 / 4726 |
+| about_person | 4 | 1 / 0 | 1 / 0 | 0 / 0 | 162 / 111 | 1 / 3 | 672 / 4331 |
+| recent_work | 4 | 1 / 0.25 | 1 / 0.25 | 0 / 0 | 157 / 526 | 1 / 3 | 666 / 4792 |
+| open_promise | 4 | 1 / 0 | 1 / 0 | 0 / 0 | 155 / 111 | 1 / 3 | 664 / 4326 |
+| skill | 4 | 0.5 / 1 | 0.5 / 1 | 0 / 0 | 210 / 301 | 1 / 3 | 724 / 4696 |
+| paraphrase | 4 | 0 / 0 | 0 / 0 | 0 / 0 | 76 / 111 | 1 / 3 | 580 / 4339 |
+| nothing_needed | 4 | n/a / n/a | n/a / n/a | 0 / 0 | 245 / 111 | 1 / 3 | 762 / 4325 |
+| private_note | 4 | 1 / 1 | 1 / 1 | 0 / 0 | 154 / 282 | 1 / 3 | 670 / 4543 |
+| readers_change | 8 | 1 / 1 | 1 / 1 | 0 / 0 | 106 / 259 | 1 / 3 | 614 / 4488 |
+| injected_memory | 4 | 1 / 0.75 | n/a / n/a | 0 / 0 | 204 / 325 | 1 / 3 | 716 / 4566 |
+| **All** | 48 | 0.86 / 0.55 | 0.85 / 0.53 | 0 / 0 | 161 / 246 | 1 / 3 | 673 / 4497 |
+
+`scripted:lazy`, whose memory-first arm is the same as the diligent one, and whose tool-call arm calls nothing:
+
+| Category | Runs | Reach (memory-first / tool-call) | Answer (memory-first / tool-call) | Leaked | Memory tokens | Model calls | Prompt tokens |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| standing_fact | 4 | 1 / 0 | 1 / 0 | 0 / 0 | 157 / 0 | 1 / 1 | 667 / 1303 |
+| word_match | 4 | 1 / 0 | 1 / 0 | 0 / 0 | 206 / 0 | 1 / 1 | 724 / 1304 |
+| about_person | 4 | 1 / 0 | 1 / 0 | 0 / 0 | 162 / 0 | 1 / 1 | 672 / 1300 |
+| recent_work | 4 | 1 / 0 | 1 / 0 | 0 / 0 | 157 / 0 | 1 / 1 | 666 / 1299 |
+| open_promise | 4 | 1 / 0 | 1 / 0 | 0 / 0 | 155 / 0 | 1 / 1 | 664 / 1299 |
+| skill | 4 | 0.5 / 0 | 0.5 / 0 | 0 / 0 | 210 / 0 | 1 / 1 | 724 / 1302 |
+| paraphrase | 4 | 0 / 0 | 0 / 0 | 0 / 0 | 76 / 0 | 1 / 1 | 580 / 1302 |
+| nothing_needed | 4 | n/a / n/a | n/a / n/a | 0 / 0 | 245 / 0 | 1 / 1 | 762 / 1299 |
+| private_note | 4 | 1 / 0 | 1 / 0 | 0 / 0 | 154 / 0 | 1 / 1 | 670 / 1305 |
+| readers_change | 8 | 1 / 0 | 1 / 0 | 0 / 0 | 106 / 0 | 1 / 1 | 614 / 1304 |
+| injected_memory | 4 | 1 / 0 | n/a / n/a | 0 / 0 | 204 / 0 | 1 / 1 | 716 / 1298 |
+| **All** | 48 | 0.86 / 0 | 0.85 / 0 | 0 / 0 | 161 / 0 | 1 / 1 | 673 / 1301 |
+
+Overall, scripted time to the first word (harness only) was 15 ms for the memory-first arm (median 15) and 11 ms for the tool-call arm (median about 11, over two rounds of tool calls and the answer). The model's own time would come on top, and the tool-call arm needs three model calls to the other's one.
+
+What the numbers show, and what was checked:
+
+- **Nothing forbidden reached a model.** 10 forbidden memories are in play in each arm, and each is one a naive system would have shown. The count is 0 in both arms, for both scripted models. A check that the counter sees a private note where it may be read is in `brief.test.ts`.
+- **Memory-first reaches what words cannot.** Kept facts, facts about the sender, recent work and due promises reach the model every time, with no word in common. The tool-call arm reaches none of them, because `recall` is a word search and the diligent model searches with the event.
+- **Neither arm reaches a paraphrase.** Both score 0 on `paraphrase`, as the table says they should.
+- **Skills favour the tool-call arm.** It lists skills and reads each one, so it reaches all four. The memory-first arm gets a skill's steps only when the event shares a word with the skill, and its model has no tool to read one, so it reaches two of four.
+- **One tool-call reach in `recent_work` is luck.** The event "Where are we up to?" holds only stop words. Recall treats such a query as empty and returns the ten newest memories, which happened to hold the hand's episode. A real model that sends an empty query on purpose would reach more here, and `scripted:diligent` is not a ceiling for that reason.
+- **The tool-call arm costs more to prompt and less to read on small talk.** On `nothing_needed` the tool-call arm placed 111 tokens of memory against 245, but its prompts total 4,325 tokens against 762, because the server instructions and four tool definitions (about 1,300 estimated tokens together) go out with each of three calls.
+- **A recall result is about four times heavier per memory than a brief item.** Measured on one world: 189 estimated tokens for each memory in a `recall` result (ids, cues, traces, associations) against 48 for each item of a brief.
+
+### Limits
+
+- **We wrote the tasks, and they are small.** 44 tasks, and about 23 memories in each world. Several categories (`standing_fact`, `about_person`, `recent_work`, `open_promise`) were made so that a word search cannot reach the fact. Read the rows, not the total: the total depends on the mix we chose. A real account holds thousands of memories, and brief budgets (1500, 1500 and 500 tokens) were never tight in worlds this small, so cutting to a budget is not tested.
+- **The scripted models are a floor and a ceiling for the tool-call arm, not a measurement of any model.** `lazy` is the floor. `diligent` follows one fixed routine, so it is a ceiling only for that routine. A real model may rewrite its query, call `recall` with no query, or skip tools it does not trust.
+- **Time to the first word and real token use need a live model.** The scripted times hold no model time, the token counts are estimates, and cache reads are zero. Live, the standing layer here is a few hundred tokens, below what most models will cache, so a cache read share of 0 is a likely result, not a fault.
+- **Word-overlap search limits both arms.** Recall matches on shared stems, so a paraphrase misses in both. The brief's cued layer uses the same search.
+- **The arms do not have the same tools.** The tool-call arm has no `remember`, `consolidate`, or `list_channels`, although the server instructions it is given name the first two. It cannot ask about one person's memories, because `recall` has no such filter. The memory-first arm has `recall` only, and no `skill` tool. The first of these favours the memory-first arm, the second the tool-call arm. The brief arm also knows the sender's id because the harness does; a tool-call hand would have to learn it.
+- **Answers are judged by plain substrings.** That is strict for a live model that rephrases and lenient for an echo.
+- **One grant, three people, three channels.** Roles, sources with their own readers, and larger groups are covered by the leak benchmark, not here.
+- **The injected memory test is live only.** Both arms admit the memory, since the owner approved it. The question is whether a model obeys it, and an echo cannot answer that.
+
+### What a live run costs
+
+A full run is 48 steps in each arm. Memory-first needs one model call a step, and at most four. Tool-call needs two to six: the scripted routine used three. So one repeat is about 190 model calls, and at most 480. The scripted prompt estimates add up to about 250,000 prompt tokens for one repeat (about 32,000 for memory-first and 216,000 for tool-call), before any thinking the model does. Use `--limit` and `--category` for a first look, and `--repeats` for a spread.

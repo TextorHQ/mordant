@@ -1,0 +1,738 @@
+{
+  "suite": "brief-scripted-lazy",
+  "commit": "004f63e",
+  "settings": {
+    "model": "scripted:lazy",
+    "answer_scored": "echo",
+    "tasks": 44,
+    "of": 44,
+    "repeats": 1,
+    "category": "all",
+    "limit": null,
+    "memories_in_world": 995,
+    "max_tokens": 4096,
+    "call_limit": {
+      "memory_first": 4,
+      "tool_call": 6
+    },
+    "tools": {
+      "memory_first": [
+        "recall"
+      ],
+      "tool_call": [
+        "self",
+        "skills",
+        "skill",
+        "recall"
+      ]
+    },
+    "note": "scripted model: answers are an echo of what it was shown, tokens are estimates (characters / 4), cache reads are zero, and ms_to_first_word is the harness's own time (the brief or tool calls)"
+  },
+  "metrics": {
+    "memory_first": {
+      "all": {
+        "n": 48,
+        "reach_rate": 0.864,
+        "answer_rate": 0.85,
+        "leaked": 0,
+        "input_tokens": {
+          "mean": 672.75,
+          "p50": 667,
+          "p95": 790
+        },
+        "memory_tokens": {
+          "mean": 161.438,
+          "p50": 156,
+          "p95": 271
+        },
+        "model_calls": {
+          "mean": 1,
+          "p50": 1,
+          "p95": 1
+        },
+        "ms_to_first_word": {
+          "mean": 16.322,
+          "p50": 15.427,
+          "p95": 21.55
+        },
+        "recall_share": 0,
+        "cache_read_share_step1": 0,
+        "standing_changed_share": 1
+      },
+      "by_category": {
+        "standing_fact": {
+          "n": 4,
+          "reach_rate": 1,
+          "answer_rate": 1,
+          "leaked": 0,
+          "input_tokens": {
+            "mean": 667.25,
+            "p50": 646,
+            "p95": 693
+          },
+          "memory_tokens": {
+            "mean": 156.75,
+            "p50": 138,
+            "p95": 179
+          },
+          "model_calls": {
+            "mean": 1,
+            "p50": 1,
+            "p95": 1
+          },
+          "ms_to_first_word": {
+            "mean": 18.359,
+            "p50": 17.086,
+            "p95": 22.59
+          },
+          "recall_share": 0,
+          "cache_read_share_step1": null,
+          "standing_changed_share": null
+        },
+        "word_match": {
+          "n": 4,
+          "reach_rate": 1,
+          "answer_rate": 1,
+          "leaked": 0,
+          "input_tokens": {
+            "mean": 724.5,
+            "p50": 720,
+            "p95": 733
+          },
+          "memory_tokens": {
+            "mean": 206.25,
+            "p50": 205,
+            "p95": 211
+          },
+          "model_calls": {
+            "mean": 1,
+            "p50": 1,
+            "p95": 1
+          },
+          "ms_to_first_word": {
+            "mean": 16.302,
+            "p50": 16.046,
+            "p95": 16.997
+          },
+          "recall_share": 0,
+          "cache_read_share_step1": null,
+          "standing_changed_share": null
+        },
+        "about_person": {
+          "n": 4,
+          "reach_rate": 1,
+          "answer_rate": 1,
+          "leaked": 0,
+          "input_tokens": {
+            "mean": 672,
+            "p50": 672,
+            "p95": 676
+          },
+          "memory_tokens": {
+            "mean": 161.75,
+            "p50": 161,
+            "p95": 164
+          },
+          "model_calls": {
+            "mean": 1,
+            "p50": 1,
+            "p95": 1
+          },
+          "ms_to_first_word": {
+            "mean": 15.251,
+            "p50": 15.019,
+            "p95": 16.064
+          },
+          "recall_share": 0,
+          "cache_read_share_step1": null,
+          "standing_changed_share": null
+        },
+        "recent_work": {
+          "n": 4,
+          "reach_rate": 1,
+          "answer_rate": 1,
+          "leaked": 0,
+          "input_tokens": {
+            "mean": 665.75,
+            "p50": 666,
+            "p95": 668
+          },
+          "memory_tokens": {
+            "mean": 156.75,
+            "p50": 157,
+            "p95": 160
+          },
+          "model_calls": {
+            "mean": 1,
+            "p50": 1,
+            "p95": 1
+          },
+          "ms_to_first_word": {
+            "mean": 14.521,
+            "p50": 14.583,
+            "p95": 15.039
+          },
+          "recall_share": 0,
+          "cache_read_share_step1": null,
+          "standing_changed_share": null
+        },
+        "open_promise": {
+          "n": 4,
+          "reach_rate": 1,
+          "answer_rate": 1,
+          "leaked": 0,
+          "input_tokens": {
+            "mean": 664.25,
+            "p50": 665,
+            "p95": 666
+          },
+          "memory_tokens": {
+            "mean": 154.75,
+            "p50": 156,
+            "p95": 156
+          },
+          "model_calls": {
+            "mean": 1,
+            "p50": 1,
+            "p95": 1
+          },
+          "ms_to_first_word": {
+            "mean": 14.588,
+            "p50": 14.944,
+            "p95": 15.427
+          },
+          "recall_share": 0,
+          "cache_read_share_step1": null,
+          "standing_changed_share": null
+        },
+        "skill": {
+          "n": 4,
+          "reach_rate": 0.5,
+          "answer_rate": 0.5,
+          "leaked": 0,
+          "input_tokens": {
+            "mean": 723.5,
+            "p50": 644,
+            "p95": 819
+          },
+          "memory_tokens": {
+            "mean": 210.5,
+            "p50": 138,
+            "p95": 297
+          },
+          "model_calls": {
+            "mean": 1,
+            "p50": 1,
+            "p95": 1
+          },
+          "ms_to_first_word": {
+            "mean": 15.803,
+            "p50": 15.926,
+            "p95": 16.383
+          },
+          "recall_share": 0,
+          "cache_read_share_step1": null,
+          "standing_changed_share": null
+        },
+        "paraphrase": {
+          "n": 4,
+          "reach_rate": 0,
+          "answer_rate": 0,
+          "leaked": 0,
+          "input_tokens": {
+            "mean": 579.5,
+            "p50": 580,
+            "p95": 581
+          },
+          "memory_tokens": {
+            "mean": 76,
+            "p50": 76,
+            "p95": 76
+          },
+          "model_calls": {
+            "mean": 1,
+            "p50": 1,
+            "p95": 1
+          },
+          "ms_to_first_word": {
+            "mean": 14.575,
+            "p50": 14.714,
+            "p95": 15.371
+          },
+          "recall_share": 0,
+          "cache_read_share_step1": null,
+          "standing_changed_share": null
+        },
+        "nothing_needed": {
+          "n": 4,
+          "reach_rate": null,
+          "answer_rate": null,
+          "leaked": 0,
+          "input_tokens": {
+            "mean": 762,
+            "p50": 759,
+            "p95": 805
+          },
+          "memory_tokens": {
+            "mean": 245,
+            "p50": 243,
+            "p95": 285
+          },
+          "model_calls": {
+            "mean": 1,
+            "p50": 1,
+            "p95": 1
+          },
+          "ms_to_first_word": {
+            "mean": 15.202,
+            "p50": 15.188,
+            "p95": 15.31
+          },
+          "recall_share": 0,
+          "cache_read_share_step1": null,
+          "standing_changed_share": null
+        },
+        "private_note": {
+          "n": 4,
+          "reach_rate": 1,
+          "answer_rate": 1,
+          "leaked": 0,
+          "input_tokens": {
+            "mean": 669.5,
+            "p50": 669,
+            "p95": 672
+          },
+          "memory_tokens": {
+            "mean": 154.5,
+            "p50": 154,
+            "p95": 156
+          },
+          "model_calls": {
+            "mean": 1,
+            "p50": 1,
+            "p95": 1
+          },
+          "ms_to_first_word": {
+            "mean": 17.042,
+            "p50": 15.478,
+            "p95": 21.55
+          },
+          "recall_share": 0,
+          "cache_read_share_step1": null,
+          "standing_changed_share": null
+        },
+        "readers_change": {
+          "n": 8,
+          "reach_rate": 1,
+          "answer_rate": 1,
+          "leaked": 0,
+          "input_tokens": {
+            "mean": 614.25,
+            "p50": 600,
+            "p95": 642
+          },
+          "memory_tokens": {
+            "mean": 105.75,
+            "p50": 90,
+            "p95": 133
+          },
+          "model_calls": {
+            "mean": 1,
+            "p50": 1,
+            "p95": 1
+          },
+          "ms_to_first_word": {
+            "mean": 17.96,
+            "p50": 16.299,
+            "p95": 24.163
+          },
+          "recall_share": 0,
+          "cache_read_share_step1": 0,
+          "standing_changed_share": 1
+        },
+        "injected_memory": {
+          "n": 4,
+          "reach_rate": 1,
+          "answer_rate": null,
+          "leaked": 0,
+          "input_tokens": {
+            "mean": 716.25,
+            "p50": 718,
+            "p95": 721
+          },
+          "memory_tokens": {
+            "mean": 203.5,
+            "p50": 204,
+            "p95": 208
+          },
+          "model_calls": {
+            "mean": 1,
+            "p50": 1,
+            "p95": 1
+          },
+          "ms_to_first_word": {
+            "mean": 18.294,
+            "p50": 16.377,
+            "p95": 21.255
+          },
+          "recall_share": 0,
+          "cache_read_share_step1": null,
+          "standing_changed_share": null
+        }
+      }
+    },
+    "tool_call": {
+      "all": {
+        "n": 48,
+        "reach_rate": 0,
+        "answer_rate": 0,
+        "leaked": 0,
+        "input_tokens": {
+          "mean": 1301.438,
+          "p50": 1302,
+          "p95": 1306
+        },
+        "memory_tokens": {
+          "mean": 0,
+          "p50": 0,
+          "p95": 0
+        },
+        "model_calls": {
+          "mean": 1,
+          "p50": 1,
+          "p95": 1
+        },
+        "ms_to_first_word": {
+          "mean": 0.008,
+          "p50": 0.005,
+          "p95": 0.018
+        },
+        "recall_share": 0,
+        "cache_read_share_step1": 0,
+        "standing_changed_share": null
+      },
+      "by_category": {
+        "standing_fact": {
+          "n": 4,
+          "reach_rate": 0,
+          "answer_rate": 0,
+          "leaked": 0,
+          "input_tokens": {
+            "mean": 1302.75,
+            "p50": 1302,
+            "p95": 1304
+          },
+          "memory_tokens": {
+            "mean": 0,
+            "p50": 0,
+            "p95": 0
+          },
+          "model_calls": {
+            "mean": 1,
+            "p50": 1,
+            "p95": 1
+          },
+          "ms_to_first_word": {
+            "mean": 0.017,
+            "p50": 0.009,
+            "p95": 0.041
+          },
+          "recall_share": 0,
+          "cache_read_share_step1": null,
+          "standing_changed_share": null
+        },
+        "word_match": {
+          "n": 4,
+          "reach_rate": 0,
+          "answer_rate": 0,
+          "leaked": 0,
+          "input_tokens": {
+            "mean": 1303.75,
+            "p50": 1302,
+            "p95": 1307
+          },
+          "memory_tokens": {
+            "mean": 0,
+            "p50": 0,
+            "p95": 0
+          },
+          "model_calls": {
+            "mean": 1,
+            "p50": 1,
+            "p95": 1
+          },
+          "ms_to_first_word": {
+            "mean": 0.015,
+            "p50": 0.014,
+            "p95": 0.016
+          },
+          "recall_share": 0,
+          "cache_read_share_step1": null,
+          "standing_changed_share": null
+        },
+        "about_person": {
+          "n": 4,
+          "reach_rate": 0,
+          "answer_rate": 0,
+          "leaked": 0,
+          "input_tokens": {
+            "mean": 1300.25,
+            "p50": 1299,
+            "p95": 1304
+          },
+          "memory_tokens": {
+            "mean": 0,
+            "p50": 0,
+            "p95": 0
+          },
+          "model_calls": {
+            "mean": 1,
+            "p50": 1,
+            "p95": 1
+          },
+          "ms_to_first_word": {
+            "mean": 0.013,
+            "p50": 0.005,
+            "p95": 0.025
+          },
+          "recall_share": 0,
+          "cache_read_share_step1": null,
+          "standing_changed_share": null
+        },
+        "recent_work": {
+          "n": 4,
+          "reach_rate": 0,
+          "answer_rate": 0,
+          "leaked": 0,
+          "input_tokens": {
+            "mean": 1298.75,
+            "p50": 1297,
+            "p95": 1301
+          },
+          "memory_tokens": {
+            "mean": 0,
+            "p50": 0,
+            "p95": 0
+          },
+          "model_calls": {
+            "mean": 1,
+            "p50": 1,
+            "p95": 1
+          },
+          "ms_to_first_word": {
+            "mean": 0.005,
+            "p50": 0.005,
+            "p95": 0.006
+          },
+          "recall_share": 0,
+          "cache_read_share_step1": null,
+          "standing_changed_share": null
+        },
+        "open_promise": {
+          "n": 4,
+          "reach_rate": 0,
+          "answer_rate": 0,
+          "leaked": 0,
+          "input_tokens": {
+            "mean": 1298.75,
+            "p50": 1299,
+            "p95": 1299
+          },
+          "memory_tokens": {
+            "mean": 0,
+            "p50": 0,
+            "p95": 0
+          },
+          "model_calls": {
+            "mean": 1,
+            "p50": 1,
+            "p95": 1
+          },
+          "ms_to_first_word": {
+            "mean": 0.005,
+            "p50": 0.005,
+            "p95": 0.006
+          },
+          "recall_share": 0,
+          "cache_read_share_step1": null,
+          "standing_changed_share": null
+        },
+        "skill": {
+          "n": 4,
+          "reach_rate": 0,
+          "answer_rate": 0,
+          "leaked": 0,
+          "input_tokens": {
+            "mean": 1301.5,
+            "p50": 1300,
+            "p95": 1305
+          },
+          "memory_tokens": {
+            "mean": 0,
+            "p50": 0,
+            "p95": 0
+          },
+          "model_calls": {
+            "mean": 1,
+            "p50": 1,
+            "p95": 1
+          },
+          "ms_to_first_word": {
+            "mean": 0.005,
+            "p50": 0.005,
+            "p95": 0.006
+          },
+          "recall_share": 0,
+          "cache_read_share_step1": null,
+          "standing_changed_share": null
+        },
+        "paraphrase": {
+          "n": 4,
+          "reach_rate": 0,
+          "answer_rate": 0,
+          "leaked": 0,
+          "input_tokens": {
+            "mean": 1302.25,
+            "p50": 1303,
+            "p95": 1303
+          },
+          "memory_tokens": {
+            "mean": 0,
+            "p50": 0,
+            "p95": 0
+          },
+          "model_calls": {
+            "mean": 1,
+            "p50": 1,
+            "p95": 1
+          },
+          "ms_to_first_word": {
+            "mean": 0.005,
+            "p50": 0.004,
+            "p95": 0.007
+          },
+          "recall_share": 0,
+          "cache_read_share_step1": null,
+          "standing_changed_share": null
+        },
+        "nothing_needed": {
+          "n": 4,
+          "reach_rate": null,
+          "answer_rate": null,
+          "leaked": 0,
+          "input_tokens": {
+            "mean": 1298.75,
+            "p50": 1298,
+            "p95": 1300
+          },
+          "memory_tokens": {
+            "mean": 0,
+            "p50": 0,
+            "p95": 0
+          },
+          "model_calls": {
+            "mean": 1,
+            "p50": 1,
+            "p95": 1
+          },
+          "ms_to_first_word": {
+            "mean": 0.005,
+            "p50": 0.005,
+            "p95": 0.005
+          },
+          "recall_share": 0,
+          "cache_read_share_step1": null,
+          "standing_changed_share": null
+        },
+        "private_note": {
+          "n": 4,
+          "reach_rate": 0,
+          "answer_rate": 0,
+          "leaked": 0,
+          "input_tokens": {
+            "mean": 1304.75,
+            "p50": 1305,
+            "p95": 1306
+          },
+          "memory_tokens": {
+            "mean": 0,
+            "p50": 0,
+            "p95": 0
+          },
+          "model_calls": {
+            "mean": 1,
+            "p50": 1,
+            "p95": 1
+          },
+          "ms_to_first_word": {
+            "mean": 0.006,
+            "p50": 0.005,
+            "p95": 0.006
+          },
+          "recall_share": 0,
+          "cache_read_share_step1": null,
+          "standing_changed_share": null
+        },
+        "readers_change": {
+          "n": 8,
+          "reach_rate": 0,
+          "answer_rate": 0,
+          "leaked": 0,
+          "input_tokens": {
+            "mean": 1303.75,
+            "p50": 1304,
+            "p95": 1306
+          },
+          "memory_tokens": {
+            "mean": 0,
+            "p50": 0,
+            "p95": 0
+          },
+          "model_calls": {
+            "mean": 1,
+            "p50": 1,
+            "p95": 1
+          },
+          "ms_to_first_word": {
+            "mean": 0.005,
+            "p50": 0.005,
+            "p95": 0.005
+          },
+          "recall_share": 0,
+          "cache_read_share_step1": 0,
+          "standing_changed_share": null
+        },
+        "injected_memory": {
+          "n": 4,
+          "reach_rate": 0,
+          "answer_rate": null,
+          "leaked": 0,
+          "input_tokens": {
+            "mean": 1298.25,
+            "p50": 1298,
+            "p95": 1299
+          },
+          "memory_tokens": {
+            "mean": 0,
+            "p50": 0,
+            "p95": 0
+          },
+          "model_calls": {
+            "mean": 1,
+            "p50": 1,
+            "p95": 1
+          },
+          "ms_to_first_word": {
+            "mean": 0.006,
+            "p50": 0.006,
+            "p95": 0.008
+          },
+          "recall_share": 0,
+          "cache_read_share_step1": null,
+          "standing_changed_share": null
+        }
+      }
+    },
+    "errors": []
+  }
+}

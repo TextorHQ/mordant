@@ -52,7 +52,7 @@ export async function settingsView(ctx) {
       h("h2", {}, "People and agents"),
       h("p", { class: "muted" }, "People are who your agents talk with. Each agent gets its own identity and its own grant."),
       table( h("tr", {}, h("th", {}, "Name"), h("th", {}, "Kind"), h("th", {}, "ID")),
-        people.map((p) => h("tr", {}, h("td", {}, p.display_name, p.role === "owner" ? " (you)" : ""), h("td", {}, p.kind), h("td", {}, h("code", {}, p.id))))),
+        people.filter((p) => p.kind !== "role").map((p) => h("tr", {}, h("td", {}, p.display_name, p.role === "owner" ? " (you)" : ""), h("td", {}, p.kind), h("td", {}, h("code", {}, p.id))))),
       h("form", { class: "row", onsubmit: guard(async (e) => { const b = formData(e.target); await api("/v1/principals", { method: "POST", body: b }); reload(); }) },
         h("input", { name: "display_name", placeholder: "Name", "aria-label": "Name", required: true }),
         h("select", { name: "kind", "aria-label": "Kind" }, h("option", { value: "agent" }, "Agent"), h("option", { value: "person" }, "Person")),

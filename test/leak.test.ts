@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Ctx } from "../src/context.js";
-import { Forbidden, NotFound, type Caller } from "../src/domain.js";
+import { BadRequest, Forbidden, NotFound, type Caller } from "../src/domain.js";
 import { verifyLedger } from "../src/services/ledger.js";
 import { testContext, world } from "./helpers.js";
 
@@ -269,5 +269,78 @@ describe("recall by plain question", () => {
     const m = await ctx.memories.remember(w.caller, { channel_id: w.ch.private, kind: "fact", content: "The quarterly zebra report is due." });
     expect(ids(await recall(w.caller, w.ch.private, `"zebra" -report & | !`))).toContain(m.id);
     expect(ids(await recall(w.caller, w.ch.private, "the of and")).length).toBeGreaterThan(0);
+  });
+});
+
+describe("role rule: an audience covers a person who holds a role it names, now", () => {
+  let rc: Ctx;
+  let r: Awaited<ReturnType<typeof world>>;
+  beforeAll(async () => {
+    rc = await testContext();
+    r = await world(rc);
+  });
+  afterAll(() => rc.db.close());
+
+  const role = (name: string, holders: string[] = []) =>
+    rc.accounts.createPrincipal(r.olivia, { kind: "role", displayName: name }).then(async (id) => {
+      await rc.accounts.setRoleHolders(r.olivia, id, holders);
+      return id;
+    });
+
+  describe("making roles", () => {
+    it("keeps a role of another tenant out of channels and holder sets, and a role out of every person's place", async () => {
+      const other = await testContext();
+      try {
+        const o = await world(other);
+        const foreign = await other.accounts.createPrincipal(o.olivia, { kind: "role", displayName: "Foreign" });
+        const mine = await role("Mine");
+        await expect(
+          rc.accounts.setChannelMembers(r.olivia, r.ch.group, [r.people.olivia, foreign]),
+        ).rejects.toBeInstanceOf(BadRequest);
+        await expect(rc.accounts.setRoleHolders(r.olivia, foreign, [r.people.alice])).rejects.toBeInstanceOf(NotFound);
+        await expect(rc.accounts.setRoleHolders(r.olivia, mine, [o.people.alice])).rejects.toBeInstanceOf(BadRequest);
+        // A role is not a person: it cannot hold a role, be a grant's person, or stand in for a person in a channel that takes only people.
+        await expect(rc.accounts.setRoleHolders(r.olivia, mine, [mine])).rejects.toBeInstanceOf(BadRequest);
+        await expect(rc.accounts.setRoleHolders(r.olivia, r.people.alice, [r.people.bob])).rejects.toBeInstanceOf(NotFound);
+        await expect(rc.accounts.setRoleHolders(r.olivia, mine, [r.agent])).rejects.toBeInstanceOf(BadRequest);
+        await expect(
+          rc.accounts.issueGrant(r.olivia, { agentId: r.agent, personId: mine, details: {} }),
+        ).rejects.toBeInstanceOf(BadRequest);
+        await expect(rc.accounts.setChannelMembers(r.olivia, r.ch.alice, [r.people.olivia, mine])).rejects.toBeInstanceOf(BadRequest);
+        await expect(rc.accounts.createChannel(r.olivia, { name: "x", kind: "public", memberIds: [mine] })).rejects.toBeInstanceOf(BadRequest);
+        await expect(rc.accounts.createChannel(r.olivia, { name: "y", kind: "direct", memberIds: [mine] })).rejects.toBeInstanceOf(BadRequest);
+        await expect(rc.accounts.createChannel(r.olivia, { name: "z", kind: "group", memberIds: [mine] })).resolves.toBeTruthy();
+      } finally {
+        await other.db.close();
+      }
+    });
+
+    it("lists a role's holders, and does not count roles against the plan", async () => {
+      const limited = await testContext({ MORDANT_MODE: "hosted" });
+      try {
+        const l = await world(limited);
+        // The free plan allows 5 people (Olivia, Alice, Bob, Carol and one more) and 3 agents.
+        for (let i = 0; i < 4; i++) await limited.accounts.createPrincipal(l.olivia, { kind: "role", displayName: `Role ${i}` });
+        const id = await limited.accounts.createPrincipal(l.olivia, { kind: "role", displayName: "Last" });
+        await limited.accounts.setRoleHolders(l.olivia, id, [l.people.bob, l.people.alice]);
+        const listed = await limited.accounts.listPrincipals(l.olivia);
+        expect((listed.find((p: any) => p.id === id) as any).holder_ids).toEqual([l.people.alice, l.people.bob].sort());
+        expect((listed.find((p: any) => p.id === l.people.alice) as any).holder_ids).toBeNull();
+        await expect(limited.accounts.createPrincipal(l.olivia, { kind: "person", displayName: "Fifth" })).resolves.toBeTruthy();
+        await expect(limited.accounts.createPrincipal(l.olivia, { kind: "person", displayName: "Sixth" })).rejects.toThrow(/allows 5 persons/);
+      } finally {
+        await limited.db.close();
+      }
+    });
+
+    it("writes role_holders_set to the ledger, and the chain still verifies", async () => {
+      const id = await role("Ledgered", [r.people.carol, r.people.bob]);
+      const [e] = await rc.db.query<{ detail: { role_id: string; holders: string[] } }>(
+        "select detail from event_log where tenant_id = $1 and op = 'role_holders_set' and detail->>'role_id' = $2",
+        [r.olivia.tenantId, id],
+      );
+      expect(e!.detail.holders).toEqual([r.people.bob, r.people.carol].sort());
+      expect(await verifyLedger(rc.db, r.olivia.tenantId)).toBeNull();
+    });
   });
 });

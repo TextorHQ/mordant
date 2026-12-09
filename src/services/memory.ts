@@ -420,7 +420,7 @@ export class Memories {
       if (t!.n >= plan.maxMemories) throw new LimitReached(`the ${plan.name} plan holds ${plan.maxMemories} memories`);
 
       if (input.subject_ids.length) {
-        const found = await q.query("select id from principal where tenant_id = $1 and id = any($2::uuid[])", [caller.tenantId, input.subject_ids]);
+        const found = await q.query("select id from principal where tenant_id = $1 and kind <> 'role' and id = any($2::uuid[])", [caller.tenantId, input.subject_ids]);
         if (found.length !== new Set(input.subject_ids).size) throw new BadRequest("unknown subject_ids");
       }
 

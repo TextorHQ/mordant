@@ -7,6 +7,7 @@ import {
 import { hashPassword, newToken, sha256, verifyPassword } from "./crypto.js";
 import { appendEvent } from "./ledger.js";
 import { lockTenantPlan } from "./plans.js";
+import { inChannel } from "./roles.js";
 
 const SESSION_DAYS = 30;
 const DUMMY_HASH = "scrypt$AAAAAAAAAAAAAAAAAAAAAA$" + "A".repeat(86);
@@ -135,14 +136,16 @@ export class Accounts {
     return r?.n ?? 0;
   }
 
-  /** Adds a person (a contact the agent talks with) or an agent to the tenant. */
-  async createPrincipal(actor: Person, input: { kind: "person" | "agent"; displayName: string }) {
+  /** Adds a person (a contact the agent talks with), an agent or a role to the tenant. Roles are not counted against the plan. */
+  async createPrincipal(actor: Person, input: { kind: "person" | "agent" | "role"; displayName: string }) {
     requireAdmin(actor);
     return this.db.tx(async (q) => {
       const plan = await lockTenantPlan(q, actor.tenantId);
-      const limit = input.kind === "agent" ? plan.maxAgents : plan.maxPeople;
-      if ((await this.countPrincipals(q, actor.tenantId, input.kind)) >= limit) {
-        throw new LimitReached(`the ${plan.name} plan allows ${limit} ${input.kind}s`);
+      if (input.kind !== "role") {
+        const limit = input.kind === "agent" ? plan.maxAgents : plan.maxPeople;
+        if ((await this.countPrincipals(q, actor.tenantId, input.kind)) >= limit) {
+          throw new LimitReached(`the ${plan.name} plan allows ${limit} ${input.kind}s`);
+        }
       }
       const [p] = await q.query<{ id: string }>(
         "insert into principal (tenant_id, kind, display_name) values ($1, $2, $3) returning id",
@@ -154,9 +157,40 @@ export class Accounts {
 
   async listPrincipals(actor: Person) {
     return this.db.query(
-      "select id, kind, display_name, role, email, created_at from principal where tenant_id = $1 order by created_at",
+      `select p.id, p.kind, p.display_name, p.role, p.email, p.created_at,
+              case when p.kind = 'role'
+                then coalesce((select array_agg(h.principal_id order by h.principal_id) from role_holder h where h.role_id = p.id), '{}')
+              end as holder_ids
+       from principal p where p.tenant_id = $1 order by p.created_at`,
       [actor.tenantId],
     );
+  }
+
+  /**
+   * Replaces who holds a role. A holder recalls everything the role's audiences already hold, old memories
+   * included, so this is the one act that widens what a person can see of the past.
+   */
+  async setRoleHolders(actor: Person, roleId: string, personIds: string[]) {
+    requireAdmin(actor);
+    const unique = [...new Set(personIds)].sort();
+    await this.db.tx(async (q) => {
+      const [r] = await q.query("select 1 from principal where id = $1 and tenant_id = $2 and kind = 'role'", [roleId, actor.tenantId]);
+      if (!r) throw new NotFound();
+      const valid = await q.query(
+        "select id from principal where tenant_id = $1 and kind = 'person' and id = any($2::uuid[])",
+        [actor.tenantId, unique],
+      );
+      if (valid.length !== unique.length) throw new BadRequest("every holder must be a person in this account");
+      await q.query("delete from role_holder where role_id = $1 and not (principal_id = any($2::uuid[]))", [roleId, unique]);
+      await q.query(
+        `insert into role_holder (tenant_id, role_id, principal_id) select $1, $2, unnest($3::uuid[])
+         on conflict (role_id, principal_id) do nothing`,
+        [actor.tenantId, roleId, unique],
+      );
+      await appendEvent(q, {
+        tenantId: actor.tenantId, actorId: actor.id, op: "role_holders_set", detail: { role_id: roleId, holders: unique },
+      });
+    });
   }
 
   private async createChannelIn(q: Queryable, tenantId: string, name: string, kind: ChannelKind, members: string[]) {
@@ -164,17 +198,21 @@ export class Accounts {
       "insert into channel (tenant_id, name, kind) values ($1, $2, $3) returning id",
       [tenantId, name, kind],
     );
-    await this.setMembersIn(q, tenantId, c!.id, members);
+    await this.setMembersIn(q, tenantId, c!.id, kind, members);
     return c!.id;
   }
 
-  private async setMembersIn(q: Queryable, tenantId: string, channelId: string, members: string[]) {
+  private async setMembersIn(q: Queryable, tenantId: string, channelId: string, kind: ChannelKind, members: string[]) {
     const unique = [...new Set(members)];
+    // A role stands for whoever holds it, so it may sit only in a channel meant for many people.
+    const roleOk = kind === "group" || kind === "org";
     const valid = await q.query<{ id: string }>(
-      "select id from principal where tenant_id = $1 and kind = 'person' and id = any($2::uuid[])",
-      [tenantId, unique],
+      "select id from principal where tenant_id = $1 and (kind = 'person' or (kind = 'role' and $3::boolean)) and id = any($2::uuid[])",
+      [tenantId, unique, roleOk],
     );
-    if (valid.length !== unique.length) throw new BadRequest("every channel member must be a person in this account");
+    if (valid.length !== unique.length) {
+      throw new BadRequest(roleOk ? "every channel member must be a person or a role in this account" : "every channel member must be a person in this account");
+    }
     await q.query("delete from channel_member where channel_id = $1", [channelId]);
     for (const id of unique) {
       await q.query("insert into channel_member (channel_id, principal_id) values ($1, $2)", [channelId, id]);
@@ -198,7 +236,7 @@ export class Accounts {
       const [c] = await q.query<{ kind: ChannelKind }>("select kind from channel where id = $1 and tenant_id = $2", [channelId, actor.tenantId]);
       if (!c) throw new NotFound();
       checkChannelSize(c.kind, new Set(memberIds).size);
-      await this.setMembersIn(q, actor.tenantId, channelId, memberIds);
+      await this.setMembersIn(q, actor.tenantId, channelId, c.kind, memberIds);
       await appendEvent(q, {
         tenantId: actor.tenantId, actorId: actor.id, op: "channel_members_set",
         detail: { channel_id: channelId, members: [...new Set(memberIds)].sort() },
@@ -216,7 +254,7 @@ export class Accounts {
               coalesce(array_agg(m.principal_id) filter (where m.principal_id is not null), '{}') as member_ids
        from channel c left join channel_member m on m.channel_id = c.id
        where c.tenant_id = $1
-         and ($2::uuid is null or exists (select 1 from channel_member x where x.channel_id = c.id and x.principal_id = $2))
+         and ($2::uuid is null or ${inChannel("c.id", "$2::uuid")})
        group by c.id order by c.created_at`,
       [caller.tenantId, caller.agentId ? caller.personId : null],
     );
@@ -233,7 +271,7 @@ export class Accounts {
       for (const pid of new Set(input.principalIds)) {
         await q.query(
           `insert into resource_access (tenant_id, resource_server, resource_id, principal_id)
-           select $1, $2, $3, id from principal where id = $4 and tenant_id = $1`,
+           select $1, $2, $3, id from principal where id = $4 and tenant_id = $1 and kind <> 'role'`,
           [actor.tenantId, input.resourceServer, input.resourceId, pid],
         );
       }
@@ -262,8 +300,7 @@ export class Accounts {
       if (ps.find((p) => p.id === personId)?.kind !== "person") throw new BadRequest("personId must be a person");
       if (input.defaultChannelId) {
         const [m] = await q.query(
-          `select 1 from channel_member m join channel c on c.id = m.channel_id
-           where m.channel_id = $1 and m.principal_id = $2 and c.tenant_id = $3`,
+          `select 1 from channel c where c.id = $1 and c.tenant_id = $3 and ${inChannel("c.id", "$2::uuid")}`,
           [input.defaultChannelId, personId, actor.tenantId],
         );
         if (!m) throw new BadRequest("the person must be a member of the default channel");

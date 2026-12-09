@@ -7,6 +7,7 @@ import { requireAdmin, type Accounts, type Person } from "./accounts.js";
 import { fetchClientDocument } from "./client-document.js";
 import { newToken, sha256 } from "./crypto.js";
 import { appendEvent } from "./ledger.js";
+import { inChannel } from "./roles.js";
 
 /** An error the OAuth endpoints answer with, by its RFC 6749 code. */
 export class OAuthError extends Error {
@@ -239,8 +240,8 @@ export class OAuth {
     const input = Approval.parse(raw);
     const { request, client } = await this.describe(input.request);
     const [own] = await this.db.query<{ id: string }>(
-      `select c.id from channel c join channel_member m on m.channel_id = c.id
-       where c.tenant_id = $1 and c.kind = 'owner_only' and m.principal_id = $2 order by c.created_at limit 1`,
+      `select c.id from channel c
+       where c.tenant_id = $1 and c.kind = 'owner_only' and ${inChannel("c.id", "$2::uuid")} order by c.created_at limit 1`,
       [person.tenantId, person.id],
     );
     let agentId = input.agent_id;

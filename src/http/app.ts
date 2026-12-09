@@ -82,6 +82,8 @@ export function createApp(ctx: Ctx) {
         scriptSrc: ["'self'"],
         styleSrc: ["'self'", "'unsafe-inline'"],
         imgSrc: ["'self'", "data:", "blob:"],
+        // A person's own sound or video is fetched with their token and played from memory.
+        mediaSrc: ["'self'", "blob:"],
         connectSrc: ["'self'"],
         frameAncestors: ["'none'"],
         formAction: ["'self'"],
@@ -178,6 +180,7 @@ export function createApp(ctx: Ctx) {
       mode: ctx.config.mode,
       signup_open: await ctx.accounts.signupAllowed(),
       billing_enabled: ctx.billing.enabled,
+      media_max_bytes: ctx.config.mediaMaxBytes,
     }),
   );
 

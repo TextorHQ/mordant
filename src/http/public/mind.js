@@ -1,6 +1,6 @@
 // The mind: walk through every memory you may see, in any state, or ask for one.
 import { weave } from "./weave.js";
-import { api, CUE_ORIGINS, CUES, day, FAMILIES, familyOf, FIDELITIES, guard, h, knot, KINDS, SOURCES, STATES, stateWord, stitch, time, when } from "./ui.js";
+import { api, CUE_ORIGINS, CUES, day, FAMILIES, familyOf, FIDELITIES, FILES, fill, guard, h, knot, KINDS, size, SOURCES, STATES, stateWord, stitch, time, when } from "./ui.js";
 
 const WRITABLE = ["episode", "fact", "intent"];
 const STATE_FILTERS = [
@@ -106,11 +106,30 @@ export async function memoryView(ctx, id, params = new URLSearchParams()) {
   );
 
   // Part one, under the gist: the other forms the memory is kept in.
+  // A file is fetched with the person's token and shown from memory. A picture is shown whole, with the gist as its
+  // text alternative. Sound and video wait to be asked for, and then get the browser's own player.
+  const file = (t) => {
+    const get = () => api(`/v1/mind/${m.id}/traces/${t.id}/file`, { blob: true }).then((b) => URL.createObjectURL(b));
+    const type = t.media.mime.split("/")[0];
+    const box = h("div", { class: "trace-file" });
+    const err = h("span", { class: "err", role: "alert" });
+    if (type === "image") {
+      get().then((src) => fill(box, h("img", { src, alt: m.content })), (x) => fill(box, h("span", { class: "muted" }, `The picture could not be shown: ${x.message}`)));
+      return box;
+    }
+    const playable = type === "audio" || type === "video";
+    fill(box, h("button", { type: "button", class: "ghost", onclick: guard(err, async () => {
+      const src = await get();
+      if (playable) return fill(box, h(type, { src, controls: true, "aria-label": m.content }));
+      h("a", { href: src, download: `${FILES[t.modality].toLowerCase()}-${t.id.slice(0, 8)}` }).click();
+    }) }, playable ? `Load it (${size(t.media.bytes)})` : `Save it (${t.media.mime}, ${size(t.media.bytes)})`), err);
+    return box;
+  };
   const traceList = traces.map((t) =>
     h("div", { class: "trace" },
-      h("span", { class: "knot-meta" }, h("b", {}, FIDELITIES[t.fidelity]?.name ?? t.fidelity), " ", h("small", {}, FIDELITIES[t.fidelity]?.science),
-        t.modality === "text" ? "" : ` · ${t.modality}`, t.origin === "derived" ? ` · made later by ${t.derived_by}` : ""),
-      t.fidelity === "pointer"
+      h("span", { class: "knot-meta" }, h("b", {}, t.media ? FILES[t.modality] : FIDELITIES[t.fidelity]?.name ?? t.fidelity), " ", h("small", {}, FIDELITIES[t.fidelity]?.science),
+        t.modality === "text" || t.media ? "" : ` · ${t.modality}`, t.origin === "derived" ? ` · made later by ${t.derived_by}` : ""),
+      t.media ? file(t) : t.fidelity === "pointer"
         ? h("span", { class: "trace-place" }, FIDELITIES.pointer.says, " ", h("code", {}, `${t.locator.resource_server}:${t.locator.resource_id}${t.locator.anchor ? ` § ${t.locator.anchor}` : ""}`))
         : h("span", { class: "trace-text" }, t.content)));
 

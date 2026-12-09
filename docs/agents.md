@@ -103,6 +103,22 @@ A memory's `content` is its gist: what it means. `remember` also takes `traces`,
 
 `recall` returns each memory's gist and a list of its traces without their content. Set `verbatim: true` to get the content. An agent should quote a person only from a verbatim trace. If there is none, it should give the meaning and say it does not have the exact words.
 
+### Pictures, sound and files
+
+A trace can be the thing itself: an `image`, `audio`, `video`, `screen` or `document` file. Store one only when a person handed it to you in the session. Never record one on your own.
+
+A file does not fit in an MCP tool call, so send the memory over HTTP as `multipart/form-data` to `POST /v1/memories`, with your agent token. Put the memory as JSON in a part named `memory`, and the file of trace N (counted from 0) in a part named `trace.N`:
+
+```sh
+curl -X POST "$MORDANT_URL/v1/memories" -H "Authorization: Bearer $MORDANT_TOKEN" \
+  -F 'memory={"kind":"episode","content":"Dana drew the garden beds on the whiteboard.","traces":[{"modality":"image","fidelity":"verbatim","consent_ref":"Dana attached it to her message of 9 Dec"}]}' \
+  -F 'trace.0=@whiteboard.png;type=image/png'
+```
+
+- A file trace is `verbatim` and has no `content`. Say what it shows in the memory's `content`: that gist is what search reads and what a person who cannot see the picture is told.
+- `consent_ref` says how a person handed you the file. An agent's file is refused without it.
+- `recall` lists a file trace with its `media` (type, size and hash), never its bytes. Fetch them with `GET /v1/memories/{memory_id}/traces/{trace_id}/file?channel_id=…`. That read passes the same check as recall, for the same viewers, and is logged.
+
 ### The situation
 
 `remember` takes `cues`: the situation the memory was formed in.

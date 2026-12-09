@@ -1,5 +1,5 @@
 // Ramble: say what is on your mind and keep it. Each ramble is stored whole, as an episode.
-import { api, day, fill, guard, h, knot, KINDS, time } from "./ui.js";
+import { api, day, fill, guard, h, knot, KINDS, modalityOf, size, time } from "./ui.js";
 
 const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
 
@@ -34,6 +34,22 @@ export async function rambleView(ctx) {
   });
   const where = h("select", { "aria-label": "Who was there" },
     mine.map((c) => h("option", { value: c.id, selected: c.id === justMe?.id }, c.kind === "owner_only" ? "Just me" : c.name)));
+
+  // A person can hand over the thing itself with their words: a picture, a sound, a file. It is kept as it is.
+  const { media_max_bytes: most } = await api("/v1/meta");
+  let files = [];
+  const fileList = h("ul", { class: "files", "aria-live": "polite" });
+  const drawFiles = () => fill(fileList, files.map((f) => h("li", {}, `${f.name}, ${size(f.size)}`,
+    h("button", { type: "button", class: "ghost", onclick: () => { files = files.filter((x) => x !== f); drawFiles(); } }, "Leave it out"))));
+  const picker = h("input", { type: "file", multiple: true, hidden: true, onchange: () => {
+    err.textContent = "";
+    const all = [...files, ...picker.files];
+    picker.value = "";
+    if (all.reduce((n, f) => n + f.size, 0) > most) return void (err.textContent = `This server keeps at most ${size(most)} with one ramble.`);
+    files = all.slice(0, 10);
+    drawFiles();
+  } });
+  const attach = h("button", { type: "button", class: "ghost", onclick: () => picker.click() }, "Add a picture, sound or file");
 
   let listening = null;
   const mic = Recognition
@@ -70,9 +86,20 @@ export async function rambleView(ctx) {
 
   const form = h("form", { class: "ramble", onsubmit: guard(err, async () => {
       listening?.stop();
-      const made = await api("/v1/memories", { method: "POST", body: { content: text.value.trim(), kind: "episode", channel_id: where.value, source_type: "user_stated", payload: { mode: "ramble" },
+      const memory = { content: text.value.trim(), kind: "episode", channel_id: where.value, source_type: "user_stated", payload: { mode: "ramble" },
         // A ramble is the person's own words, so it is kept as a verbatim trace too. Consolidation can then find the gist and still quote it.
-        traces: [{ modality: "text", fidelity: "verbatim", origin: "perceived", content: text.value.trim() }] } });
+        traces: [{ modality: "text", fidelity: "verbatim", origin: "perceived", content: text.value.trim() },
+          // Each file is a trace of its own, sent beside the memory in the part named after its place.
+          ...files.map((f) => ({ modality: modalityOf(f.type), fidelity: "verbatim", origin: "perceived" }))] };
+      let body = memory;
+      if (files.length) {
+        body = new FormData();
+        body.set("memory", JSON.stringify(memory));
+        files.forEach((f, i) => body.set(`trace.${i + 1}`, f));
+      }
+      const made = await api("/v1/memories", { method: "POST", body });
+      files = [];
+      drawFiles();
       text.value = "";
       text.focus();
       await drawKept(made.id);
@@ -82,8 +109,11 @@ export async function rambleView(ctx) {
     h("div", { class: "row" },
       h("button", {}, "Keep it"),
       mic,
+      attach,
+      picker,
       mine.length > 1 ? h("label", { class: "inline" }, "Who was there ", where) : "",
     ),
+    fileList,
     err,
   );
 

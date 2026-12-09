@@ -16,8 +16,14 @@ export const WORLD_KINDS = ["episode", "fact", "intent"] as const satisfies read
 export const SELF_KINDS = ["trait", "adaptation", "narrative"] as const satisfies readonly MemoryKind[];
 export const isSelfKind = (k: MemoryKind): k is (typeof SELF_KINDS)[number] => (SELF_KINDS as readonly MemoryKind[]).includes(k);
 
-/** Kinds the API accepts. Belief, schema and skill arrive with consolidation (see ROADMAP.md). */
-export const WRITABLE_KINDS = [...WORLD_KINDS, ...SELF_KINDS] as const satisfies readonly MemoryKind[];
+/**
+ * How to do something. An agent proposes a skill and a person approves it, because a skill is
+ * instructions the agent will later follow. Skills are read with `skills` and `skill`, not `recall`.
+ */
+export const SKILL_KINDS = ["skill"] as const satisfies readonly MemoryKind[];
+
+/** Kinds the API accepts. Belief and schema arrive later (see ROADMAP.md). */
+export const WRITABLE_KINDS = [...WORLD_KINDS, ...SELF_KINDS, ...SKILL_KINDS] as const satisfies readonly MemoryKind[];
 
 export const CLASSIFICATIONS = ["public", "internal", "confidential", "restricted"] as const;
 export type Classification = (typeof CLASSIFICATIONS)[number];

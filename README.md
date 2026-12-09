@@ -24,7 +24,7 @@ Read the docs at <https://docs.mordant.app/>.
 - **Audit.** Every change goes to a hash-chained ledger. Every recall logs who asked, who would see the answer, and a hash of exactly what was returned.
 - **No lock-in.** Export everything as JSON at any time. Point any MCP client at it.
 
-Memory kinds follow how people sort memory: `episode` (what happened), `fact` (claims, with time validity and supersession) and `intent` (commitments) today, with `belief`, `schema`, `skill`, `trait`, `adaptation` and `narrative` on the roadmap.
+Memory kinds follow how people sort memory: `episode` (what happened), `fact` (claims, with time validity and supersession), `intent` (commitments), the agent's self (`trait`, `adaptation`, `narrative`) and `skill` (how to do something, kept as a `SKILL.md` that Claude, Codex and ChatGPT can read) today, with `belief` and `schema` on the roadmap.
 
 ## Run it yourself
 

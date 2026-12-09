@@ -1,13 +1,14 @@
 import { z } from "zod";
 import type { Db, Queryable } from "../db/index.js";
 import {
-  BadRequest, CLASSIFICATIONS, Forbidden, LimitReached, MEMORY_KINDS, NotFound, SELF_KINDS, SourceRef, SOURCE_TYPES, WORLD_KINDS, WRITABLE_KINDS,
+  BadRequest, CLASSIFICATIONS, Forbidden, LimitReached, MEMORY_KINDS, NotFound, SELF_KINDS, SKILL_KINDS, SourceRef, SOURCE_TYPES, WORLD_KINDS, WRITABLE_KINDS,
   classificationRank, isSelfKind, landsAsCandidate, trustFor, type Action, type Caller, type ChannelKind, type Classification, type MemoryKind,
 } from "../domain.js";
 import { canonicalJson, sha256 } from "./crypto.js";
 import { appendEvent } from "./ledger.js";
 import { memoryMediaStore, plainMime, plainName, takes, type MediaFile, type MediaInfo, type MediaStore } from "./media.js";
 import { lockTenantPlan } from "./plans.js";
+import { SkillDescription, SkillInput, SkillName, skillMd, skillOf, type Skill } from "./skill.js";
 
 export const POLICY_VERSION = "2026-12-04.audience-sources-grant.v1";
 
@@ -105,7 +106,8 @@ export const RememberInput = z.object({
   kind: z.enum(WRITABLE_KINDS).default("episode")
     .describe(
       "episode: what happened. fact: a claim about the world (may supersede an older fact). intent: a commitment or reminder. " +
-      "trait, adaptation, narrative: a proposal about who you are (see the `self` tool). The person approves it before it counts.",
+      "trait, adaptation, narrative: a proposal about who you are (see the `self` tool). The person approves it before it counts. " +
+      "skill: how to do something, with `skill` set. `content` is its description: what it does and when to use it. The person approves it before any agent can use it.",
     ),
   channel_id: ChannelId,
   classification: z.enum(CLASSIFICATIONS).optional(),
@@ -135,6 +137,14 @@ export const RememberInput = z.object({
   cues: z.array(CueInput).max(30).default([])
     .refine((cues) => cues.filter((c) => c.dimension === "feeling").length <= 1, "a memory has one feeling")
     .describe("The situation the memory was formed in: where, when, what was going on, why, how, and what was sensed and felt. Add the ones you know."),
+  skill: SkillInput.optional().describe("For kind skill only: the skill's name and its instructions."),
+}).superRefine((m, ctx) => {
+  const issue = (message: string) => ctx.addIssue({ code: "custom", message });
+  if ((m.kind === "skill") !== (m.skill !== undefined)) issue("a skill, and only a skill, comes with `skill`: its name and instructions");
+  if (m.kind !== "skill") return;
+  if (!SkillDescription.safeParse(m.content).success) issue("a skill's content is its description: at most 1024 characters");
+  // A skill is kept as one file. Anything it needs goes in its instructions.
+  if (m.traces.length) issue("a skill takes no traces: its instructions are its one form");
 });
 export type RememberInput = z.input<typeof RememberInput>;
 
@@ -151,6 +161,14 @@ export const RecallInput = z.object({
 export type RecallInput = z.input<typeof RecallInput>;
 
 export const SelfInput = z.object({ channel_id: ChannelId });
+
+export const SkillsInput = z.object({
+  channel_id: ChannelId,
+  query: z.string().max(1_000).default("").describe("Words about the task at hand. Empty lists every skill, newest first."),
+});
+export type SkillsInput = z.input<typeof SkillsInput>;
+export const ReadSkillInput = z.object({ channel_id: ChannelId, name: SkillName.describe("The skill's name, from `skills`.") });
+export type ReadSkillInput = z.input<typeof ReadSkillInput>;
 
 export const ConsolidateInput = z.object({
   channel_id: ChannelId,
@@ -236,6 +254,8 @@ export type MindMemory = {
   derived_from: string[];
   subject_ids: string[];
   salience: number;
+  /** Set on a skill: the name of its file. */
+  skill_name: string | null;
   owner_id: string;
   agent_id: string | null;
   writer_id: string;
@@ -253,7 +273,7 @@ export const RECALL_DAYS = 50;
 
 const MIND_COLUMNS = `m.id, m.kind, m.status, m.content_text as content, m.payload, m.classification,
   m.source_type, m.source_trust, m.source_refs, m.recorded_at, m.valid_from, m.valid_to, m.superseded_by,
-  m.derived_from, m.subject_ids, m.salience, m.owner_id, m.agent_id, m.writer_id, m.confidence, m.recall_count, m.last_recalled_at,
+  m.derived_from, m.subject_ids, m.salience, m.skill_name, m.owner_id, m.agent_id, m.writer_id, m.confidence, m.recall_count, m.last_recalled_at,
   a.kind as audience_kind,
   (select array_agg(am.principal_id) from audience_member am where am.audience_id = m.audience_id) as audience_member_ids,
   (select coalesce(array_agg(to_char(d, 'YYYY-MM-DD') order by d), '{}') from (
@@ -357,9 +377,14 @@ export class Memories {
     const trust = trustFor(input.source_type, caller.agentId === null ? "person" : "agent");
     const self = isSelfKind(input.kind);
     if (self && !caller.agentId) throw new BadRequest(`a ${input.kind} describes an agent, so an agent proposes it`);
-    if (self && landsAsCandidate(trust)) throw new Forbidden("an agent's self is never built from untrusted sources");
-    // A change to who the agent is always waits for a person.
-    const status = self || landsAsCandidate(trust) ? "candidate" : "active";
+    // A change to who the agent is, or to what it will do unasked, always waits for a person.
+    // An agent follows a skill as instructions, so one it wrote counts only once a person has read it.
+    const proposal = self || (input.kind === "skill" && caller.agentId !== null);
+    const untrusted = new Forbidden(self ? "an agent's self is never built from untrusted sources" : "an agent never builds a skill from untrusted sources");
+    if (proposal && landsAsCandidate(trust)) throw untrusted;
+    const status = proposal || landsAsCandidate(trust) ? "candidate" : "active";
+    const content = input.skill ? SkillDescription.parse(input.content) : input.content;
+    const skillFile = input.skill ? skillMd(input.skill.name, content, input.skill.instructions) : null;
 
     // Each trace without words must come with its file, and each file must belong to such a trace.
     const media = new Map<number, { file: MediaFile; info: MediaInfo; consent: string }>();
@@ -415,7 +440,7 @@ export class Memories {
           [derivedFrom],
         );
         if (inputs.some((i) => i.audience_id !== audienceId)) throw new Forbidden("build a memory only from memories recorded with this same audience");
-        if (self && inputs.some((i) => i.source_trust === "t4_untrusted")) throw new Forbidden("an agent's self is never built from untrusted sources");
+        if (proposal && inputs.some((i) => i.source_trust === "t4_untrusted")) throw untrusted;
         for (const i of inputs) if (classificationRank(i.classification) > classificationRank(label)) label = i.classification;
         const refs = new Map([...input.source_refs, ...inputs.flatMap((i) => i.source_refs)].map((r) => [`${r.resource_server}\u0000${r.resource_id}`, r]));
         sourceRefs = [...refs.values()];
@@ -452,19 +477,29 @@ export class Memories {
         `insert into memory_record (
            tenant_id, owner_id, agent_id, writer_id, kind, status, content_text, payload,
            valid_from, valid_to, source_type, source_trust, content_hash,
-           audience_id, subject_ids, source_refs, classification, sensitive_tags, label, confidence, supersedes, derived_from)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::uuid[], $16, $17, $18::text[], $19, $20, $21, $22::uuid[])
+           audience_id, subject_ids, source_refs, classification, sensitive_tags, label, confidence, supersedes, derived_from, skill_name)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::uuid[], $16, $17, $18::text[], $19, $20, $21, $22::uuid[], $23)
          returning id, recorded_at`,
         [
           caller.tenantId, caller.personId, caller.agentId, caller.actorId,
-          input.kind, status, input.content, JSON.stringify(input.payload),
-          input.valid_from ?? null, input.valid_to ?? null, input.source_type, trust, sha256(input.content),
+          input.kind, status, content, JSON.stringify(input.payload),
+          input.valid_from ?? null, input.valid_to ?? null, input.source_type, trust, sha256(content),
           audienceId, input.subject_ids, JSON.stringify(sourceRefs), label, sensitiveTags,
           JSON.stringify({ confidentiality: [label], integrity: trust }), input.confidence ?? null,
-          status === "candidate" ? supersedes : null, derivedFrom,
+          status === "candidate" ? supersedes : null, derivedFrom, input.skill?.name ?? null,
         ],
       );
       const traces: { id: string; modality: string; fidelity: string; origin: string; content_hash: string; media?: MediaInfo; consent_ref?: string }[] = [];
+      if (skillFile) {
+        // The file is the skill's exact form. The server writes it, so it is always a valid SKILL.md.
+        const hash = sha256(skillFile);
+        const [row] = await q.query<{ id: string }>(
+          `insert into memory_trace (tenant_id, memory_id, modality, fidelity, origin, content_text, content_hash, position)
+           values ($1, $2, 'document', 'verbatim', 'perceived', $3, $4, 0) returning id`,
+          [caller.tenantId, m!.id, skillFile, hash],
+        );
+        traces.push({ id: row!.id, modality: "document", fidelity: "verbatim", origin: "perceived", content_hash: hash });
+      }
       for (const [position, t] of input.traces.entries()) {
         const held = media.get(position);
         const hash = held?.info.sha256 ?? sha256(t.content ?? canonicalJson(t.locator));
@@ -496,10 +531,12 @@ export class Memories {
       }
       // A candidate replaces nothing until its owner promotes it.
       if (supersedes && status === "active") await this.supersede(q, caller.tenantId, caller.actorId, supersedes, m!.id);
+      if (input.skill && status === "active") await this.retireSkillsNamed(q, caller.tenantId, caller.actorId, m!.id);
       await appendEvent(q, {
         tenantId: caller.tenantId, actorId: caller.actorId, op: "remember", recordId: m!.id,
         detail: {
           grant_id: caller.grantId, person_id: caller.personId, kind: input.kind, status, audience_id: audienceId,
+          ...(input.skill ? { skill_name: input.skill.name } : {}),
           channel_id: channel.id, classification: label, ...(derivedFrom.length ? { derived_from: derivedFrom } : {}),
           ...(traces.length ? { traces } : {}),
           ...(associated.length ? { associated_with: associated } : {}),
@@ -531,6 +568,8 @@ export class Memories {
       agentId?: string; ownerId?: string; unconsolidated?: boolean; audienceId?: string;
       /** Only memories formed in this situation. */
       cue?: { dimension: string; value: string };
+      /** Only the skill of this name. */
+      skillName?: string;
     },
   ): Promise<RecalledMemory[]> {
     const allowed: readonly MemoryKind[] = caller.details.kinds;
@@ -562,6 +601,7 @@ export class Memories {
          and ($10::uuid is null or m.owner_id = $10)
          and (not $11 or m.consolidated_at is null)
          and ($12::uuid is null or m.audience_id = $12)
+         and ($15::text is null or m.skill_name = $15)
          -- 1. audience
          and (
            a.kind = 'public'
@@ -580,7 +620,8 @@ export class Memories {
        order by score desc, m.recorded_at desc
        limit $8`,
       [caller.tenantId, kinds, channel.memberIds, opts.query.trim(), maxRank, publicOnly, opts.ids ?? null, opts.limit, opts.agentId ?? null,
-        opts.ownerId ?? null, opts.unconsolidated ?? false, opts.audienceId ?? null, opts.cue?.dimension ?? null, opts.cue?.value ?? null],
+        opts.ownerId ?? null, opts.unconsolidated ?? false, opts.audienceId ?? null, opts.cue?.dimension ?? null, opts.cue?.value ?? null,
+        opts.skillName ?? null],
     );
   }
 
@@ -723,6 +764,63 @@ export class Memories {
   }
 
   /**
+   * The skills of memories that have already passed admitted(), in the order given. Where two share a name
+   * (one learned with these people, one with a wider group), the first given stands: the newest, or the best match.
+   */
+  private async skillsOf(q: Queryable, tenantId: string, items: RecalledMemory[]): Promise<(Skill & { file: string })[]> {
+    if (!items.length) return [];
+    const rows = await q.query<{ id: string; name: string; file: string }>(
+      `select m.id, m.skill_name as name, t.content_text as file from memory_record m
+       join memory_trace t on t.memory_id = m.id and t.position = 0
+       where m.tenant_id = $1 and m.id = any($2::uuid[])`,
+      [tenantId, items.map((i) => i.id)],
+    );
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const named = new Map<string, Skill & { file: string }>();
+    for (const i of items) {
+      const r = byId.get(i.id);
+      if (r && !named.has(r.name)) named.set(r.name, { ...skillOf({ ...r, description: i.content, recorded_at: i.recorded_at }), file: r.file });
+    }
+    return [...named.values()];
+  }
+
+  /**
+   * What the agent knows how to do in this channel: each skill's name and description, not its instructions.
+   * Skills belong to the person, not to one agent, so every agent the person brings here reads the same ones.
+   * They pass the same recall rule as everything else.
+   */
+  async skills(caller: Caller, raw: SkillsInput = {}) {
+    this.requireAction(caller, "recall");
+    const input = SkillsInput.parse(raw);
+    return this.db.tx(async (q) => {
+      const channel = await this.channelFor(q, caller, input.channel_id);
+      const items = await this.admitted(q, caller, channel, { query: input.query, kinds: SKILL_KINDS, limit: 200 });
+      const skills = await this.skillsOf(q, caller.tenantId, items);
+      await this.logDecision(q, caller, channel, input.query || "(skills)", items.filter((i) => skills.some((s) => s.id === i.id)));
+      return { skills: skills.map(({ file: _file, ...s }) => s) };
+    });
+  }
+
+  /** One skill's file, by name. Missing and forbidden both answer "not found". Reading it counts as a use. */
+  async skill(caller: Caller, raw: ReadSkillInput) {
+    this.requireAction(caller, "recall");
+    const parsed = ReadSkillInput.safeParse(raw);
+    if (!parsed.success) throw new NotFound();
+    const input = parsed.data;
+    return this.db.tx(async (q) => {
+      const channel = await this.channelFor(q, caller, input.channel_id);
+      const items = await this.admitted(q, caller, channel, { query: "", kinds: SKILL_KINDS, skillName: input.name, limit: 1 });
+      const [skill] = await this.skillsOf(q, caller.tenantId, items);
+      if (!skill) throw new NotFound();
+      items[0]!.traces = await this.tracesOf(q, caller.tenantId, [skill.id], true);
+      await q.query("update memory_record set recall_count = recall_count + 1, last_recalled_at = now() where id = $1", [skill.id]);
+      await this.logDecision(q, caller, channel, `(skill ${input.name})`, items);
+      const { file, ...entry } = skill;
+      return { ...entry, content: file };
+    });
+  }
+
+  /**
    * One unreplayed episode of the caller's own, with the memories its words bring up. This is what a
    * thinker reads to consolidate a ramble right away. It is one read, and it is written down as one.
    */
@@ -815,7 +913,7 @@ export class Memories {
         // Erase the content and everything that describes it. Follow lineage both ways:
         // memories derived from it, and older versions it superseded.
         `update memory_record set status = 'tombstoned', content_text = '', payload = '{}', content_hash = '',
-                source_refs = '[]', subject_ids = '{}', sensitive_tags = '{}', label = '{}'
+                source_refs = '[]', subject_ids = '{}', sensitive_tags = '{}', label = '{}', skill_name = null
          where tenant_id = $1 and status <> 'tombstoned'
            and (id = any($2::uuid[]) or derived_from && $2::uuid[] or superseded_by = any($2::uuid[]))
          returning id`,
@@ -947,6 +1045,17 @@ export class Memories {
     if (rows.length) await appendEvent(q, { tenantId, actorId, op: "supersede", recordId: oldId, detail: { by: newId } });
   }
 
+  /** A person holds one skill of a name per audience. A newer one takes the place of the older, which stays as history. */
+  private async retireSkillsNamed(q: Queryable, tenantId: string, actorId: string, id: string) {
+    const older = await q.query<{ id: string }>(
+      `select o.id from memory_record o join memory_record n on n.id = $2
+       where o.tenant_id = $1 and o.kind = 'skill' and o.status = 'active' and o.id <> n.id
+         and o.audience_id = n.audience_id and o.owner_id = n.owner_id and o.skill_name = n.skill_name`,
+      [tenantId, id],
+    );
+    for (const o of older) await this.supersede(q, tenantId, actorId, o.id, id);
+  }
+
   /** Owner promotes a candidate (an untrusted write, or a change to an agent's self). It replaces the memory it named only now. */
   async promote(tenantId: string, actorId: string, id: string) {
     await this.db.tx(async (q) => {
@@ -968,6 +1077,7 @@ export class Memories {
         );
         for (const o of older) await this.supersede(q, tenantId, actorId, o.id, id);
       }
+      if (m.kind === "skill") await this.retireSkillsNamed(q, tenantId, actorId, id);
     });
   }
 
@@ -993,7 +1103,7 @@ export class Memories {
     return this.db.query(
       `select m.id, m.kind, m.status, m.content_text as content, m.payload, m.owner_id, m.agent_id, m.writer_id,
               m.valid_from, m.valid_to, m.recorded_at, m.superseded_by, m.source_type, m.source_trust,
-              m.subject_ids, m.source_refs, m.classification, m.sensitive_tags, m.confidence, m.derived_from,
+              m.subject_ids, m.source_refs, m.classification, m.sensitive_tags, m.confidence, m.derived_from, m.skill_name,
               (select array_agg(am.principal_id) from audience_member am where am.audience_id = m.audience_id) as audience_member_ids,
               coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'modality', t.modality, 'fidelity', t.fidelity, 'origin', t.origin,
                   'content', t.content_text, 'media', t.media, 'consent_ref', t.consent_ref, 'locator', t.locator, 'derived_by', t.derived_by, 'captured_at', t.captured_at) order by t.position)

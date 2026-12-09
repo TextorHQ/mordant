@@ -132,7 +132,18 @@ export async function memoryView(ctx, id, params = new URLSearchParams()) {
       act("Save it", (src) => h("a", { href: src, download: t.media.name ?? `${FILES[t.modality].toLowerCase()}-${t.id.slice(0, 8)}` }).click()), err);
     return box;
   };
-  const traceList = traces.map((t) =>
+  // A skill's one trace is its file. It is saved under the name agents look for, to go in a folder named after the skill.
+  const save = (t) => h("button", { type: "button", class: "plain", onclick: () => {
+    const src = URL.createObjectURL(new Blob([t.content], { type: "text/markdown" }));
+    h("a", { href: src, download: "SKILL.md" }).click();
+    URL.revokeObjectURL(src);
+  } }, "Save it");
+  const skillFile = (t) =>
+    h("div", { class: "trace" },
+      h("span", { class: "knot-meta" }, h("b", {}, "SKILL.md"), " ", h("small", {}, "Agent Skills format"), " · ", save(t)),
+      h("span", { class: "trace-text" }, t.content),
+      h("p", { class: "muted" }, "To use it outside Mordant, save it as ", h("code", {}, `${m.skill_name}/SKILL.md`), " in your agent's skills folder."));
+  const traceList = m.kind === "skill" ? traces.map(skillFile) : traces.map((t) =>
     h("div", { class: "trace" },
       h("span", { class: "knot-meta" }, h("b", {}, t.media ? FILES[t.modality] : FIDELITIES[t.fidelity]?.name ?? t.fidelity), " ", h("small", {}, FIDELITIES[t.fidelity]?.science),
         t.modality === "text" || t.media ? "" : ` · ${t.modality}`, t.origin === "derived" ? ` · made later by ${t.derived_by}` : ""),
@@ -198,10 +209,12 @@ export async function memoryView(ctx, id, params = new URLSearchParams()) {
   const promote = m.status === "candidate" && ctx.me.role !== "member"
     ? h("div", { class: "act" },
         h("button", { onclick: guard(err, async () => { await api(`/v1/admin/memories/${m.id}/promote`, { method: "POST" }); ctx.redraw(); }) },
-          ofSelf ? `Make it part of ${ctx.name(m.agent_id)}` : "Trust it"),
+          ofSelf ? `Make it part of ${ctx.name(m.agent_id)}` : m.kind === "skill" ? "Let agents use it" : "Trust it"),
         h("p", { class: "muted" }, ofSelf
           ? `${ctx.name(m.agent_id)} proposed this about itself. Once you agree, it reads this as part of who it is${m.kind === "narrative" ? ", in place of its story so far" : ""}.`
-          : "Agents will be able to recall it."))
+          : m.kind === "skill"
+            ? `${m.agent_id ? ctx.name(m.agent_id) : "An agent"} wrote this skill. Read it first: once you agree, your agents follow it when a task calls for it, in place of any older skill of this name.`
+            : "Agents will be able to recall it."))
     : "";
 
   const OPS = { remember: "Remembered", supersede: "Replaced", promote: "Trusted", forget: "Forgotten", cascade_forget: "Forgotten with its source" };
@@ -209,7 +222,7 @@ export async function memoryView(ctx, id, params = new URLSearchParams()) {
   return h("div", { class: "page narrow" },
     h("p", {}, h("a", { href: "#/mind" }, "← Mind")),
     h("article", { class: `memory f-${familyOf(m.kind)} s-${m.status}` },
-      h("p", { class: "knot-meta" }, KINDS[m.kind]?.name ?? m.kind, " · ", when(m.recorded_at), m.status === "active" ? "" : [" · ", stateWord(m.status)]),
+      h("p", { class: "knot-meta" }, KINDS[m.kind]?.name ?? m.kind, m.skill_name ? [" · ", h("code", {}, m.skill_name)] : "", " · ", when(m.recorded_at), m.status === "active" ? "" : [" · ", stateWord(m.status)]),
       h("p", { class: "content" }, m.content),
       traceList),
     m.superseded_by ? h("p", { class: "note" }, "A newer memory replaced this one. ", h("a", { href: `#/mind/${m.superseded_by}` }, "See what replaced it.")) : "",

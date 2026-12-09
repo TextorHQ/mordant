@@ -90,7 +90,7 @@ export async function settingsView(ctx) {
           const f = e.target;
           const out = await api("/v1/grants", { method: "POST", body: {
             agent_id: f.agent.value, default_channel_id: f.channel.value || undefined,
-            authorization_details: { actions: f.forget.checked ? ["recall", "remember", "forget"] : ["recall", "remember"], kinds: ["episode", "fact", "intent"], max_classification: f.max.value },
+            authorization_details: { actions: f.forget.checked ? ["recall", "remember", "forget"] : ["recall", "remember"], max_classification: f.max.value },
           } });
           const cfg = { mcpServers: { mordant: { type: "http", url: `${location.origin}/mcp`, headers: { Authorization: `Bearer ${out.token}` } } } };
           shownToken = [h("p", {}, h("b", {}, "Copy this now. It won't be shown again.")), h("pre", {}, out.token), h("p", { class: "muted" }, "MCP client config:"), h("pre", {}, JSON.stringify(cfg, null, 2))];

@@ -317,6 +317,12 @@ export function createApp(ctx: Ctx) {
   app.get("/v1/memories/:id/traces/:trace/file", authAny, async (c) =>
     fileResponse(c, await ctx.memories.media(c.get("caller"), { channel_id: c.req.query("channel_id"), memory_id: idParam(c), trace_id: idParam(c, "trace") })));
   app.get("/v1/self", authAny, async (c) => c.json(await ctx.memories.self(c.get("caller"), { channel_id: c.req.query("channel_id") })));
+  app.get("/v1/skills", authAny, async (c) => c.json(await ctx.memories.skills(c.get("caller"), { channel_id: c.req.query("channel_id"), query: c.req.query("query") })));
+  // One skill as a file. Saved as <name>/SKILL.md it is a skill folder that Claude, Codex and others load from disk.
+  app.get("/v1/skills/:name/SKILL.md", authAny, async (c) => {
+    const skill = await ctx.memories.skill(c.get("caller"), { channel_id: c.req.query("channel_id"), name: c.req.param("name") ?? "" });
+    return c.body(skill.content, 200, { "content-type": "text/markdown; charset=utf-8", "cache-control": "private, no-store" });
+  });
   app.post("/v1/consolidate", authAny, async (c) => c.json(await ctx.memories.consolidate(c.get("caller"), await c.req.json())));
   // Consolidation right after a ramble, by the server's own thinker when the operator has set one.
   app.get("/v1/reflect", authAny, (c) => c.json({ reader: ctx.reflection.reader }));

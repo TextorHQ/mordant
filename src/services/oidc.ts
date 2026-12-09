@@ -1,4 +1,5 @@
 import * as client from "openid-client";
+import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from "jose";
 import type { Db, Queryable } from "../db/index.js";
 import type { Config } from "../config.js";
 import { newToken, sha256 } from "./crypto.js";
@@ -8,6 +9,8 @@ import { LimitReached } from "../domain.js";
 const LOGIN_MINUTES = 10;
 const HANDOFF_SECONDS = 60;
 const SCOPE = "openid email profile org";
+/** The event a logout token must carry (OpenID Connect Back-Channel Logout 1.0). */
+const LOGOUT_EVENT = "http://schemas.openid.net/event/backchannel-logout";
 
 /** Why a sign-in was refused. It goes to the server log. The person is told only that it was refused. */
 export type Refusal =
@@ -31,6 +34,7 @@ const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : unde
  */
 export class Oidc {
   private discovered: Promise<client.Configuration> | undefined;
+  private keys: JWTVerifyGetKey | undefined;
 
   constructor(private db: Db, private config: Config, private accounts: Accounts) {}
 
@@ -196,6 +200,45 @@ export class Oidc {
       if (err instanceof LimitReached) return { ok: false, reason: "plan_limit" };
       throw err;
     }
+  }
+
+  /**
+   * The provider says a person has signed out, or been removed (OpenID Connect Back-Channel Logout). The token is
+   * checked like an ID token: signature, issuer, audience, age. It names a person by `sub`, and every session that
+   * person has here ends. Mordant keeps no provider session ids, so a token with only `sid` is refused.
+   * Returns false for a token that does not check out. A person Mordant has never seen is not an error.
+   */
+  async logout(logoutToken: string): Promise<boolean> {
+    let sub: string;
+    let iss: string;
+    try {
+      const config = await this.provider();
+      const meta = config.serverMetadata();
+      if (!meta.jwks_uri) return false;
+      this.keys ??= createRemoteJWKSet(new URL(meta.jwks_uri));
+      const { payload } = await jwtVerify(logoutToken, this.keys, {
+        issuer: meta.issuer,
+        audience: this.settings.clientId,
+        algorithms: ["RS256", "ES256"],
+        requiredClaims: ["iat", "exp", "sub"],
+        maxTokenAge: "10 minutes",
+      });
+      const events = payload.events;
+      const named = typeof events === "object" && events !== null && typeof (events as Record<string, unknown>)[LOGOUT_EVENT] === "object";
+      // A logout token never carries a nonce. That is what stops an ID token being replayed here.
+      if (!named || payload.nonce !== undefined || !payload.sub || !payload.iss) return false;
+      sub = payload.sub;
+      iss = payload.iss;
+    } catch (err) {
+      console.warn(`oidc logout: ${err instanceof Error ? err.message : String(err)}`);
+      return false;
+    }
+    await this.db.tx(async (q) => {
+      const who = "(select id from principal where kind = 'person' and issuer = $1 and external_sub = $2)";
+      await q.query(`delete from user_session where principal_id in ${who}`, [iss, sub]);
+      await q.query(`delete from oidc_handoff where principal_id in ${who}`, [iss, sub]);
+    });
+    return true;
   }
 
   /**

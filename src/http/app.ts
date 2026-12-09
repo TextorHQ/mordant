@@ -272,6 +272,14 @@ export function createApp(ctx: Ctx) {
       deleteCookie(c, cookie, { path: "/v1/auth/oidc" });
       return token ? c.json({ token }) : c.json({ error: "unauthorized" }, 401);
     });
+    // The provider calls this, server to server, when a person signs out everywhere or is removed.
+    app.post("/v1/auth/oidc/backchannel-logout", async (c) => {
+      if (!oidcLimiter.take(clientIp(c))) return c.json({ error: "rate_limited" }, 429);
+      const token = new URLSearchParams(await c.req.text()).get("logout_token");
+      c.header("cache-control", "no-store");
+      if (!token || !(await oidc.logout(token))) return c.json({ error: "invalid_request" }, 400);
+      return c.body(null, 204);
+    });
   }
 
   // ---- management (people only) ----

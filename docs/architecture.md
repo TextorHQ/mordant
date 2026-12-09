@@ -38,6 +38,8 @@ Nothing is hidden from the person a memory belongs to. A memory that was replace
 
 The mind view applies the recall rule with one viewer: the person was in the memory's audience, and can still read every source. `Memories.mind()` and `Memories.mindItem()` filter inside the query. It takes a person's session, never an agent token. `test/mind.test.ts` covers it.
 
+Each memory in the mind view carries `recalled_on`: the days (UTC, oldest first, the latest 50) on which it was handed to an agent, read from the access log. A day counts once however many reads it held. It counts a recall, a memory brought to mind by another, and a file fetched, so it can hold more days than `recall_count` suggests.
+
 ## The web app
 
 The web app is plain HTML, CSS and JavaScript modules in `src/http/public/`, served by the same process. It has no build step and no dependencies, so the Docker image and a `git clone` serve the same files.

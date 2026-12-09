@@ -215,6 +215,17 @@ Strata is the first view of Mind. It answers one question: what was learned from
 
 A question typed into Ask opens on the thread, because answers come best match first. On a phone the strata scroll sideways.
 
+### River
+
+River is the second view of Mind. It answers one question: what is fading, and what keeps coming back.
+
+- Time runs from the day of the oldest memory shown, on the leading edge, to today.
+- Each memory is one line in its family's dye, from the day it was made. A replaced memory's line ends, with a short ink mark, on the day the newer one was made.
+- A line swells on each day the memory was recalled and thins after. A memory that was never recalled is a hairline.
+- Lines are ordered strongest today first, so what is fading sinks to the bottom.
+- Pointing at a line, or moving focus to it, writes the memory under the drawing with how many days it was recalled on and the last of them. Choosing it opens the memory.
+- The river is tall, one line for each memory. Filter by kind or state before reading a large mind.
+
 On a memory's own screen, "Tied to" may open with a small map that uses the same directions: what the memory was built from is below it, what was built from it is above, earlier versions are before it, later ones after, and what it brings to mind is to the side. The map is drawn only when ties run in two or more directions. With one direction the list says it all.
 
 Strength, where it is written for one memory, is a strip of dipped cloth beside a word: Faint, Light, Steady or Strong. The strip is dyed higher the stronger the memory. It is used for nothing else.
@@ -314,7 +325,7 @@ The design skills in [`.claude/skills`](../.claude/skills/README.md) check layou
 - Pictures, sound and files are not on the phone apps yet.
 - A list does not yet say that a memory keeps its exact words.
 - Strata, the tie map and the strength strip are on the web only (`src/http/public/strata.js`, `strata-layout.js`). The phone apps still open Mind on the thread.
-- A view of what is fading, a line per memory that thins as it fades and swells when it is recalled, is designed but not built. The server keeps a count of recalls and the last one, and the drawing needs the day of each.
+- River is on the web only (`src/http/public/river.js`, `river-layout.js`). The lift of one recall halves every 14 days. That is a first guess and needs real recall data. The server sends the latest 50 days a memory was recalled on, so older swells are not drawn.
 - The weave is built on the web (`src/http/public/weave.js`) on Android (`android/app/src/main/kotlin/app/mordant/MindScreen.kt`) and on iOS (`ios/Mordant/MindView.swift`).
 - On iOS the screen title is the navigation bar's own, in the system sans, because bars are left to the system. The serif title rule holds on the web and Android.
 - The iOS build reads `design/ios/Mordant.xcassets` in place.

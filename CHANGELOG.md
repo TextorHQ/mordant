@@ -31,6 +31,7 @@ All notable changes are listed here, built from Conventional Commit messages. Th
 - mind view: each memory carries `recalled_on`, the days it was recalled, so a screen can draw how a memory fades and comes back
 - native Android app (`android/`, Jetpack Compose): sign in to a server, Ramble, Mind with the thread and the weave, a memory's whole story with correct, trust and forget, and read-only settings
 - brand: Mordant wears the Textor brand. The logo is the Textor needle beside the name in Fraunces, the ground is Textor's paper and ink with no accent hue, the web app and the site use Fraunces and Hanken Grotesk, and corners are 2px. The five dyes stay, for the families of memory only
+- mind: River, a view of Mind that draws each memory as a line over time, thick where it was recalled and thin where it is fading
 - mind: Mind opens on strata, a drawing of what was learned from what happened. A memory's page draws its ties as a small map and shows its strength as a dipped strip
 
 ### Bug Fixes

@@ -1,4 +1,5 @@
 // The mind: walk through every memory you may see, in any state, or ask for one.
+import { river } from "./river.js";
 import { dip, strata, tieMap } from "./strata.js";
 import { weave } from "./weave.js";
 import { api, CUE_ORIGINS, CUES, day, FAMILIES, familyOf, FIDELITIES, FILES, fill, kindOf, guard, h, knot, KINDS, size, SOURCES, STATES, stateWord, stitch, time, when } from "./ui.js";
@@ -29,7 +30,7 @@ export async function mindView(ctx, params) {
   const q = params.get("q") ?? "";
   // Strata leads. A question is answered best match first, so it opens on the thread.
   const asked = params.get("view") ?? "";
-  const view = ["thread", "weave"].includes(asked) ? asked : q ? "thread" : "";
+  const view = ["river", "thread", "weave"].includes(asked) ? asked : q ? "thread" : "";
   const subject = params.get("subject") ?? "";
   const here = { kind, state, q, view: asked, subject };
   const query = new URLSearchParams({ limit: "200" });
@@ -57,7 +58,7 @@ export async function mindView(ctx, params) {
     STATE_FILTERS.map((s) => h("a", { class: state === s.id ? "on" : "", href: href({ ...here, state: s.id }), "aria-current": state === s.id ? "true" : false, title: STATES[s.id]?.says }, s.name)));
 
   const views = h("div", { class: "filters", role: "group", "aria-label": "View" },
-    [{ id: "", name: "Strata" }, { id: "thread", name: "Thread" }, { id: "weave", name: "Weave" }].map((v) =>
+    [{ id: "", name: "Strata" }, { id: "river", name: "River" }, { id: "thread", name: "Thread" }, { id: "weave", name: "Weave" }].map((v) =>
       h("a", { class: view === v.id ? "on" : "", href: href({ ...here, view: v.id, subject: "" }), "aria-current": view === v.id ? "true" : false }, v.name)));
 
   const days = new Map();
@@ -77,7 +78,7 @@ export async function mindView(ctx, params) {
       ask, h("div", { class: "filter-rows" }, views, states),
       kind ? h("p", { class: "lede" }, h("b", {}, KINDS[kind].plural), ` (${KINDS[kind].science}). `, KINDS[kind].says) : "",
       q ? h("p", { class: "muted" }, `${memories.length} ${memories.length === 1 ? "memory matches" : "memories match"} “${q}”, best match first.`) : "",
-      view === "weave" ? weave(memories, ctx, { subject, href: (p) => href({ ...here, ...p }) }) : view === "thread" ? thread : strata(memories)),
+      view === "weave" ? weave(memories, ctx, { subject, href: (p) => href({ ...here, ...p }) }) : view === "thread" ? thread : view === "river" ? river(memories) : strata(memories)),
   );
 }
 

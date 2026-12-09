@@ -6,6 +6,8 @@ import { rambleView } from "./ramble.js";
 import { settingsView } from "./settings.js";
 
 let meta = null;
+/** Set when the provider sent a person back and Mordant turned them away. */
+let refused = false;
 /** True on the consent page, where an app is asking to connect. */
 const connecting = location.pathname === "/oauth/authorize";
 
@@ -33,6 +35,8 @@ function authView() {
         h("button", {}, mode === "signup" ? "Create account" : "Sign in"),
         err,
       ),
+      meta.oidc_login ? h("p", {}, h("button", { type: "button", class: "ghost", onclick: () => location.assign("/v1/auth/oidc/start") }, "Sign in with your organization")) : "",
+      refused ? h("p", { class: "err", role: "alert" }, "Your organization signed you in, but this account does not let you in. Ask an admin.") : "",
       meta.local ? h("p", { class: "muted" }, "This is your own copy. Run ", h("code", {}, "mordant open"), " to sign in without a password.") : "",
       meta.signup_open
         ? h("p", { class: "muted" }, mode === "signup" ? "Have an account? " : "New here? ",
@@ -63,6 +67,13 @@ async function render() {
   if (handed) {
     history.replaceState(null, "", location.pathname);
     await api("/v1/auth/handoff/redeem", { method: "POST", body: { code: handed[1] } }).then((out) => session.set(out.token), () => {});
+  }
+  // After sign-in through an organization's provider, the address holds a one-time code. It trades for a session here.
+  const back = /^#oidc=(mdt_code_[\w-]+|refused)$/.exec(location.hash);
+  if (back) {
+    history.replaceState(null, "", location.pathname);
+    if (back[1] === "refused") refused = true;
+    else await api("/v1/auth/oidc/redeem", { method: "POST", body: { code: back[1] } }).then((out) => session.set(out.token), () => { refused = true; });
   }
   const root = $("#root");
   const nav = $("#nav");

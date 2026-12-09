@@ -54,6 +54,8 @@ Open <http://localhost:8080> and create your account. The first account becomes 
 
 > Until the first release is tagged, build the image from source: `git clone` this repo and run `docker compose up -d --build`.
 
+To sign people in with your own provider (Keycloak, Okta, Entra, Treadle) and take roles from its groups, see [docs/identity.md](docs/identity.md).
+
 ## Connect an agent
 
 On your own machine, `mordant connect <app>` does all of this. On a server:

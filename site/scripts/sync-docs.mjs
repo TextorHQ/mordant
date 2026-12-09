@@ -14,6 +14,7 @@ const blob = "https://github.com/TextorHQ/mordant/blob/main";
 const pages = [
   { src: "docs/local.md", slug: "local", title: "Try it on your machine", description: "Run Mordant on your own computer with one command, no Docker." },
   { src: "docs/self-hosting.md", slug: "self-hosting", title: "Run it yourself", description: "Run Mordant with Docker on a laptop, server or NAS." },
+  { src: "docs/identity.md", slug: "identity", title: "Sign-in and roles", description: "Sign people in with OpenID Connect and learn who holds which role over SCIM." },
   { src: "docs/agents.md", slug: "agents", title: "Connect agents", description: "Point any MCP client or HTTP script at Mordant." },
   { src: "docs/architecture.md", slug: "architecture", title: "How recall is checked", description: "The recall rule, the data model and where the design is going." },
   { src: "docs/design.md", slug: "design", title: "Design language", description: "How Mordant looks and reads on the web, iOS and Android." },

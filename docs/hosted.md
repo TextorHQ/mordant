@@ -31,6 +31,10 @@ Self-hosted installs have no limits.
 
 Webhooks are verified by signature. A forged or unsigned call is refused.
 
+## Sign-in through an identity provider
+
+Sign-in through OpenID Connect and the SCIM role feed serve one organization per server, so they are off on the hosted service: Mordant refuses to start with `MORDANT_MODE=hosted` and `OIDC_ISSUER` set. The SCIM feed alone works in every mode. See [identity](identity.md).
+
 ## Scaling notes
 
 - Run several replicas behind a load balancer. All state is in Postgres. The rate limiter is per process: move it to a shared store before relying on it for abuse control at scale.

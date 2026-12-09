@@ -7,10 +7,11 @@ import { join } from "node:path";
 import { fileMediaStore, memoryMediaStore, type MediaStore } from "./services/media.js";
 import { Memories } from "./services/memory.js";
 import { OAuth } from "./services/oauth.js";
+import { Oidc } from "./services/oidc.js";
 import { Reflection } from "./services/reflect.js";
 import { claudeThinker, type Thinker } from "./services/thinker.js";
 
-export type Ctx = { config: Config; db: Db; accounts: Accounts; memories: Memories; reflection: Reflection; billing: Billing; oauth: OAuth; directory: Directory };
+export type Ctx = { config: Config; db: Db; accounts: Accounts; memories: Memories; reflection: Reflection; billing: Billing; oauth: OAuth; directory: Directory; oidc: Oidc | null };
 
 export async function createContext(opts: { config?: Config; inMemory?: boolean; thinker?: Thinker | null; media?: MediaStore } = {}): Promise<Ctx> {
   const config = opts.config ?? loadConfig();
@@ -30,5 +31,6 @@ export async function createContext(opts: { config?: Config; inMemory?: boolean;
     billing: new Billing(db, config),
     oauth: new OAuth(db, config, accounts),
     directory: new Directory(db, config),
+    oidc: config.oidc ? new Oidc(db, config, accounts) : null,
   };
 }

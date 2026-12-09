@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { secureHeaders } from "hono/secure-headers";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { z, ZodError } from "zod";
@@ -195,6 +196,7 @@ export function createApp(ctx: Ctx) {
       local: Boolean(ctx.config.local),
       signup_open: await ctx.accounts.signupAllowed(),
       billing_enabled: ctx.billing.enabled,
+      oidc_login: ctx.oidc !== null,
       media_max_bytes: ctx.config.mediaMaxBytes,
     }),
   );
@@ -235,6 +237,40 @@ export function createApp(ctx: Ctx) {
       handoffs.delete(sha256(code));
       if (!held || held.expires < Date.now()) return c.json({ error: "unauthorized" }, 401);
       return c.json({ token: await ctx.accounts.startSession(held.person) });
+    });
+  }
+
+  // ---- sign-in through an outside provider (OpenID Connect) ----
+  if (ctx.oidc) {
+    const oidc = ctx.oidc;
+    const cookie = "mdt_oidc";
+    // Many people in one office share an address, so this is looser than the password limit.
+    const oidcLimiter = new RateLimiter({ capacity: 60, refillPerSecond: 1 });
+    const secure = ctx.config.publicUrl.startsWith("https:");
+    app.get("/v1/auth/oidc/start", async (c) => {
+      if (!oidcLimiter.take(clientIp(c))) return c.json({ error: "rate_limited" }, 429);
+      const { url, state } = await oidc.start();
+      // The state also sits in this browser, so a callback made for another browser is refused.
+      setCookie(c, cookie, state, { httpOnly: true, sameSite: "Lax", secure, path: "/v1/auth/oidc", maxAge: 600 });
+      return c.redirect(url, 302);
+    });
+    app.get("/v1/auth/oidc/callback", async (c) => {
+      const out = await oidc.finish(new URL(c.req.url).searchParams, getCookie(c, cookie));
+      if (!out.ok) {
+        deleteCookie(c, cookie, { path: "/v1/auth/oidc" });
+        console.warn(`oidc sign-in refused: ${out.reason}`);
+        return c.redirect("/#oidc=refused", 302);
+      }
+      // The session itself never rides in an address. The page trades this one-time code for it,
+      // and the cookie stays until then so only this browser can.
+      return c.redirect(`/#oidc=${out.code}`, 302);
+    });
+    app.post("/v1/auth/oidc/redeem", async (c) => {
+      if (!oidcLimiter.take(clientIp(c))) return c.json({ error: "rate_limited" }, 429);
+      const { code } = z.object({ code: z.string() }).parse(await c.req.json());
+      const token = await oidc.redeem(code, getCookie(c, cookie));
+      deleteCookie(c, cookie, { path: "/v1/auth/oidc" });
+      return token ? c.json({ token }) : c.json({ error: "unauthorized" }, 401);
     });
   }
 

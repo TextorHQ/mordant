@@ -30,7 +30,6 @@ export class Accounts {
     if (input.password.length < 12) throw new BadRequest("password must be at least 12 characters");
     const email = input.email.trim().toLowerCase();
     const passwordHash = await hashPassword(input.password);
-    const plan = this.config.mode === "self_hosted" ? "self_hosted" : "free";
     const out = await this.db.tx(async (q) => {
       if (this.config.signup === "first_user") {
         await q.query("select pg_advisory_xact_lock(hashtext('mordant:first_user'))");
@@ -39,20 +38,50 @@ export class Accounts {
       }
       const [taken] = await q.query("select 1 from principal where email = $1", [email]);
       if (taken) throw new BadRequest("an account with that email already exists");
-      const [tenant] = await q.query<{ id: string }>(
-        "insert into tenant (name, plan) values ($1, $2) returning id",
-        [input.name, plan],
-      );
-      const [person] = await q.query<{ id: string }>(
-        `insert into principal (tenant_id, kind, display_name, email, password_hash, role)
-         values ($1, 'person', $2, $3, $4, 'owner') returning id`,
-        [tenant!.id, input.name, email, passwordHash],
-      );
-      const channelId = await this.createChannelIn(q, tenant!.id, "Private", "owner_only", [person!.id]);
-      return { tenantId: tenant!.id, personId: person!.id, channelId };
+      return this.createOwnerIn(q, { tenantName: input.name, name: input.name, email, passwordHash });
     });
     const session = await this.newSession(out.personId);
     return { ...out, sessionToken: session };
+  }
+
+  /** A tenant, its owner, and a private channel only the owner sees. The caller has checked that sign-up is allowed. */
+  async createOwnerIn(
+    q: Queryable,
+    input: { tenantName: string; name: string; email: string | null; passwordHash: string | null; issuer?: string; externalSub?: string },
+  ) {
+    const plan = this.config.mode === "self_hosted" ? "self_hosted" : "free";
+    const [tenant] = await q.query<{ id: string }>("insert into tenant (name, plan) values ($1, $2) returning id", [input.tenantName, plan]);
+    const [person] = await q.query<{ id: string }>(
+      `insert into principal (tenant_id, kind, display_name, email, password_hash, role, issuer, external_sub)
+       values ($1, 'person', $2, $3, $4, 'owner', coalesce($5, 'local'), coalesce($6, gen_random_uuid()::text)) returning id`,
+      [tenant!.id, input.name, input.email, input.passwordHash, input.issuer ?? null, input.externalSub ?? null],
+    );
+    const channelId = await this.createChannelIn(q, tenant!.id, "Private", "owner_only", [person!.id]);
+    return { tenantId: tenant!.id, personId: person!.id, channelId };
+  }
+
+  /** Adds a person who signed in through an outside provider. People count against the plan. */
+  async createMemberIn(q: Queryable, tenantId: string, input: { name: string; email: string | null; issuer: string; externalSub: string }) {
+    const plan = await lockTenantPlan(q, tenantId);
+    if ((await this.countPrincipals(q, tenantId, "person")) >= plan.maxPeople) throw new LimitReached(`the ${plan.name} plan allows ${plan.maxPeople} people`);
+    const [p] = await q.query<{ id: string }>(
+      "insert into principal (tenant_id, kind, display_name, email, issuer, external_sub) values ($1, 'person', $2, $3, $4, $5) returning id",
+      [tenantId, input.name, input.email, input.issuer, input.externalSub],
+    );
+    return p!.id;
+  }
+
+  /**
+   * Gives a person a private channel if they have none, so they have somewhere to keep what they say.
+   * A person who signs up has one from the start; a person who arrives through a provider gets it here.
+   */
+  async ensurePrivateChannel(q: Queryable, tenantId: string, personId: string) {
+    const [has] = await q.query(
+      `select 1 from channel c join channel_member m on m.channel_id = c.id
+       where c.tenant_id = $1 and c.kind = 'owner_only' and m.principal_id = $2`,
+      [tenantId, personId],
+    );
+    if (!has) await this.createChannelIn(q, tenantId, "Private", "owner_only", [personId]);
   }
 
   async login(emailRaw: string, password: string) {

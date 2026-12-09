@@ -34,8 +34,10 @@ create table oidc_login (
 );
 
 -- A one-time code that trades for a session. It keeps the session token out of the address bar.
+-- state_hash ties the code to the browser that began the sign-in, so a code handed to someone else is worth nothing.
 create table oidc_handoff (
   code_hash text primary key,
+  state_hash text not null,
   principal_id uuid not null references principal(id) on delete cascade,
   expires_at timestamptz not null
 );

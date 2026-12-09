@@ -32,7 +32,8 @@ All notable changes are listed here, built from Conventional Commit messages. Th
 - native Android app (`android/`, Jetpack Compose): sign in to a server, Ramble, Mind with the thread and the weave, a memory's whole story with correct, trust and forget, and read-only settings
 - site: the front page and the docs are redesigned on the Textor site's layout, with the margin rail and the running stitch, and the front page now says what Mordant is today
 - web: the app follows Textor's sizes and parts: Hanken Grotesk as the page's face, nothing under 15px, 48px buttons with an ink edge, and tables under an ink rule
-- brand: Mordant wears the Textor brand. The logo is the Textor needle beside the name in Fraunces, the ground is Textor's paper and ink with no accent hue, the web app and the site use Fraunces and Hanken Grotesk, and corners are 2px. The five dyes stay, for the families of memory only
+- brand: Mordant has a mark of its own, the drop: a drop of mordant between two pieces of cloth, drawn in the style of the Textor needle. It replaces the needle in the logo, the favicons and the app icons
+- brand: Mordant wears the Textor brand. The name is set in Fraunces, the ground is Textor's paper and ink with no accent hue, the web app and the site use Fraunces and Hanken Grotesk, and corners are 2px. The five dyes stay, for the families of memory only
 - mind: River, a view of Mind that draws each memory as a line over time, thick where it was recalled and thin where it is fading
 - mind: Mind opens on strata, a drawing of what was learned from what happened. A memory's page draws its ties as a small map and shows its strength as a dipped strip
 

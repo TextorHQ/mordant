@@ -1,6 +1,6 @@
 /* Mordant's front page, in the Textor brand. The layout is the Textor site's (TextorHQ/website, src/styles/site.css):
  * a margin rail down the left, with each section's number and one word of the running stitch. Top to bottom
- * the stitch spells "nothing is hidden from you" and ends at the needle. When the Textor site's rules change,
+ * the stitch spells "nothing is hidden from you" and ends at Mordant's mark, the drop. When the Textor site's rules change,
  * copy the change here. The colours and faces are in tokens.css. */
 
 :root {
@@ -156,10 +156,10 @@ pre { margin: 0; padding: var(--space-5); max-width: 56rem; background: var(--pa
 .tools div { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; gap: var(--space-6); padding-block: var(--space-3); border-bottom: var(--rule-hair) solid var(--line); }
 .tools dd { color: var(--muted); }
 
-/* ---------- the end: the name, the needle, the ask ---------- */
-.rail-needle { display: flex; align-self: center; }
+/* ---------- the end: the name, the mark, the ask ---------- */
+.rail-mark { display: flex; align-self: center; }
 .end > .kicker { align-self: center; }
-.rail-needle img { width: 28px; height: auto; margin-left: -10px; }
+.rail-mark img { width: 28px; height: auto; margin-left: -10px; }
 .end-body { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: var(--space-8); align-items: start; }
 .end-name { display: grid; gap: var(--space-4); }
 .end-name h2 { font-size: var(--text-section); max-width: 14ch; }
@@ -199,7 +199,7 @@ pre { margin: 0; padding: var(--space-5); max-width: 56rem; background: var(--pa
   .sec { padding-top: var(--space-7); }
   .sec.hero { padding-top: var(--space-8); }
   .rail-stitch { width: 6px; margin-left: 2px; }
-  .rail-needle img { width: 22px; margin-left: -8px; }
+  .rail-mark img { width: 22px; margin-left: -8px; }
   .actions .button { flex: 1 1 100%; }
   .nav ul { gap: 0; }
   .nav a:not(.nav-home) { padding-inline: var(--space-2); }

@@ -1,6 +1,6 @@
 # Design language
 
-Mordant is a Textor product and wears the Textor brand: paper, ink, the needle, Fraunces and Hanken Grotesk. The brand's source is the Textor site, [TextorHQ/website](https://github.com/TextorHQ/website). This page adds only what Mordant needs on top of it: the five dyes that mark the families of memory, and the shapes that show memory.
+Mordant is a Textor product and wears the Textor brand: paper, ink, Fraunces and Hanken Grotesk. Its mark is its own, the drop, drawn in the style of the Textor needle. The brand's source is the Textor site, [TextorHQ/website](https://github.com/TextorHQ/website). This page adds only what Mordant needs on top of it: the five dyes that mark the families of memory, and the shapes that show memory.
 
 A mordant is the substance that fixes dye in cloth. The dyes and the names of Mordant's parts come from dyeing and weaving.
 
@@ -25,7 +25,7 @@ Some things are the same on every platform. Everything else belongs to the platf
 | --- | --- |
 | Textor's paper and ink, and the five dyes | Navigation: tab bar, navigation bar, rail, back |
 | Serif for memory text | The sans face for all other text, and its sizes |
-| The needle, the stitch, the thread and the weave | Buttons, fields, switches, menus, sheets, dialogs |
+| The drop, the stitch, the thread and the weave | Buttons, fields, switches, menus, sheets, dialogs |
 | The ink main button | Bar and sheet materials, such as Liquid Glass |
 | The words: kinds, research terms, states | Icons: SF Symbols and Material Symbols |
 | How a replaced memory looks | Filters and pickers |
@@ -262,7 +262,7 @@ When a memory is kept, its stitch changes from `line` to its dye over 220ms. Wit
 - Kinds, families and states use the same words on every platform. They are in the tables above.
 - Sentence case everywhere, section labels included. No exclamation marks. No emoji.
 - Name an action by what it does: "Keep it", "Replace with this", "Forget this memory". Follow Textor's rule to [say it plainly](https://github.com/TextorHQ/values/blob/main/VALUES.md#7-say-it-plainly).
-- The name is Mordant. In the logo it is set in Fraunces SemiBold, outlined, beside the Textor needle. In running text the name takes the face of the text around it. The logo's rule and files are in [ICONS.md](../ICONS.md).
+- The name is Mordant. In the logo it is set in Fraunces SemiBold, outlined, beside the drop: a drop of mordant between two pieces of cloth, drawn in the style of the Textor needle. In running text the name takes the face of the text around it. The logo's rule and files are in [ICONS.md](../ICONS.md).
 
 ## Web
 
@@ -277,7 +277,7 @@ In the app:
 - A table starts under a 1.5px ink rule and its rows are parted by hairlines.
 - Filters are plain text links. The current one is in ink, weight 600, with a 2px ink underline.
 
-The front page of the site is laid out like the Textor site's: a margin rail down the leading edge with each section's number and one word of the running stitch, in Morse code. Top to bottom the stitch spells "nothing is hidden from you" and ends at the needle. The upper-case label over each section is Textor's and belongs to that page. The app does not use it. The five families are shown each under a thread of its dye. Code sits on an ink panel.
+The front page of the site is laid out like the Textor site's: a margin rail down the leading edge with each section's number and one word of the running stitch, in Morse code. Top to bottom the stitch spells "nothing is hidden from you" and ends at the drop. The upper-case label over each section is Textor's and belongs to that page. The app does not use it. The five families are shown each under a thread of its dye. Code sits on an ink panel.
 
 The docs pages are Starlight with the same faces and colours: Fraunces for headings, Hanken Grotesk for text, the logo in the top bar, 2px corners, and tables under an ink rule.
 

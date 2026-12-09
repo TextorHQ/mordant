@@ -125,4 +125,36 @@ describe("mind over HTTP", () => {
     expect((await get("/v1/mind", w.grant.token)).status).toBe(401);
     expect((await get("/v1/mind?kinds=nonsense", session)).status).toBe(400);
   });
+
+  it("gives the days a memory was recalled, and only to someone who may see the memory", async () => {
+    const m = await ctx.memories.remember(w.caller, { channel_id: w.ch.alice, kind: "fact", content: "Alice keeps a heron ledger." });
+    const never = await ctx.memories.remember(w.caller, { channel_id: w.ch.alice, kind: "fact", content: "Alice dislikes marzipan." });
+    await ctx.memories.recall(w.caller, { channel_id: w.ch.alice, query: "heron ledger" });
+    await ctx.memories.recall(w.caller, { channel_id: w.ch.alice, query: "heron ledger" });
+    // Two recalls in the past, written into the log as an agent's reads on those days.
+    for (const at of ["2026-11-02T23:30:00Z", "2026-11-20T08:00:00Z", "2026-11-20T19:00:00Z"]) {
+      await ctx.db.query(
+        `insert into access_decision (tenant_id, at, subject_id, actor_id, viewer_ids, admitted_ids, policy_version, context_hash)
+         values ($1, $2, $3, $3, '{}', $4::uuid[], 'test', 'test')`, [w.olivia.tenantId, at, w.olivia.id, [m.id]]);
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    const list = await ctx.memories.mind(viewer(w.olivia.id), { query: "heron marzipan" });
+    // One entry for each day, oldest first, however many recalls the day held.
+    expect(list.find((r) => r.id === m.id)!.recalled_on).toEqual(["2026-11-02", "2026-11-20", today]);
+    expect(list.find((r) => r.id === never.id)!.recalled_on).toEqual([]);
+    expect((await ctx.memories.mindItem(viewer(w.olivia.id), m.id)).memory.recalled_on).toEqual(["2026-11-02", "2026-11-20", today]);
+    // Bob was not in that channel: he sees neither the memory nor when it was recalled.
+    expect(ids(await ctx.memories.mind(viewer(w.people.bob), { query: "heron" }))).not.toContain(m.id);
+
+    // Only the latest fifty days are given.
+    for (let d = 0; d < 60; d++) {
+      await ctx.db.query(
+        `insert into access_decision (tenant_id, at, subject_id, actor_id, viewer_ids, admitted_ids, policy_version, context_hash)
+         values ($1, $2::timestamptz + make_interval(days => $5), $3, $3, '{}', $4::uuid[], 'test', 'test')`,
+        [w.olivia.tenantId, "2026-01-01T12:00:00Z", w.olivia.id, [never.id], d]);
+    }
+    const days = (await ctx.memories.mindItem(viewer(w.olivia.id), never.id)).memory.recalled_on;
+    expect(days).toHaveLength(50);
+    expect([days[0], days[49]]).toEqual(["2026-01-11", "2026-03-01"]);
+  });
 });

@@ -68,4 +68,11 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/architecture.md](docs/architec
 
 ## License
 
-[AGPL-3.0](LICENSE). You can run, change and self-host Mordant freely. If you offer a changed version to others as a network service, you must share your changes under the same license.
+Copyright © 2026 Textor and contributors.
+
+- **The server and web app** (everything outside `ios/` and `android/`) are under [AGPL-3.0](LICENSE). You can run, change and self-host Mordant freely. If you offer a changed version to others as a network service, you must share your changes under the same license.
+- **The iOS and Android apps** are under [Apache 2.0](ios/LICENSE), so they can ship through app stores and you can reuse their code in your own apps.
+
+Contributions come in under the [Developer Certificate of Origin](CONTRIBUTING.md#license-and-sign-off), not a contributor license agreement, so Textor can't relicense your work without you.
+
+The Mordant name and logo are Textor's trademarks. Neither license covers them.

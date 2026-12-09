@@ -197,11 +197,28 @@ A memory's strength is how often and how recently it was recalled. The server ho
 
 The cut-offs between depths are not set yet. They need real recall data.
 
-Depth appears only in the weave. A cell there keeps a 1px border in full dye at every depth, so a pale cell is still 3:1 against paper. The count is written out on the memory's own screen.
+Depth appears in strata and in the weave. A cell of the weave keeps a 1px border in full dye at every depth, so a pale cell is still 3:1 against paper. The count is written out on the memory's own screen.
+
+### Strata
+
+Strata is the first view of Mind. It answers one question: what was learned from what happened.
+
+- The bottom row is the ground: every memory that was built from nothing else, one block each, oldest first.
+- A memory built from others lies above them. It is as wide as the ground it rests on, and it takes the lowest free row.
+- A block is the memory's dye at the depth of its strength, with a stitch on its leading edge. A built block carries its text on one line.
+- Pointing at a block, or moving focus to it, fades every block it does not rest on or hold up, and writes the memory under the drawing. Choosing it opens the memory.
+- A wide block low down is well founded. A narrow block high up rests on little. That is the point of the drawing, so never set a least width that hides it.
+- When nothing has been built yet, the ground is shown alone with a line that says an agent builds on it when it consolidates.
+
+A question typed into Ask opens on the thread, because answers come best match first. On a phone the strata scroll sideways.
+
+On a memory's own screen, "Tied to" may open with a small map that uses the same directions: what the memory was built from is below it, what was built from it is above, earlier versions are before it, later ones after, and what it brings to mind is to the side. The map is drawn only when ties run in two or more directions. With one direction the list says it all.
+
+Strength, where it is written for one memory, is a strip of dipped cloth beside a word: Faint, Light, Steady or Strong. The strip is dyed higher the stronger the memory. It is the logo's shape, and it is used for nothing else.
 
 ### Weave
 
-The weave is the second view of Mind. It shows which memories are linked, and which are recalled most.
+The weave is the third view of Mind, after strata and the thread. It shows what is held about each subject, and which memories are recalled most.
 
 - Each row is one memory. Rows are in the same order as the thread, and each starts with the same stitch.
 - Each column is a subject: a person or agent that memories are about. Columns are 1px hairlines with the subject's name at the top. The most recalled subjects come first.
@@ -293,6 +310,8 @@ The design skills in [`.claude/skills`](../.claude/skills/README.md) check layou
 - Traces, the situation, "Brings to mind" and what came out of a ramble show on the web only. The Android and iOS memory screens do not list them yet.
 - Pictures, sound and files are not on the phone apps yet.
 - A list does not yet say that a memory keeps its exact words.
+- Strata, the tie map and the strength strip are on the web only (`src/http/public/strata.js`, `strata-layout.js`). The phone apps still open Mind on the thread.
+- A view of what is fading, a line per memory that thins as it fades and swells when it is recalled, is designed but not built. The server keeps a count of recalls and the last one, and the drawing needs the day of each.
 - The weave is built on the web (`src/http/public/weave.js`) on Android (`android/app/src/main/kotlin/app/mordant/MindScreen.kt`) and on iOS (`ios/Mordant/MindView.swift`).
 - On iOS the screen title is the navigation bar's own, in the system sans, because bars are left to the system. The serif title rule holds on the web and Android.
 - The iOS build reads `design/ios/Mordant.xcassets` in place.

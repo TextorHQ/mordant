@@ -48,6 +48,7 @@ p.muted { font: 14.5px/1.5 var(--sans); }
 .err { color: var(--bad); min-height: 1.2em; font: 14px var(--sans); }
 .note { background: var(--raised); padding: 0.6rem 0.9rem; border-radius: 6px; }
 section { margin: 2.25rem 0; }
+section > h2:first-child { margin-top: 0; }
 h2 { font: 600 13px var(--sans); color: var(--muted); margin: 1.75rem 0 0.6rem; }
 
 input, select, button, textarea { font: 15px var(--sans); padding: 0.5rem 0.7rem; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--ink); }
@@ -144,6 +145,28 @@ label.field { display: grid; gap: 0.25rem; font: 13px var(--sans); color: var(--
 .weave td.lane.last::before { bottom: 50%; }
 .weave td.lane.tie::after { content: ""; position: absolute; left: 3px; right: 0; top: 50%; border-top: 1px solid var(--muted); }
 .weave-key { font: 13px var(--sans); margin: 0 0 0.75rem; }
+/* Strata: what happened along the bottom, what was made of it above, each block as wide as its ground. */
+.strata { display: grid; gap: 4px; min-width: 100%; }
+.block { display: flex; align-items: center; min-width: 0; height: 2rem; padding: 0 0.5rem; border-left: 3px solid var(--dye); background: color-mix(in srgb, var(--dye) var(--depth), var(--paper)); color: var(--ink); text-decoration: none; font: 13px var(--sans); transition: opacity 120ms ease-out; }
+.block.d1 { --depth: 22%; } .block.d2 { --depth: 40%; } .block.d3 { --depth: 62%; } .block.d4 { --depth: 100%; }
+.block.d4 { color: var(--paper); }
+.block span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.block.ground { padding: 0 0.35rem; }
+.block.s-archived { border-left-color: var(--line); text-decoration: line-through; }
+.block.s-candidate { border-left-style: dashed; }
+.block.dim { opacity: 0.2; }
+.strata-foot { display: flex; justify-content: space-between; font: 12.5px var(--sans); color: var(--muted); margin-top: 0.5rem; }
+.strata-read { min-height: 4.5rem; margin-top: 1rem; font: 14px var(--sans); }
+.strata-read .knot { margin-left: 0; }
+/* The ties of one memory, drawn with the directions of strata. */
+.tie-map { display: block; width: 100%; max-width: 20rem; height: auto; margin: 0 0 0.75rem; }
+.tie-map line { stroke: var(--muted); stroke-width: 1; }
+.tie-map line.dashed { stroke-dasharray: 3 4; }
+.tie-map circle { fill: var(--dye); stroke: var(--paper); stroke-width: 2; }
+.tie-map circle.here { stroke: var(--ink); }
+/* Strength as a strip of dipped cloth: dyed deeper the more a memory is recalled. */
+.dip { display: inline-block; width: 8px; height: 18px; margin-right: 0.45rem; vertical-align: -4px; background: linear-gradient(to top, var(--dye) var(--dyed), color-mix(in srgb, var(--dye) 22%, var(--paper)) var(--dyed)); }
+.dip.d1 { --dyed: 15%; } .dip.d2 { --dyed: 40%; } .dip.d3 { --dyed: 68%; } .dip.d4 { --dyed: 100%; }
 mark { background: var(--raised); color: var(--ink); padding: 0 0.2em; text-decoration: underline; text-decoration-thickness: 2px; }
 
 .memory { border-left: 3px solid var(--dye, var(--line)); padding: 0.25rem 0 0.25rem 1.1rem; margin: 1rem 0 1.5rem; }
@@ -188,7 +211,7 @@ th { color: var(--muted); font-weight: 600; }
 .stats { display: flex; gap: 2rem; font: 13px var(--sans); }
 .stats b { display: block; font: 600 1.4rem var(--serif); }
 
-@media (prefers-reduced-motion: reduce) { button { transition: none; } button:active { transform: none; } .knot.kept { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .block { transition: none; } button { transition: none; } button:active { transform: none; } .knot.kept { animation: none; } }
 @media (max-width: 760px) {
   header { flex-wrap: wrap; gap: 0.25rem 1rem; padding: 0.75rem 1rem; }
   main { padding: 1.25rem 1rem; }

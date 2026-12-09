@@ -30,6 +30,7 @@ All notable changes are listed here, built from Conventional Commit messages. Th
 - files: a trace can be a picture, a sound, a video, a screen or a document. A person adds them to a ramble; an agent sends them as multipart to `POST /v1/memories` and says how a person handed them over. A file is read only through the recall check, and forgetting the memory erases it
 - native Android app (`android/`, Jetpack Compose): sign in to a server, Ramble, Mind with the thread and the weave, a memory's whole story with correct, trust and forget, and read-only settings
 - brand: the logo is a strip of dipped cloth beside the name in Bricolage Grotesque, and the palette is cloth, vat and indigo in place of neutral black on grey-white. The web app, the site, the favicons and the iOS and Android icons and colour files follow
+- mind: Mind opens on strata, a drawing of what was learned from what happened. A memory's page draws its ties as a small map and shows its strength as a dipped strip
 
 ### Bug Fixes
 

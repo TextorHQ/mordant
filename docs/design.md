@@ -157,6 +157,23 @@ What was around a memory is on its own screen, in a part named "The situation", 
 - No icon, colour or dye stands for a sense or a feeling. A feeling is a word.
 - A list, the thread and the weave do not show the situation.
 
+### Brings to mind
+
+One memory can call up another. On a memory's own screen the memories it calls up are in a part named "Brings to mind", after "Built into" and before "Record". It is a thread with undyed stitches, one linked memory to a stitch, like versions.
+
+- The link is the other memory's gist, in serif. Its meta line is in sans: time, then state if it is not current.
+- The words are "Brings to mind" everywhere. Not "related", "linked" or "see also".
+- No line is drawn between two memories on any screen. The weave shows what memories share. This part shows what one memory calls up.
+
+### What came out of a ramble
+
+A ramble is kept whole as an episode. A model then reads it and keeps each idea as a memory of its own.
+
+- Before the field, one line in sans and `muted` names the model, who runs it, and that the ramble's text is sent there. It is always shown while a model reads rambles. This follows the rule that nothing is hidden.
+- After "Keep it", a part named "What came out of it" lists the ideas on a thread. Each has its family's stitch, its kind as the meta line and its text in serif.
+- Where an idea calls up an older memory, a line under it reads "Brings to mind:" and links that memory. The line starts at the same edge as the idea's text, in sans and `muted`.
+- The ramble itself stays under "Lately", with the stitch of an episode.
+
 ### Strength
 
 A memory's strength is how often and how recently it was recalled. The server holds `recall_count` and `last_recalled_at` for every memory, and strength comes from those two. It also holds `salience`, which stays at 0.5 until the consolidation job writes it, so strength does not use it yet. Strength has four depths:
@@ -263,7 +280,7 @@ The design skills in [`.claude/skills`](../.claude/skills/README.md) check layou
 
 ## Not done yet
 
-- Traces and the situation show on the web only. The Android and iOS memory screens do not list them yet.
+- Traces, the situation, "Brings to mind" and what came out of a ramble show on the web only. The Android and iOS memory screens do not list them yet.
 - A list does not yet say that a memory keeps its exact words.
 - The weave is built on the web (`src/http/public/weave.js`) on Android (`android/app/src/main/kotlin/app/mordant/MindScreen.kt`) and on iOS (`ios/Mordant/MindView.swift`).
 - On iOS the screen title is the navigation bar's own, in the system sans, because bars are left to the system. The serif title rule holds on the web and Android.

@@ -57,7 +57,7 @@ export class Accounts {
 
   async login(emailRaw: string, password: string) {
     const [p] = await this.db.query<{ id: string; password_hash: string | null }>(
-      "select id, password_hash from principal where email = $1 and kind = 'person'",
+      "select id, password_hash from principal where email = $1 and kind = 'person' and active",
       [emailRaw.trim().toLowerCase()],
     );
     // Hash even for unknown emails, so timing doesn't reveal which accounts exist.
@@ -91,7 +91,7 @@ export class Accounts {
     const [row] = await this.db.query<{ id: string; tenant_id: string; role: Person["role"]; display_name: string }>(
       `select p.id, p.tenant_id, p.role, p.display_name from user_session s
        join principal p on p.id = s.principal_id
-       where s.token_hash = $1 and s.expires_at > now()`,
+       where s.token_hash = $1 and s.expires_at > now() and p.active`,
       [sha256(token)],
     );
     return row ? { id: row.id, tenantId: row.tenant_id, role: row.role, displayName: row.display_name } : null;
@@ -105,6 +105,7 @@ export class Accounts {
       `update agent_grant set last_used_at = now()
        where token_hash = $1 and revoked_at is null and (expires_at is null or expires_at > now())
          and (token_expires_at is null or token_expires_at > now())
+         and exists (select 1 from principal p where p.id = agent_grant.person_id and p.active)
        returning id, tenant_id, person_id, agent_id, details, default_channel_id`,
       [sha256(token)],
     );
@@ -135,7 +136,7 @@ export class Accounts {
 
   private async countPrincipals(q: Queryable, tenantId: string, kind: "person" | "agent") {
     const [r] = await q.query<{ n: number }>(
-      "select count(*)::int as n from principal where tenant_id = $1 and kind = $2",
+      "select count(*)::int as n from principal where tenant_id = $1 and kind = $2 and active",
       [tenantId, kind],
     );
     return r?.n ?? 0;
@@ -181,6 +182,8 @@ export class Accounts {
     await this.db.tx(async (q) => {
       const [r] = await q.query("select 1 from principal where id = $1 and tenant_id = $2 and kind = 'role'", [roleId, actor.tenantId]);
       if (!r) throw new NotFound();
+      const [fed] = await q.query("select 1 from scim_resource where principal_id = $1", [roleId]);
+      if (fed) throw new BadRequest("a directory feeds this role: change who holds it there");
       const valid = await q.query(
         "select id from principal where tenant_id = $1 and kind = 'person' and id = any($2::uuid[])",
         [actor.tenantId, unique],

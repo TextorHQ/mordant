@@ -18,6 +18,7 @@ import { verifyLedger } from "../services/ledger.js";
 import { ThinkerFailed } from "../services/thinker.js";
 import { VERSION } from "../version.js";
 import { handleMcp } from "./mcp.js";
+import { scimAdminApp, scimApp } from "./scim.js";
 import { RateLimiter } from "./rate-limit.js";
 
 type Env = { Variables: { person: Person | null; caller: Caller } };
@@ -324,6 +325,10 @@ export function createApp(ctx: Ctx) {
     c.header("content-disposition", 'attachment; filename="mordant-export.json"');
     return c.json({ exported_at: new Date().toISOString(), version: VERSION, memories: await ctx.memories.exportAll(me(c).tenantId) });
   });
+
+  // ---- directory feed (SCIM 2.0) ----
+  app.route("/v1/admin", scimAdminApp(ctx));
+  app.route("/scim/v2", scimApp(ctx));
 
   // ---- the mind (a person looking at their own memory; agents use recall) ----
   const csv = (v: string | undefined) => (v ? v.split(",") : undefined);

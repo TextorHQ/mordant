@@ -224,6 +224,8 @@ The extension is written for MCP revision 2026-07-28. Mordant serves its methods
 
 ## REST
 
+Node and browser apps can use the typed [client](https://github.com/TextorHQ/mordant/tree/main/client) instead of writing their own HTTP calls.
+
 ```sh
 # Store
 curl -X POST $URL/v1/memories -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \

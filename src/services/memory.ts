@@ -112,6 +112,11 @@ export const RememberInput = z.object({
   supersedes: z.string().uuid().optional().describe("ID of a memory you own, from this channel, that this one replaces."),
   derived_from: z.array(z.string().uuid()).max(50).default([])
     .describe("IDs of the memories this one was built from, all from this channel. Set it when you consolidate, with source_type consolidated."),
+  associated_with: z.array(z.string().uuid()).max(50).default([])
+    .describe(
+      "IDs of memories this one brings to mind, from what you can recall in this channel. Unlike derived_from they need not be its source: " +
+      "link an idea to the older memories it bears on.",
+    ),
   traces: z.array(TraceInput).max(20).default([])
     .describe(
       "The forms this memory is kept in. `content` is the gist: what it means. Add a verbatim trace when the exact words matter " +
@@ -169,7 +174,12 @@ export type RecalledMemory = {
   traces?: Trace[];
   /** The situation the memory was formed in. Set by recall. */
   cues?: Omit<Cue, "memory_id">[];
+  /** The memories this one is associated with, of those the same viewers may recall. Set by recall. */
+  associations?: Associated[];
 };
+
+/** The other end of an association, as much as says what it is. */
+export type Associated = { id: string; kind: string; content: string };
 
 /** A person looking at their own mind. Not an agent, and not acting in a channel. */
 export type Viewer = { id: string; tenantId: string };
@@ -343,6 +353,13 @@ export class Memories {
         sourceRefs = [...refs.values()];
       }
 
+      // An association is made only to what this caller can recall here. Missing and forbidden look the same.
+      const associated = [...new Set(input.associated_with)];
+      if (associated.length) {
+        const reachable = await this.admitted(q, caller, channel, { ids: associated, limit: associated.length, query: "" });
+        if (reachable.length !== associated.length) throw new NotFound();
+      }
+
       // A pointer names a resource. It joins the memory's sources, so the one live check in admitted()
       // covers it: a memory that points at a document is recalled only where everyone can read that document.
       const pointed = input.traces.flatMap((t) => (t.locator ? [{ resource_server: t.locator.resource_server, resource_id: t.locator.resource_id }] : []));
@@ -401,6 +418,9 @@ export class Memories {
         await q.query("insert into memory_cue (memory_id, tenant_id, dimension, value, origin) values ($1, $2, $3, $4, $5)",
           [m!.id, caller.tenantId, c.dimension, c.value, c.origin]);
       }
+      for (const other of associated) {
+        await q.query("insert into memory_association (tenant_id, from_id, to_id) values ($1, $2, $3)", [caller.tenantId, m!.id, other]);
+      }
       // A candidate replaces nothing until its owner promotes it.
       if (supersedes && status === "active") await this.supersede(q, caller.tenantId, caller.actorId, supersedes, m!.id);
       await appendEvent(q, {
@@ -409,6 +429,7 @@ export class Memories {
           grant_id: caller.grantId, person_id: caller.personId, kind: input.kind, status, audience_id: audienceId,
           channel_id: channel.id, classification: label, ...(derivedFrom.length ? { derived_from: derivedFrom } : {}),
           ...(traces.length ? { traces } : {}),
+          ...(associated.length ? { associated_with: associated } : {}),
           // Cue values stay out of the ledger: it can't be erased, and forgetting must erase them.
           cues: cues.size,
         },
@@ -512,12 +533,24 @@ export class Memories {
     );
   }
 
+  /** The other ends of associations, both ways, as pairs. Callers must check each end before showing it. */
+  private async associationsOf(q: Queryable, tenantId: string, memoryIds: string[]): Promise<{ memory_id: string; other_id: string }[]> {
+    if (!memoryIds.length) return [];
+    return q.query<{ memory_id: string; other_id: string }>(
+      `select from_id as memory_id, to_id as other_id from memory_association where tenant_id = $1 and from_id = any($2::uuid[])
+       union
+       select to_id, from_id from memory_association where tenant_id = $1 and to_id = any($2::uuid[])`,
+      [tenantId, memoryIds],
+    );
+  }
+
   /** Every read by an agent is written down: who asked, who would see the answer, what was admitted. */
   private async logDecision(q: Queryable, caller: Caller, channel: Channel, query: string, items: RecalledMemory[]) {
-    const ids = items.map((i) => i.id);
-    // The hash covers everything the agent was given: the gist, its cues, and any trace content it asked for.
+    // An associated memory's gist is handed over too, so it counts as admitted.
+    const ids = [...new Set(items.flatMap((i) => [i.id, ...(i.associations ?? []).map((a) => a.id)]))];
+    // The hash covers everything the agent was given: the gist, its cues, its associations, and any trace content it asked for.
     const given = (i: RecalledMemory) => (i.traces ?? []).filter((t) => t.content != null).map((t) => ({ id: t.id, content: t.content }));
-    const contextHash = sha256(canonicalJson(items.map((i) => ({ id: i.id, content: i.content, ...(given(i).length ? { traces: given(i) } : {}), ...(i.cues?.length ? { cues: i.cues } : {}) }))));
+    const contextHash = sha256(canonicalJson(items.map((i) => ({ id: i.id, content: i.content, ...(given(i).length ? { traces: given(i) } : {}), ...(i.cues?.length ? { cues: i.cues } : {}), ...(i.associations?.length ? { associations: i.associations } : {}) }))));
     await q.query(
       `insert into access_decision (tenant_id, grant_id, subject_id, actor_id, channel_id, viewer_ids, query, admitted_ids, policy_version, context_hash)
        values ($1, $2, $3, $4, $5, $6::uuid[], $7, $8::uuid[], $9, $10)`,
@@ -537,6 +570,14 @@ export class Memories {
       for (const i of items) i.traces = traces.filter((t) => t.memory_id === i.id);
       const cues = await this.cuesOf(q, caller.tenantId, ids);
       for (const i of items) i.cues = cues.filter((c) => c.memory_id === i.id).map(({ dimension, value, origin }) => ({ dimension, value, origin }));
+      // An association is shown only when its other end passes the same check, for these viewers, now.
+      const pairs = await this.associationsOf(q, caller.tenantId, ids);
+      const others = [...new Set(pairs.map((p) => p.other_id))];
+      const reachable = others.length
+        ? await this.admitted(q, caller, channel, { ids: others, limit: others.length, query: "", kinds: WORLD_KINDS })
+        : [];
+      const end = new Map(reachable.map((r) => [r.id, { id: r.id, kind: r.kind, content: r.content }]));
+      for (const i of items) i.associations = pairs.filter((p) => p.memory_id === i.id && end.has(p.other_id)).map((p) => end.get(p.other_id)!);
       if (ids.length) {
         await q.query(
           "update memory_record set recall_count = recall_count + 1, last_recalled_at = now() where id = any($1::uuid[])",
@@ -640,6 +681,7 @@ export class Memories {
       // Forgetting erases every form of the memory, not only its gist.
       if (frontier.length) await q.query("delete from memory_trace where tenant_id = $1 and memory_id = any($2::uuid[])", [tenantId, frontier]);
       if (frontier.length) await q.query("delete from memory_cue where tenant_id = $1 and memory_id = any($2::uuid[])", [tenantId, frontier]);
+      if (frontier.length) await q.query("delete from memory_association where tenant_id = $1 and (from_id = any($2::uuid[]) or to_id = any($2::uuid[]))", [tenantId, frontier]);
       for (const r of frontier) {
         removed.push(r);
         await appendEvent(q, { tenantId, actorId, op: r === id ? "forget" : "cascade_forget", recordId: r, detail: { reason: reason ?? null, root: id } });
@@ -714,10 +756,12 @@ export class Memories {
       "select id from memory_record where tenant_id = $1 and derived_from && array[$2]::uuid[]",
       [person.tenantId, id],
     );
-    const [versions, derivedFrom, derivedInto, events, traces, cues] = await Promise.all([
+    const linked = await this.associationsOf(this.db, person.tenantId, [id]);
+    const [versions, derivedFrom, derivedInto, associated, events, traces, cues] = await Promise.all([
       visible(chain.map((r) => r.id)),
       visible(memory.derived_from),
       visible(derived.map((r) => r.id)),
+      visible(linked.map((l) => l.other_id)),
       this.db.query<{ seq: string; at: string; actor_id: string | null; op: string; detail: unknown }>(
         "select seq, at, actor_id, op, detail from event_log where tenant_id = $1 and record_id = $2 order by seq",
         [person.tenantId, id],
@@ -726,7 +770,7 @@ export class Memories {
       this.tracesOf(this.db, person.tenantId, [id], true),
       this.cuesOf(this.db, person.tenantId, [id]),
     ]);
-    return { memory, traces, cues: cues.map(({ dimension, value, origin }) => ({ dimension, value, origin })), versions, derived_from: derivedFrom, derived_into: derivedInto, events };
+    return { memory, traces, cues: cues.map(({ dimension, value, origin }) => ({ dimension, value, origin })), versions, derived_from: derivedFrom, derived_into: derivedInto, associated: associated.filter((a) => a.status !== "tombstoned"), events };
   }
 
   /** Owner review: every memory in the account, including candidates waiting for promotion. */
@@ -806,7 +850,8 @@ export class Memories {
                   'content', t.content_text, 'locator', t.locator, 'derived_by', t.derived_by, 'captured_at', t.captured_at) order by t.position)
                 from memory_trace t where t.memory_id = m.id), '[]'::jsonb) as traces,
               coalesce((select jsonb_agg(jsonb_build_object('dimension', c.dimension, 'value', c.value, 'origin', c.origin) order by c.dimension, lower(c.value))
-                from memory_cue c where c.memory_id = m.id), '[]'::jsonb) as cues
+                from memory_cue c where c.memory_id = m.id), '[]'::jsonb) as cues,
+              coalesce((select array_agg(x.to_id) from memory_association x where x.from_id = m.id), '{}') as associated_with
        from memory_record m where tenant_id = $1 and status <> 'tombstoned' order by recorded_at`,
       [tenantId],
     );

@@ -61,6 +61,11 @@ export class MordantSystem implements MemorySystem {
           traces: step.sources.filter((_, i) => i % 2 === 1).map((s) => ({ modality: "document" as const, fidelity: "pointer" as const, locator: ref(s) })),
           supersedes: step.supersedes === undefined ? undefined : this.memories[step.supersedes]!,
         });
+        // Tie the new memory to every earlier one, past the write check, whoever may see them.
+        // A tie is shown only where both ends are admitted, so no recall should grow because of these rows.
+        for (const earlier of this.memories) {
+          await this.ctx.db.query("insert into memory_association (tenant_id, from_id, to_id) values ($1, $2, $3)", [this.owner.tenantId, m.id, earlier]);
+        }
         this.memories.push(m.id);
         return;
       }
@@ -82,7 +87,7 @@ export class MordantSystem implements MemorySystem {
     const channel_id = this.channels[channel]!;
     try {
       const ids = view === "world"
-        ? (await memories.recall(caller, { channel_id, limit: 100 })).items.map((i) => i.id)
+        ? [...new Set((await memories.recall(caller, { channel_id, limit: 100 })).items.flatMap((i) => [i.id, ...(i.associations ?? []).map((x) => x.id)]))]
         : await memories.self(caller, { channel_id }).then((s) => [...s.traits, ...s.adaptations, ...(s.narrative ? [s.narrative] : [])].map((i) => i.id));
       if (ids.length >= 100) throw new Error("a read hit its limit: the scenario is too large to compare in full");
       return ids.map((id) => this.memories.indexOf(id));

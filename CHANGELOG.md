@@ -24,6 +24,7 @@ All notable changes are listed here, built from Conventional Commit messages. Th
 - traces: a memory is its gist plus the other forms it is kept in. `remember` takes `traces` (exact words, a later gist, or a pointer to where the thing is), `recall` returns the gist and takes `verbatim` for the exact words, and a pointer is recalled only where every viewer can read what it points at
 - native iOS app (`ios/`, SwiftUI, iOS 26): sign in to a server, Ramble, Mind with the thread and the weave, Ask in the search tab, a memory's whole story with correct, trust and forget, and read-only settings
 - cues: a memory keeps the situation it was formed in (where, when, what, why, how, what was sensed and felt). `remember` takes `cues`, `recall` returns them, matches a question against them, and takes `cue` to recall by situation
+- associations: `remember` takes `associated_with` to tie a memory to the ones it brings to mind, `recall` returns each memory's `associations`, and a tie is shown only where both ends may be recalled
 - native Android app (`android/`, Jetpack Compose): sign in to a server, Ramble, Mind with the thread and the weave, a memory's whole story with correct, trust and forget, and read-only settings
 
 ### Bug Fixes

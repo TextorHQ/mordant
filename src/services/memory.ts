@@ -12,7 +12,7 @@ import { lockTenantPlan } from "./plans.js";
 import { audienceCovers, holdsRoleOf } from "./roles.js";
 import { SkillDescription, SkillInput, SkillName, skillMd, skillOf, type Skill } from "./skill.js";
 
-export const POLICY_VERSION = "2026-12-09.audience-roles-sources-grant.v2";
+export const POLICY_VERSION = "2026-12-09.audience-roles-sources-grant.v3";
 
 /** Free-text reasons end up in the ledger: bounded, with control characters removed. */
 export const Reason = z.string().max(500).transform((s) => s.replace(/[\u0000-\u001f\u007f]/g, " "));
@@ -260,6 +260,8 @@ export type BriefItem = {
   why: (typeof BRIEF_WHYS)[number];
   source: { source_type: string; source_trust: string; recorded_at: string; written_by: "person" | "hand" };
   valid_to: string | null;
+  /** An intent past its due date when the brief was made. Always false for any other kind. */
+  overdue: boolean;
   /** An estimate for this item's block as rendered. */
   tokens: number;
 };
@@ -297,8 +299,9 @@ const dayOf = (at: string | Date) => isoOf(at).slice(0, 10);
  */
 export function renderBriefItem(i: BriefItem): string {
   const due = i.kind === "intent" && i.valid_to ? ` due="${dayOf(i.valid_to)}"` : "";
+  const late = i.overdue ? ` overdue="true"` : "";
   return `<memory ref="${i.ref}" kind="${escapeAttr(i.kind)}" why="${i.why}" source="${escapeAttr(i.source.source_type)}" ` +
-    `trust="${escapeAttr(i.source.source_trust)}" by="${i.source.written_by}" recorded="${dayOf(i.source.recorded_at)}"${due}>\n${escapeText(i.content)}\n</memory>`;
+    `trust="${escapeAttr(i.source.source_trust)}" by="${i.source.written_by}" recorded="${dayOf(i.source.recorded_at)}"${due}${late}>\n${escapeText(i.content)}\n</memory>`;
 }
 
 /** One layer of a brief as text. Every harness builds the same prompt from it. An empty layer is the empty string. */
@@ -325,12 +328,13 @@ export function briefRefs(ids: readonly string[], among: readonly string[] = ids
 /** What a brief layer is built from: a memory that passed admitted(), why it is there, and what the model is shown of it. */
 type Candidate = { memory: RecalledMemory; why: BriefItem["why"]; kind: string; content: string };
 
-const itemOf = (c: Candidate, ref: string): BriefItem => {
+const itemOf = (c: Candidate, ref: string, now: number): BriefItem => {
   const m = c.memory;
   const item: BriefItem = {
     id: m.id, ref, kind: c.kind, content: c.content, why: c.why,
     source: { source_type: m.source_type, source_trust: m.source_trust, recorded_at: isoOf(m.recorded_at), written_by: m.agent_id ? "hand" : "person" },
-    valid_to: m.valid_to ? isoOf(m.valid_to) : null, tokens: 0,
+    valid_to: m.valid_to ? isoOf(m.valid_to) : null,
+    overdue: c.kind === "intent" && !!m.valid_to && new Date(m.valid_to).getTime() < now, tokens: 0,
   };
   item.tokens = tokensOf(renderBriefItem(item));
   return item;
@@ -693,9 +697,6 @@ export class Memories {
       for (const other of associated) {
         await q.query("insert into memory_association (tenant_id, from_id, to_id) values ($1, $2, $3)", [caller.tenantId, m!.id, other]);
       }
-      // A candidate replaces nothing until its owner promotes it.
-      if (supersedes && status === "active") await this.supersede(q, caller.tenantId, caller.actorId, supersedes, m!.id);
-      if (input.skill && status === "active") await this.retireSkillsNamed(q, caller.tenantId, caller.actorId, m!.id);
       await appendEvent(q, {
         tenantId: caller.tenantId, actorId: caller.actorId, op: "remember", recordId: m!.id,
         detail: {
@@ -708,6 +709,9 @@ export class Memories {
           cues: cues.size,
         },
       });
+      // After the remember event, so the new memory's own ledger starts with it. A candidate replaces nothing until its owner promotes it.
+      if (supersedes && status === "active") await this.supersede(q, caller.tenantId, caller.actorId, supersedes, m!.id);
+      if (input.skill && status === "active") await this.retireSkillsNamed(q, caller.tenantId, caller.actorId, m!.id);
       return { id: m!.id, status, kind: input.kind, classification: label, audience_id: audienceId, recorded_at: m!.recorded_at, trace_ids: traces.map((t) => t.id) };
     }).catch(async (err) => {
       // The rows were rolled back, so no trace names these bytes. Take them out again.
@@ -764,7 +768,8 @@ export class Memories {
          and m.status = 'active'
          and m.kind = any($2::text[])
          and classification_rank(m.classification) <= $5
-         and (m.valid_to is null or m.valid_to > now())
+         -- An active promise stays until it is kept or let go, so one past its due date is still recalled. Nothing else outlives its end.
+         and (m.valid_to is null or m.valid_to > now() or m.kind = 'intent')
          and (tsq.q is null or m.search @@ tsq.q
            or exists (select 1 from memory_trace t where t.memory_id = m.id and t.search @@ tsq.q)
            or exists (select 1 from memory_cue c where c.memory_id = m.id and c.origin <> 'observed' and c.search @@ tsq.q))
@@ -780,7 +785,7 @@ export class Memories {
          and ($17::uuid[] is null or m.subject_ids && $17::uuid[])
          and ($18::timestamptz is null or m.recorded_at > $18)
          and ($19::timestamptz is null or m.valid_to <= $19)
-         and (not $20 or m.kept_in_mind_at is not null)
+         and (not $20 or (m.kept_in_mind_at is not null and m.owner_id in (select pid from viewers)))
          -- 1. audience
          and (
            a.kind = 'public'
@@ -977,7 +982,7 @@ export class Memories {
       const name = (ids: string[], among: string[]) => {
         for (const [id, ref] of briefRefs(ids, [...ids, ...among])) if (!refs.has(id)) refs.set(id, ref);
       };
-      const itemsOf = (cs: Candidate[]) => cs.map((c) => itemOf(c, refs.get(c.memory.id)!));
+      const itemsOf = (cs: Candidate[]) => cs.map((c) => itemOf(c, refs.get(c.memory.id)!, now));
 
       // Standing: the same for every event, so a harness can cache it. Nothing here depends on the event text.
       const self = await read({ query: "", kinds: SELF_KINDS, limit: 100, agentId });
@@ -1355,7 +1360,22 @@ export class Memories {
        returning id`,
       [newId, oldId, tenantId],
     );
-    if (rows.length) await appendEvent(q, { tenantId, actorId, op: "supersede", recordId: oldId, detail: { by: newId } });
+    if (!rows.length) return;
+    await appendEvent(q, { tenantId, actorId, op: "supersede", recordId: oldId, detail: { by: newId } });
+    // A fact its owner keeps in mind passes the mark to the owner's active fact that replaces it, so the fix does not undo the keeping.
+    const moved = await q.query(
+      `with released as (
+         update memory_record o set kept_in_mind_at = null from memory_record n
+         where o.id = $1 and n.id = $2 and o.tenant_id = $3 and n.tenant_id = $3 and o.kept_in_mind_at is not null
+           and n.owner_id = o.owner_id and n.kind = 'fact' and n.status = 'active'
+         returning o.id)
+       update memory_record set kept_in_mind_at = now() where id = $2 and tenant_id = $3 and exists (select 1 from released) returning id`,
+      [oldId, newId, tenantId],
+    );
+    if (moved.length) {
+      await appendEvent(q, { tenantId, actorId, op: "release_from_mind", recordId: oldId, detail: { moved_to: newId } });
+      await appendEvent(q, { tenantId, actorId, op: "keep_in_mind", recordId: newId, detail: { moved_from: oldId } });
+    }
   }
 
   /** A person holds one skill of a name per audience. A newer one takes the place of the older, which stays as history. */

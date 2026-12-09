@@ -152,6 +152,7 @@ export class ReferenceModel implements MemorySystem {
     const viewers = this.viewers(channel);
     const isPublic = c.kind === "public";
     const rules: Record<Rule, () => boolean> = {
+      // The model has no expiry. A fact that has run out is not modelled; an active intent stays recalled past its due date, so no expiry applies to it.
       status: () => m.status === "active",
       // Recall reads the world. An agent's self holds only what that agent wrote about itself,
       // and shows one narrative: the newest it may see.

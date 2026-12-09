@@ -12,6 +12,8 @@ This page is the rule for every Mordant screen: the web app, the docs, the iOS a
 4. A state is always written as a word. Colour and line style repeat the word and never replace it.
 5. Each kind shows its plain name with the research term beside it, for example "Episodes, episodic memory".
 6. No shadows, gradients, pictures, pills or cards. A screen is text on paper, with dyed thread to show family, state and strength.
+7. Text is design. Every word a person reads is chosen, placed and sized with the same care as a shape. Decide what a screen says, how much, and in what order before deciding how it looks.
+8. More can be less. A new part does not go on a screen in a stock list because one is at hand. It gets its own design, and it goes in only if the screen says more with it than without it.
 
 ## Ours and theirs
 

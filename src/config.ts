@@ -44,6 +44,11 @@ const Env = z.object({
   OIDC_ORG_ID: z.string().min(1).optional(),
   /** The ID token claim that matches a SCIM user's externalId. Entra needs "oid". */
   OIDC_SCIM_CLAIM: z.string().min(1).default("sub"),
+  /**
+   * The ID token claim that says a person is an admin of their organization. Read once, when an admin ties a
+   * tenant to an organization on a server that serves many. Never read at an ordinary sign-in.
+   */
+  OIDC_ADMIN_CLAIM: z.string().min(1).default("org_admin"),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
 });
 
@@ -60,7 +65,7 @@ export type Config = {
   /** Present on a copy that serves one person on their own machine. */
   local: { idleMinutes: number } | undefined;
   /** Present when sign-in through an outside provider is on. */
-  oidc: { issuer: string; clientId: string; clientSecret: string; orgId: string | undefined; scimClaim: string } | undefined;
+  oidc: { issuer: string; clientId: string; clientSecret: string; orgId: string | undefined; scimClaim: string; adminClaim: string } | undefined;
   stripe:
     | { secretKey: string; webhookSecret: string; prices: { pro?: string; team?: string } }
     | undefined;
@@ -78,12 +83,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       : undefined;
   const given = [e.OIDC_ISSUER, e.OIDC_CLIENT_ID, e.OIDC_CLIENT_SECRET].filter(Boolean).length;
   if (given > 0 && given < 3) throw new Error("OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET must all be set, or none of them");
-  if (e.OIDC_ISSUER && e.MORDANT_MODE === "hosted") {
-    throw new Error("sign-in through OIDC_ISSUER is for one organization; many-organization sign-in is not built yet, so it cannot run with MORDANT_MODE=hosted");
+  if (e.OIDC_ORG_ID && e.MORDANT_MODE === "hosted") {
+    throw new Error("OIDC_ORG_ID is for a server with one organization; with MORDANT_MODE=hosted each account's admin connects its own organization");
   }
   const oidc =
     e.OIDC_ISSUER && e.OIDC_CLIENT_ID && e.OIDC_CLIENT_SECRET
-      ? { issuer: e.OIDC_ISSUER, clientId: e.OIDC_CLIENT_ID, clientSecret: e.OIDC_CLIENT_SECRET, orgId: e.OIDC_ORG_ID, scimClaim: e.OIDC_SCIM_CLAIM }
+      ? { issuer: e.OIDC_ISSUER, clientId: e.OIDC_CLIENT_ID, clientSecret: e.OIDC_CLIENT_SECRET, orgId: e.OIDC_ORG_ID, scimClaim: e.OIDC_SCIM_CLAIM, adminClaim: e.OIDC_ADMIN_CLAIM }
       : undefined;
   return {
     port: e.PORT,

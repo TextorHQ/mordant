@@ -33,7 +33,7 @@ Webhooks are verified by signature. A forged or unsigned call is refused.
 
 ## Sign-in through an identity provider
 
-Sign-in through OpenID Connect and the SCIM role feed serve one organization per server, so they are off on the hosted service: Mordant refuses to start with `MORDANT_MODE=hosted` and `OIDC_ISSUER` set. The SCIM feed alone works in every mode. See [identity](identity.md).
+Set `OIDC_ISSUER`, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` to let accounts sign their people in through a provider. Each account's admin connects its own organization once, from Settings. The SCIM role feed works per account. See [identity](identity.md#connect-an-organization).
 
 ## Scaling notes
 

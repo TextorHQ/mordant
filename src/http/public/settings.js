@@ -10,7 +10,18 @@ const table = (...rows) => h("div", { class: "scroll" }, h("table", {}, ...rows)
 export async function settingsView(ctx) {
   const { me, people, channels } = ctx;
   if (me.role === "member") return h("div", { class: "page" }, h("h1", {}, "Settings"), h("p", { class: "muted" }, "Only the account's owner and admins can change settings."));
-  const [grants, billing, decisions] = await Promise.all([api("/v1/grants"), api("/v1/billing"), api("/v1/admin/decisions?limit=20")]);
+  const [grants, billing, decisions, org] = await Promise.all([
+    api("/v1/grants"), api("/v1/billing"), api("/v1/admin/decisions?limit=20"),
+    // Only a server that signs people in through a provider answers this.
+    api("/v1/admin/organization").catch(() => null),
+  ]);
+  // After an admin comes back from their provider, the address says how the connect went.
+  const connect = new URLSearchParams(location.hash.split("?")[1] ?? "").get("connect");
+  const connectSaid = {
+    not_admin: "Your organization says you are not one of its admins. Ask one of them to connect it.",
+    already_connected: "This organization, or this account, is already connected.",
+    refused: "The connect did not go through. Try again.",
+  }[connect];
   const name = (id) => people.find((p) => p.id === id)?.display_name ?? id.slice(0, 8);
   const persons = people.filter((p) => p.kind === "person");
   const agents = people.filter((p) => p.kind === "agent");
@@ -48,6 +59,16 @@ export async function settingsView(ctx) {
       ),
     ),
 
+    org?.needed ? h("section", {},
+      h("h2", {}, "Organization"),
+      org.connected
+        ? h("p", {}, `Connected to organization ${org.org_id}`, org.connected_by ? ` by ${org.connected_by}` : "", org.connected_at ? ` on ${new Date(org.connected_at).toLocaleDateString()}` : "", ". Its people sign in through your provider, and its directory sets who holds each role.")
+        : h("div", {},
+            h("p", {}, "Connect your organization so its people sign in through your provider. You must be an admin of the organization. This is done once."),
+            h("form", { class: "row" },
+              h("button", { onclick: guard(async () => { location.href = (await api("/v1/auth/oidc/connect", { method: "POST" })).url; }) }, "Connect your organization")),
+            connectSaid ? h("p", { class: "err", role: "alert" }, connectSaid) : ""),
+    ) : "",
     h("section", {},
       h("h2", {}, "People and agents"),
       h("p", { class: "muted" }, "People are who your agents talk with. Each agent gets its own identity and its own grant."),

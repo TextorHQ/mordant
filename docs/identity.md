@@ -9,7 +9,7 @@ Treadle, Textor's identity service, is the provider on the hosted service. Nothi
 
 Mordant never asks the provider a question when it recalls. SCIM writes Mordant's own table of who holds which role, and recall reads that table. The provider can be down and recall still answers.
 
-This page covers one organization per Mordant server. See [Not yet](#not-yet).
+A server for one organization is set up below. A server for many, such as the hosted service, also needs each account to [connect its organization](#connect-an-organization).
 
 ## Set up sign-in
 
@@ -84,6 +84,21 @@ Every removal takes effect before Mordant answers, so the next recall already se
 
 A group sent again with the same `externalId` is the same role, with no holders. A group with a new `externalId` is a new role, even if the name matches.
 
+## Connect an organization
+
+With `MORDANT_MODE=hosted`, one server holds many accounts, and each is tied to its own organization at the provider. Until an account is tied, nobody signs in to it through the provider.
+
+1. An owner or admin signs in to Mordant with their password and opens Settings.
+2. They press **Connect your organization**. Mordant sends them through the provider with one more scope, `org_admin`.
+3. The provider answers with the organization (`org_id`) and, only if this person is an admin of it, `org_admin: true`.
+4. Mordant ties the account to that organization and writes who did it, and when, to the ledger. Settings shows it.
+
+The tie is made only when all of these hold: the sign-in began from a live admin session in Mordant, the provider says the person is an admin of the organization, the account is not tied yet, and no other account holds that organization. A second tie for either side is refused.
+
+After that, a token for the organization signs in the people the directory has pushed to this account, or a person whose checked email matches. A token for an organization no account is tied to is refused. Nobody makes a new account by signing in through the provider on such a server.
+
+`org_admin` is read once, here. Mordant never asks for that scope at an ordinary sign-in and never uses the claim to decide what a person may reach. If your provider names the claim differently, set `OIDC_ADMIN_CLAIM`.
+
 ## Sign-out from the provider
 
 Mordant accepts [OpenID Connect Back-Channel Logout](https://openid.net/specs/openid-connect-backchannel-1_0.html). Give your provider this address as the client's `backchannel_logout_uri`:
@@ -97,7 +112,7 @@ When the provider sends a logout token for a person, every session that person h
 
 ## Not yet
 
-- Many organizations on one server, and how a tenant is tied to an `org_id`. Mordant refuses to start with `MORDANT_MODE=hosted` and `OIDC_ISSUER` set.
+- Undoing a connect, and a person who belongs to two organizations.
 - Phone apps signing in this way.
 - Screens for roles. Use the admin API.
 - `private_key_jwt` client authentication.

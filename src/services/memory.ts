@@ -242,15 +242,23 @@ export type MindMemory = {
   confidence: number | null;
   recall_count: number;
   last_recalled_at: string | null;
+  /** The days (UTC, oldest first, the latest 50) on which the memory was handed to an agent: by recall, as what another memory brought to mind, or as a file. */
+  recalled_on: string[];
   audience_kind: string;
   audience_member_ids: string[] | null;
 };
+
+/** How many recall days the mind view gives for one memory: the latest ones. */
+export const RECALL_DAYS = 50;
 
 const MIND_COLUMNS = `m.id, m.kind, m.status, m.content_text as content, m.payload, m.classification,
   m.source_type, m.source_trust, m.source_refs, m.recorded_at, m.valid_from, m.valid_to, m.superseded_by,
   m.derived_from, m.subject_ids, m.salience, m.owner_id, m.agent_id, m.writer_id, m.confidence, m.recall_count, m.last_recalled_at,
   a.kind as audience_kind,
-  (select array_agg(am.principal_id) from audience_member am where am.audience_id = m.audience_id) as audience_member_ids`;
+  (select array_agg(am.principal_id) from audience_member am where am.audience_id = m.audience_id) as audience_member_ids,
+  (select coalesce(array_agg(to_char(d, 'YYYY-MM-DD') order by d), '{}') from (
+     select distinct (ad.at at time zone 'UTC')::date as d from access_decision ad
+     where ad.tenant_id = m.tenant_id and ad.admitted_ids @> array[m.id] order by d desc limit ${RECALL_DAYS}) days) as recalled_on`;
 
 /** The recall rule for one viewer, $2: in the audience, and able to read every source now. */
 const VISIBLE_TO_PERSON = `(

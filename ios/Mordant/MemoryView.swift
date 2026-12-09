@@ -25,7 +25,8 @@ struct MemoryView: View {
                 if let cues = story.cues, !cues.isEmpty {
                     Section("The situation") {
                         ForEach(Cue.dimensions, id: \.id) { d in
-                            if let line = Cue.line(cues, d.id) { fact(d.name, line) }
+                            let of = cues.filter { $0.dimension == d.id }
+                            if !of.isEmpty { factRow(d.name) { situation(of) } }
                         }
                     }
                     .threadRow()
@@ -164,12 +165,21 @@ struct MemoryView: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// The cues of one part of the situation on one line: each value, then how it is known, more quietly.
+    private func situation(_ cues: [Cue]) -> Text {
+        cues.enumerated().reduce(Text(verbatim: "")) { line, c in
+            let known = Text(verbatim: c.element.known).foregroundStyle(Color.muted)
+            let comma = Text(verbatim: c.offset > 0 ? ", " : "")
+            return Text("\(line)\(comma)\(Text(verbatim: c.element.value)) \(known)")
+        }
+    }
+
     /// One other form of the memory. It has no dye and no state word: it shares its memory's. Exact words are shown whole.
     private func traceRow(_ t: Trace) -> some View {
         HStack(alignment: .top, spacing: 12) {
             Stitch(dye: Color.line, status: "archived")
             VStack(alignment: .leading, spacing: 4) {
-                Text(t.label).font(.footnote).foregroundStyle(Color.muted)
+                Text("\(Text(verbatim: t.name).foregroundStyle(Color.ink)) \(Text(verbatim: t.detail))").font(.footnote).foregroundStyle(Color.muted)
                 if t.fidelity == "pointer" {
                     Text("Not held here. \(Text(t.place ?? "").monospaced())").font(.subheadline)
                 } else {

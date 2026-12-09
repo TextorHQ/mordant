@@ -122,13 +122,14 @@ class ApiTest {
             "associated":[{"id":"m2","kind":"fact","content":"Dana keeps bees."}],
             "versions":[],"derived_from":[],"derived_into":[],"events":[]}""")
         val story = Api("https://m.test", "t", fake).story("m1")
-        assertEquals("Exact words, verbatim trace", story.traces[0].label)
+        assertEquals("Exact words" to "verbatim trace", story.traces[0].name to story.traces[0].detail)
         assertEquals("Cut just above a bud.", story.traces[0].content)
-        assertEquals("Where to find it, transactive memory · document · made later by claude", story.traces[1].label)
+        assertEquals("Where to find it" to "transactive memory · document · made later by claude", story.traces[1].name to story.traces[1].detail)
         assertEquals("drive:doc-9 § p3", story.traces[1].place)
-        assertEquals("Private (seen by Mordant), Dana's back garden (judged by the agent)", situationLine(story.cues, "where"))
-        assertEquals("smell of cut grass (said by a person)", situationLine(story.cues, "sense"))
-        assertNull(situationLine(story.cues, "feeling"))
+        assertEquals(
+            listOf("smell of cut grass" to "said by a person", "Private" to "seen by Mordant", "Dana's back garden" to "judged by the agent"),
+            story.cues.map { it.value to it.known },
+        )
         assertEquals(listOf("Dana keeps bees."), story.associated.map { it.content })
     }
 

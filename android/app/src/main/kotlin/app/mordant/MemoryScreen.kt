@@ -162,7 +162,18 @@ fun MemoryScreen(
 
                         if (s.value.cues.isNotEmpty()) {
                             item { SectionHeader("The situation") }
-                            item { CUES.forEach { (d, label) -> situationLine(s.value.cues, d)?.let { Fact(label, it) } } }
+                            item {
+                                val muted = MaterialTheme.colorScheme.onSurfaceVariant
+                                CUES.forEach { (d, label) ->
+                                    val of = s.value.cues.filter { it.dimension == d }
+                                    if (of.isNotEmpty()) Fact(label, buildAnnotatedString {
+                                        of.forEachIndexed { i, c ->
+                                            append(if (i > 0) ", ${c.value} " else "${c.value} ")
+                                            withStyle(SpanStyle(color = muted)) { append(c.known) }
+                                        }
+                                    })
+                                }
+                            }
                         }
                         if (s.value.traces.isNotEmpty()) {
                             item {
@@ -262,7 +273,11 @@ private fun Fact(label: String, value: AnnotatedString) {
 private fun TraceRow(t: Trace) {
     val line = MaterialTheme.colorScheme.outlineVariant
     Column(Modifier.fillMaxWidth().stitch(line, line, "archived").padding(start = 16.dp, top = 8.dp, bottom = 8.dp)) {
-        Text(t.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val ink = MaterialTheme.colorScheme.onSurface
+        Text(buildAnnotatedString {
+            withStyle(SpanStyle(color = ink)) { append(t.name) }
+            append(" ${t.detail}")
+        }, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (t.fidelity == "pointer") {
             Text(buildAnnotatedString {
                 append("Not held here. ")

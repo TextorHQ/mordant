@@ -129,21 +129,22 @@ data class Trace(
     val place: String?,
     val derivedBy: String?,
 ) {
-    /** The line over a trace: its name, the research term, and only what differs. */
-    val label: String
+    /** What a person calls this form. */
+    val name: String get() = FIDELITIES[fidelity]?.name ?: fidelity
+
+    /** What follows the name, more quietly: the research term, and only what differs. */
+    val detail: String
         get() = listOfNotNull(
-            "${FIDELITIES[fidelity]?.name ?: fidelity}, ${FIDELITIES[fidelity]?.science ?: fidelity}",
+            FIDELITIES[fidelity]?.science,
             modality.takeIf { it != "text" },
             derivedBy?.takeIf { origin == "derived" }?.let { "made later by $it" },
         ).joinToString(" · ")
 }
 
-data class Cue(val dimension: String, val value: String, val origin: String)
-
-/** The cues of one part of the situation, as one line: each value, then how it is known. */
-fun situationLine(cues: List<Cue>, dimension: String): String? =
-    cues.filter { it.dimension == dimension }.takeIf { it.isNotEmpty() }
-        ?.joinToString(", ") { "${it.value} (${CUE_ORIGINS[it.origin] ?: it.origin})" }
+data class Cue(val dimension: String, val value: String, val origin: String) {
+    /** How this cue is known, in words. It is shown after the value, more quietly. */
+    val known: String get() = CUE_ORIGINS[origin] ?: origin
+}
 
 /** Who reads a ramble to pull the ideas out of it. Null on the server means nobody: an agent does it later. */
 data class Reader(val provider: String, val model: String)

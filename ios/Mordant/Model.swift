@@ -169,9 +169,12 @@ struct Trace: Decodable, Hashable, Sendable {
     let locator: Locator?
     let derivedBy: String?
 
-    /// The line over a trace: its name, the research term, and only what differs.
-    var label: String {
-        var parts = ["\(Fidelity.names[fidelity]?.name ?? fidelity), \(Fidelity.names[fidelity]?.science ?? fidelity)"]
+    /// What a person calls this form.
+    var name: String { Fidelity.names[fidelity]?.name ?? fidelity }
+
+    /// What follows the name, more quietly: the research term, and only what differs.
+    var detail: String {
+        var parts = Fidelity.names[fidelity].map { [$0.science] } ?? []
         if modality != "text" { parts.append(modality) }
         if origin == "derived", let derivedBy { parts.append("made later by \(derivedBy)") }
         return parts.joined(separator: " · ")
@@ -195,11 +198,8 @@ struct Cue: Decodable, Hashable, Sendable {
     ]
     static let origins: [String: String] = ["observed": "seen by Mordant", "stated": "said by a person", "inferred": "judged by the agent"]
 
-    /// The cues of one part of the situation, as one line: each value, then how it is known.
-    static func line(_ cues: [Cue], _ dimension: String) -> String? {
-        let of = cues.filter { $0.dimension == dimension }
-        return of.isEmpty ? nil : of.map { "\($0.value) (\(origins[$0.origin] ?? $0.origin))" }.joined(separator: ", ")
-    }
+    /// How this cue is known, in words. It is shown after the value, more quietly.
+    var known: String { Cue.origins[origin] ?? origin }
 }
 
 /// Who reads a ramble to pull the ideas out of it. The server answers nil when nobody does: an agent does it later.

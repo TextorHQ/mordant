@@ -85,6 +85,14 @@ export function createApp(ctx: Ctx) {
     });
   }
 
+  // Every page refuses a frame, except /embed, which lets the pages named in MORDANT_EMBED_ORIGINS frame it.
+  // This runs after the headers below are set, so it has the last word.
+  app.use("/embed", async (c, next) => {
+    await next();
+    const ancestors = ctx.config.embedOrigins.join(" ") || "'none'";
+    c.res.headers.set("content-security-policy", c.res.headers.get("content-security-policy")!.replace("frame-ancestors 'none'", `frame-ancestors ${ancestors}`));
+    c.res.headers.delete("x-frame-options");
+  });
   // Registered first, so it has the last word on a file's headers: a file is served in a sandbox, with nothing allowed.
   app.use("/v1/*", async (c, next) => {
     await next();
@@ -198,6 +206,7 @@ export function createApp(ctx: Ctx) {
       signup_open: await ctx.accounts.signupAllowed(),
       billing_enabled: ctx.billing.enabled,
       oidc_login: ctx.oidc !== null,
+      embed_origins: ctx.config.embedOrigins,
       media_max_bytes: ctx.config.mediaMaxBytes,
     }),
   );
@@ -221,25 +230,28 @@ export function createApp(ctx: Ctx) {
   });
   app.get("/v1/me", authPerson, (c) => c.json(me(c)));
 
-  // On a person's own machine, `mordant open` signs the browser in without a password. It asks for a code
-  // with the owner's session and puts the code in the address it opens. The page trades the code for a session
-  // of its own. A code works once and for a minute, so one left in a history is worth nothing.
-  if (ctx.config.local) {
-    const handoffs = new Map<string, { person: Person; expires: number }>();
-    app.post("/v1/auth/handoff", authPerson, (c) => {
-      const code = newToken("mdt_code");
-      handoffs.set(code.hash, { person: me(c), expires: Date.now() + 60_000 });
-      return c.json({ code: code.token }, 201);
-    });
-    app.post("/v1/auth/handoff/redeem", async (c) => {
-      if (!accountLimiter.take(`handoff:${clientIp(c)}`)) return c.json({ error: "rate_limited" }, 429);
-      const { code } = z.object({ code: z.string() }).parse(await c.req.json());
-      const held = handoffs.get(sha256(code));
-      handoffs.delete(sha256(code));
-      if (!held || held.expires < Date.now()) return c.json({ error: "unauthorized" }, 401);
-      return c.json({ token: await ctx.accounts.startSession(held.person) });
-    });
-  }
+  // A page that is not the sign-in page gets a session without a password. `mordant open` on a person's own machine does
+  // it for the browser, and an app that frames /embed does it for the frame. Each asks for a code with the person's
+  // session. The code goes in an address, and the page trades it for a session of its own. A code works once and for
+  // a minute, so one left in a history is worth nothing. Codes are held in memory, so a restart voids them.
+  const handoffs = new Map<string, { person: Person; expires: number }>();
+  // Many frames may trade a code at once from one address, and a code can't be guessed, so this is looser.
+  const handoffLimiter = new RateLimiter({ capacity: 60, refillPerSecond: 1 });
+  app.post("/v1/auth/handoff", authPerson, (c) => {
+    const now = Date.now();
+    for (const [hash, held] of handoffs) if (held.expires < now) handoffs.delete(hash);
+    const code = newToken("mdt_code");
+    handoffs.set(code.hash, { person: me(c), expires: now + 60_000 });
+    return c.json({ code: code.token }, 201, { "cache-control": "no-store" });
+  });
+  app.post("/v1/auth/handoff/redeem", async (c) => {
+    if (!handoffLimiter.take(clientIp(c))) return c.json({ error: "rate_limited" }, 429);
+    const { code } = z.object({ code: z.string() }).parse(await c.req.json());
+    const held = handoffs.get(sha256(code));
+    handoffs.delete(sha256(code));
+    if (!held || held.expires < Date.now()) return c.json({ error: "unauthorized" }, 401);
+    return c.json({ token: await ctx.accounts.startSession(held.person) }, 200, { "cache-control": "no-store" });
+  });
 
   // ---- sign-in through an outside provider (OpenID Connect) ----
   if (ctx.oidc) {
@@ -500,7 +512,7 @@ export function createApp(ctx: Ctx) {
   const types: Record<string, string> = { html: "text/html", js: "text/javascript", css: "text/css", svg: "image/svg+xml", txt: "text/plain" };
   const assets = new Map(
     readdirSync(publicDir).map((name) => [
-      name === "index.html" ? "/" : `/${name}`,
+      name === "index.html" ? "/" : name === "embed.html" ? "/embed" : `/${name}`,
       name.endsWith(".woff2")
         ? { body: new Uint8Array(readFileSync(join(publicDir, name))), type: "font/woff2" }
         : { body: readFileSync(join(publicDir, name), "utf8"), type: `${types[name.split(".").pop()!] ?? "text/plain"}; charset=utf-8` },

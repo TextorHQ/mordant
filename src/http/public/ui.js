@@ -19,12 +19,15 @@ export function h(tag, attrs = {}, ...kids) {
   return el;
 }
 
+// A frame keeps its session for as long as its window is open, and apart from the web app's own: it never reads or
+// writes the web app's stored session. A frame sits inside another site, where a browser may split or refuse long-term storage.
+const store = location.pathname === "/embed" ? sessionStorage : localStorage;
 export const session = {
-  token: localStorage.getItem("mdt_token"),
+  token: store.getItem("mdt_token"),
   set(token) {
     this.token = token;
-    if (token) localStorage.setItem("mdt_token", token);
-    else localStorage.removeItem("mdt_token");
+    if (token) store.setItem("mdt_token", token);
+    else store.removeItem("mdt_token");
   },
 };
 

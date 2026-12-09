@@ -246,8 +246,8 @@ export class OAuth {
     );
     let agentId = input.agent_id;
     if (agentId) {
-      const [a] = await this.db.query("select 1 from principal where id = $1 and tenant_id = $2 and kind = 'agent'", [agentId, person.tenantId]);
-      if (!a) throw new BadRequest("agent_id must be one of your agents");
+      const [a] = await this.db.query("select 1 from principal where id = $1 and tenant_id = $2 and kind = 'agent' and active", [agentId, person.tenantId]);
+      if (!a) throw new BadRequest("agent_id must be one of your agents, and not retired");
     } else {
       agentId = await this.accounts.createPrincipal(person, { kind: "agent", displayName: input.agent_name ?? client.name });
     }

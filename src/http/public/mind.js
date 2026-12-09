@@ -33,12 +33,16 @@ export async function mindView(ctx, params) {
   const asked = params.get("view") ?? "";
   const view = ["river", "thread", "weave"].includes(asked) ? asked : q ? "thread" : "";
   const subject = params.get("subject") ?? "";
-  const here = { kind, state, q, view: asked, subject };
+  // Whose mind: every one (empty), the person's own ("mine"), or one hand's, by its id. The embed reads the same `hand`.
+  const hand = params.get("hand") ?? "";
+  const here = { kind, state, q, view: asked, subject, hand };
   const query = new URLSearchParams({ limit: "200" });
+  const ofMind = hand ? new URLSearchParams({ agent: hand === "mine" ? "person" : hand }) : null;
+  if (ofMind) query.set("agent", ofMind.get("agent"));
   if (kind) query.set("kinds", kind);
   if (state) query.set("statuses", state);
   if (q) query.set("query", q);
-  const [summary, memories] = await Promise.all([api("/v1/mind/summary"), api(`/v1/mind?${query}`)]);
+  const [summary, memories] = await Promise.all([api(`/v1/mind/summary${ofMind ? `?${ofMind}` : ""}`), api(`/v1/mind?${query}`)]);
 
   const count = (k) => summary.filter((r) => r.kind === k && (!state || r.status === state)).reduce((n, r) => n + r.n, 0);
   const total = summary.filter((r) => !state || r.status === state).reduce((n, r) => n + r.n, 0);
@@ -58,6 +62,12 @@ export async function mindView(ctx, params) {
   const states = h("div", { class: "filters", role: "group", "aria-label": "State" },
     STATE_FILTERS.map((s) => h("a", { class: state === s.id ? "on" : "", href: href({ ...here, state: s.id }), "aria-current": state === s.id ? "true" : false, title: STATES[s.id]?.says }, s.name)));
 
+  // Each hand has a mind of its own. The person reads all of them.
+  const hands = ctx.people.filter((p) => p.kind === "agent");
+  const minds = hands.length ? h("div", { class: "filters", role: "group", "aria-label": "Whose mind" },
+    [{ id: "", name: "Every mind" }, { id: "mine", name: "Yours" }, ...hands.map((a) => ({ id: a.id, name: a.active === false ? `${a.display_name} (retired)` : a.display_name }))].map((m) =>
+      h("a", { class: hand === m.id ? "on" : "", href: href({ ...here, hand: m.id }), "aria-current": hand === m.id ? "true" : false }, m.name))) : "";
+
   const views = h("div", { class: "filters", role: "group", "aria-label": "View" },
     [{ id: "", name: "Strata" }, { id: "river", name: "River" }, { id: "thread", name: "Thread" }, { id: "weave", name: "Weave" }].map((v) =>
       h("a", { class: view === v.id ? "on" : "", href: href({ ...here, view: v.id, subject: "" }), "aria-current": view === v.id ? "true" : false }, v.name)));
@@ -76,7 +86,7 @@ export async function mindView(ctx, params) {
   return h("div", { class: "page mind" },
     h("div", { class: "mind-side" }, h("h1", {}, "Mind"), map),
     h("div", { class: "mind-main" },
-      ask, h("div", { class: "filter-rows" }, views, states),
+      ask, h("div", { class: "filter-rows" }, views, states, minds),
       kind ? h("p", { class: "lede" }, h("b", {}, KINDS[kind].plural), ` (${KINDS[kind].science}). `, KINDS[kind].says) : "",
       q ? h("p", { class: "muted" }, `${memories.length} ${memories.length === 1 ? "memory matches" : "memories match"} “${q}”, best match first.`) : "",
       view === "weave" ? weave(memories, ctx, { subject, href: (p) => href({ ...here, ...p }) }) : view === "thread" ? thread : view === "river" ? river(memories) : strata(memories)),
@@ -109,7 +119,7 @@ export async function cardView(ctx, id) {
 
 export async function memoryView(ctx, id, params = new URLSearchParams()) {
   const marked = params.get("subject");
-  const { memory: m, traces, cues, versions, derived_from, derived_into, associated, events } = await api(`/v1/mind/${id}`);
+  const { memory: m, traces, cues, versions, derived_from, derived_into, associated, events, shared_with = [] } = await api(`/v1/mind/${id}`);
   const err = h("div", { class: "err", role: "alert" });
   const mine = m.owner_id === ctx.me.id;
   // A correction keeps the same audience, so it is written in the channel with the same people.
@@ -204,6 +214,20 @@ export async function memoryView(ctx, id, params = new URLSearchParams()) {
     ...(versions.length > 1 ? versions.map((v, i) => tie(i === at ? "This one" : i < at ? "Earlier version" : "Later version", v, i === at)) : []),
   ];
 
+  // Each hand reads its own mind. The owner can share this one memory with another hand, and take it back.
+  const shareWith = async (agent, on) => {
+    await api(`/v1/mind/${m.id}/shares/${agent}`, { method: on ? "PUT" : "DELETE" });
+    ctx.redraw();
+  };
+  const others = ctx.people.filter((p) => p.kind === "agent" && p.active !== false && p.id !== m.agent_id && !shared_with.some((s) => s.agent_id === p.id));
+  const sharing = shared_with.length || (mine && others.length) ? fact("Shared with", [
+    shared_with.map((s, i) => [i ? ", " : "", ctx.name(s.agent_id), mine ? [" ", h("button", { type: "button", class: "plain", onclick: guard(err, () => shareWith(s.agent_id, false)) }, "Stop sharing")] : ""]),
+    shared_with.length ? "" : "Only the hand that wrote it. ",
+    mine && others.length ? h("form", { class: "row", onsubmit: guard(err, (e) => shareWith(e.target.agent.value, true)) },
+      h("select", { name: "agent", "aria-label": "Hand to share with" }, others.map((a) => h("option", { value: a.id }, a.display_name))),
+      h("button", { class: "plain" }, "Share")) : "",
+  ]) : "";
+
   // Part four, the record: how Mordant holds the memory, then every change to it.
   const record = h("dl", { class: "about" },
     fact("Kind", [`${KINDS[m.kind]?.name ?? m.kind} `, h("small", {}, KINDS[m.kind]?.science)]),
@@ -214,6 +238,7 @@ export async function memoryView(ctx, id, params = new URLSearchParams()) {
     fact("Sensitivity", m.classification),
     fact("Confidence", m.confidence == null ? "" : `${Math.round(m.confidence * 100)}%`),
     fact("Holds", [dip(m), ". ", m.recall_count ? `Recalled ${m.recall_count} ${m.recall_count === 1 ? "time" : "times"}, last ${when(m.last_recalled_at)}.` : "Never recalled."]),
+    sharing,
   );
 
   const correct = canCorrect
@@ -257,7 +282,7 @@ export async function memoryView(ctx, id, params = new URLSearchParams()) {
 
   const OPS = {
     remember: "Remembered", supersede: "Replaced", promote: "Trusted", forget: "Forgotten", cascade_forget: "Forgotten with its source",
-    media_faded: "A file faded", media_restored: "A file came back",
+    media_faded: "A file faded", media_restored: "A file came back", mind_share: "Shared", mind_unshare: "No longer shared",
   };
   const opsWord = (e) => e.op === "media_pinned" ? (e.detail?.pinned ? "A file was kept" : "A file is no longer kept") : OPS[e.op] ?? e.op;
 

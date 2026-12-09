@@ -60,7 +60,7 @@ export function mcpServerFor(ctx: Ctx, caller: Caller) {
     {
       title: "List your skills",
       description:
-        "What you have learned to do in this channel: each skill's name and what it is for. They are the person's, so they are the same in every agent the person uses. " +
+        "What you have learned to do in this channel: each skill's name and what it is for. They are yours, and those of the minds your grant reads. " +
         "Read one with `skill` before you do the task it covers. To add or change one, `remember` a memory of kind skill: " +
         "that is a proposal, and it counts once the person approves it.",
       inputSchema: SkillsInput.shape,

@@ -1,7 +1,7 @@
 import type { Db, Queryable } from "../db/index.js";
 import type { Config } from "../config.js";
 import {
-  BadRequest, DIRECT_PERSON_DETAILS, Forbidden, GrantDetails, LimitReached, NotFound,
+  agentsNamed, BadRequest, DIRECT_PERSON_DETAILS, Forbidden, GrantDetails, LimitReached, Minds, NotFound,
   type Caller, type ChannelKind,
 } from "../domain.js";
 import { hashPassword, newToken, sha256, verifyPassword } from "./crypto.js";
@@ -142,6 +142,7 @@ export class Accounts {
        where token_hash = $1 and revoked_at is null and (expires_at is null or expires_at > now())
          and (token_expires_at is null or token_expires_at > now())
          and exists (select 1 from principal p where p.id = agent_grant.person_id and p.active)
+         and exists (select 1 from principal p where p.id = agent_grant.agent_id and p.active)
        returning id, tenant_id, person_id, agent_id, details, default_channel_id`,
       [sha256(token)],
     );
@@ -199,7 +200,7 @@ export class Accounts {
 
   async listPrincipals(actor: Person) {
     return this.db.query(
-      `select p.id, p.kind, p.display_name, p.role, p.email, p.created_at,
+      `select p.id, p.kind, p.display_name, p.role, p.email, p.active, p.created_at,
               case when p.kind = 'role'
                 then coalesce((select array_agg(h.principal_id order by h.principal_id) from role_holder h where h.role_id = p.id), '{}')
               end as holder_ids
@@ -336,12 +337,15 @@ export class Accounts {
     const personId = input.personId ?? actor.id;
     const t = newToken("mdt_agent");
     const id = await this.db.tx(async (q) => {
-      const ps = await q.query<{ id: string; kind: string }>(
-        "select id, kind from principal where tenant_id = $1 and id = any($2::uuid[])",
+      const ps = await q.query<{ id: string; kind: string; active: boolean }>(
+        "select id, kind, active from principal where tenant_id = $1 and id = any($2::uuid[])",
         [actor.tenantId, [input.agentId, personId]],
       );
-      if (ps.find((p) => p.id === input.agentId)?.kind !== "agent") throw new BadRequest("agentId must be an agent");
+      const agent = ps.find((p) => p.id === input.agentId);
+      if (agent?.kind !== "agent") throw new BadRequest("agentId must be an agent");
+      if (!agent.active) throw new BadRequest("this agent is retired");
       if (ps.find((p) => p.id === personId)?.kind !== "person") throw new BadRequest("personId must be a person");
+      await checkMinds(q, actor.tenantId, details.minds);
       if (input.defaultChannelId) {
         const [m] = await q.query(
           `select 1 from channel c where c.id = $1 and c.tenant_id = $3 and ${inChannel("c.id", "$2::uuid")}`,
@@ -372,6 +376,51 @@ export class Accounts {
     );
   }
 
+  /**
+   * Changes whose memories a grant reads. This is how an owner shares a kind of memory, or a whole mind, with an
+   * agent, and how they take it back. The token stays the same. It takes effect on the agent's next call.
+   */
+  async setGrantMinds(actor: Person, grantId: string, raw: unknown) {
+    requireAdmin(actor);
+    const minds = Minds.parse(raw);
+    return this.db.tx(async (q) => {
+      const [g] = await q.query<{ details: unknown }>(
+        "select details from agent_grant where id = $1 and tenant_id = $2 and revoked_at is null for update", [grantId, actor.tenantId]);
+      if (!g) throw new NotFound();
+      await checkMinds(q, actor.tenantId, minds);
+      const before = GrantDetails.parse(g.details);
+      const details = GrantDetails.parse({ ...before, minds });
+      if (JSON.stringify(before.minds) !== JSON.stringify(details.minds)) {
+        await q.query("update agent_grant set details = $2 where id = $1", [grantId, JSON.stringify(details)]);
+        await appendEvent(q, { tenantId: actor.tenantId, actorId: actor.id, op: "grant_minds_set", detail: { grant_id: grantId, minds } });
+      }
+      return details;
+    });
+  }
+
+  /**
+   * Retires an agent: it stops for good, and every grant it holds is revoked, in one step. Nothing it wrote goes:
+   * its memories, the shares made to it and the ledger stay, and its owner still reads its mind. Retiring it twice
+   * changes nothing more.
+   */
+  async retireAgent(actor: Person, agentId: string) {
+    requireAdmin(actor);
+    await this.db.tx(async (q) => {
+      const [a] = await q.query<{ active: boolean }>(
+        "select active from principal where id = $1 and tenant_id = $2 and kind = 'agent' for update", [agentId, actor.tenantId]);
+      if (!a) throw new NotFound();
+      if (a.active) {
+        await q.query("update principal set active = false where id = $1", [agentId]);
+        await appendEvent(q, { tenantId: actor.tenantId, actorId: actor.id, op: "agent_retired", detail: { agent_id: agentId } });
+      }
+      const revoked = await q.query<{ id: string }>(
+        "update agent_grant set revoked_at = now() where tenant_id = $1 and agent_id = $2 and revoked_at is null returning id", [actor.tenantId, agentId]);
+      for (const g of revoked) {
+        await appendEvent(q, { tenantId: actor.tenantId, actorId: actor.id, op: "grant_revoked", detail: { grant_id: g.id, agent_retired: agentId } });
+      }
+    });
+  }
+
   async revokeGrant(actor: Person, grantId: string) {
     requireAdmin(actor);
     await this.db.tx(async (q) => {
@@ -388,6 +437,14 @@ export class Accounts {
 function checkChannelSize(kind: ChannelKind, n: number) {
   if (kind === "owner_only" && n !== 1) throw new BadRequest("an owner_only channel has one member");
   if (kind === "direct" && n !== 2) throw new BadRequest("a direct channel has two members");
+}
+
+/** Every agent a minds list names must be an agent of this account. A retired one may be named: its mind stays readable. */
+async function checkMinds(q: Queryable, tenantId: string, minds: Minds) {
+  const named = agentsNamed(minds);
+  if (!named.length) return;
+  const found = await q.query("select id from principal where tenant_id = $1 and kind = 'agent' and id = any($2::uuid[])", [tenantId, named]);
+  if (found.length !== named.length) throw new BadRequest("every mind a grant names must be one of this account's agents, or \"person\"");
 }
 
 export function requireAdmin(p: Person) {

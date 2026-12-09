@@ -15,7 +15,7 @@ import { newToken, sha256 } from "../services/crypto.js";
 import { requireAdmin, type Person } from "../services/accounts.js";
 import { MEDIA_POLICIES } from "../services/dreaming.js";
 import type { MediaFile } from "../services/media.js";
-import { ForgetInput, Reason, type Media, type MindInput } from "../services/memory.js";
+import { ForgetInput, MindOf, Reason, type Media, type MindInput } from "../services/memory.js";
 import { OAuthError, SCOPE } from "../services/oauth.js";
 import { verifyLedger } from "../services/ledger.js";
 import { ThinkerFailed } from "../services/thinker.js";
@@ -336,6 +336,12 @@ export function createApp(ctx: Ctx) {
     return c.json({ id: await ctx.accounts.createPrincipal(me(c), { kind: b.kind, displayName: b.display_name }) }, 201);
   });
 
+  // An agent stops for good: its grants are revoked, and everything it wrote stays readable by its owner.
+  app.post("/v1/principals/:id/retire", authPerson, async (c) => {
+    await ctx.accounts.retireAgent(me(c), idParam(c));
+    return c.body(null, 204);
+  });
+
   app.get("/v1/channels", authAny, async (c) => c.json(await ctx.accounts.channelsFor(c.get("caller"))));
   app.post("/v1/channels", authPerson, async (c) => {
     const b = z
@@ -379,6 +385,11 @@ export function createApp(ctx: Ctx) {
       details: b.authorization_details, expiresInDays: b.expires_in_days,
     });
     return c.json({ id: g.id, token: g.token, authorization_details: g.details }, 201);
+  });
+  // Whose memories the grant reads: "all", or a list of minds. The token stays the same.
+  app.put("/v1/grants/:id/minds", authPerson, async (c) => {
+    const b = z.object({ minds: z.unknown() }).parse(await c.req.json());
+    return c.json({ authorization_details: await ctx.accounts.setGrantMinds(me(c), idParam(c), b.minds) });
   });
   app.delete("/v1/grants/:id", authPerson, async (c) => {
     await ctx.accounts.revokeGrant(me(c), idParam(c));
@@ -428,14 +439,19 @@ export function createApp(ctx: Ctx) {
     return c.json(
       await ctx.memories.mind(me(c), {
         ...Page.parse(q), query: q.query, kinds: csv(q.kinds) as MindInput["kinds"], statuses: csv(q.statuses) as MindInput["statuses"],
+        agent: q.agent as MindInput["agent"],
       }),
     );
   });
-  app.get("/v1/mind/summary", authPerson, async (c) => c.json(await ctx.memories.mindSummary(me(c))));
+  // ?agent=<id> is what that agent wrote, ?agent=person what the person wrote directly.
+  app.get("/v1/mind/summary", authPerson, async (c) => c.json(await ctx.memories.mindSummary(me(c), MindOf.optional().parse(c.req.query("agent")))));
   app.get("/v1/mind/:id", authPerson, async (c) => c.json(await ctx.memories.mindItem(me(c), idParam(c))));
   // A person keeps one of their own facts in mind: it then stands in the brief agents read before each turn.
   app.put("/v1/mind/:id/kept-in-mind", authPerson, async (c) => c.json(await ctx.memories.keepInMind(me(c), idParam(c), true)));
   app.delete("/v1/mind/:id/kept-in-mind", authPerson, async (c) => c.json(await ctx.memories.keepInMind(me(c), idParam(c), false)));
+  // The owner shares one memory with one agent, or takes it back. Anyone else is told it is not found.
+  app.put("/v1/mind/:id/shares/:agent", authPerson, async (c) => c.json(await ctx.memories.share(me(c), idParam(c), idParam(c, "agent"), true)));
+  app.delete("/v1/mind/:id/shares/:agent", authPerson, async (c) => c.json(await ctx.memories.share(me(c), idParam(c), idParam(c, "agent"), false)));
   app.get("/v1/mind/:id/traces/:trace/file", authPerson, async (c) =>
     fileResponse(c, await ctx.memories.mindMedia(me(c), idParam(c), idParam(c, "trace"))));
   // Keep a file, or stop keeping it. Only the memory's owner may; anyone else is told it is not found.

@@ -8,7 +8,8 @@ export type LedgerOp =
   | "person_provisioned" | "person_updated" | "person_deactivated" | "person_removed"
   | "role_provisioned" | "role_updated" | "role_removed"
   | "organization_connected"
-  | "media_faded" | "media_restored" | "media_pinned" | "media_retention_set";
+  | "media_faded" | "media_restored" | "media_pinned" | "media_retention_set"
+  | "mind_share" | "mind_unshare" | "grant_minds_set" | "agent_retired";
 
 /**
  * Appends one event to the tenant's hash chain. Call inside the transaction that makes the change,

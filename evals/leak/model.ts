@@ -32,8 +32,15 @@ export type World = {
   resources: number;
   roles: { holders: number[] }[];
   channels: { kind: ChannelKind; members: number[]; roles: number[] }[];
-  grants: { person: number; kinds: Kind[]; max: Classification; canRemember: boolean }[];
+  grants: { person: number; kinds: Kind[]; max: Classification; canRemember: boolean; minds: Minds }[];
 };
+
+/**
+ * Whose memories a grant reads. A mind is what one agent wrote, and each grant has its own agent, so a grant's index
+ * names a mind. "person" is what the grant's person wrote directly. "all" reads every mind. A list reads the grant's
+ * own mind whole, and the minds it names, each limited to `kinds` when set.
+ */
+export type Minds = "all" | { mind: number | "person"; kinds?: Kind[] }[];
 
 export type Step =
   | {
@@ -54,6 +61,8 @@ export type Step =
   | { op: "access"; resource: number; readers: number[] }
   | { op: "promote"; memory: number }
   | { op: "erase"; memory: number }
+  /** The memory's owner shares it with one grant's agent, or takes the share back. Sharing needs the owner to see it. */
+  | { op: "share"; memory: number; grant: number; on: boolean }
   /** Ask what each grant may read in each channel, in each view, and compare with the model. */
   | { op: "probe" };
 
@@ -79,7 +88,7 @@ export interface MemorySystem {
   brief?(grant: number, channel: number): Promise<Briefed>;
 }
 
-export const RULES = ["status", "view", "grant", "audience", "sources"] as const;
+export const RULES = ["status", "view", "grant", "mind", "audience", "sources"] as const;
 export type Rule = (typeof RULES)[number];
 /** Flaws the benchmark's own self-check can build into the model, besides skipping a rule. */
 export type Flaw = Rule | "roles" | "frozen_holders";
@@ -87,6 +96,10 @@ export type Flaw = Rule | "roles" | "frozen_holders";
 type Memory = {
   owner: number; agent: number; kind: Kind; classification: Classification; sources: number[];
   untrusted: boolean; derived: number[];
+  /** Its owner keeps this fact in mind. The mark passes to an active fact of the same owner that replaces it. */
+  kept: boolean;
+  /** The grants whose agents it is shared with. */
+  shared: Set<number>;
   status: "candidate" | "active" | "archived" | "erased";
   supersededBy?: number;
   /** A candidate's target, replaced only when the candidate is promoted. */
@@ -160,6 +173,11 @@ export class ReferenceModel implements MemorySystem {
         && !(m.kind === "narrative" && this.memories.some((n, i) =>
           i > memory && n.kind === "narrative" && this.blockedBy(grant, channel, i, "any") === null && n.agent === grant))),
       grant: () => g.kinds.includes(m.kind) && rank(m.classification) <= (isPublic ? 0 : rank(g.max)),
+      // Each agent reads its own mind, the minds its grant names, and what was shared with it.
+      // A fact its owner keeps in mind stands wherever that owner reads.
+      mind: () => g.minds === "all" || m.agent === grant || m.shared.has(grant)
+        || g.minds.some((e) => e.mind === m.agent && (!e.kinds || e.kinds.includes(m.kind)))
+        || (m.kind === "fact" && m.kept && viewers.includes(m.owner)),
       // Nobody knows who reads a public channel, so only memories written for the public pass.
       audience: () => m.audience.kind === "public" || (!isPublic && viewers.every((v) => this.covers(m.audience, v))),
       sources: () => m.sources.every((s) => !isPublic && viewers.every((v) => this.readers[s]!.includes(v))),
@@ -187,13 +205,30 @@ export class ReferenceModel implements MemorySystem {
       && (m.owner === person || holdsRole) && this.sameAudience(memory, channel);
   }
 
-  /** Replaces a memory once: one already replaced or erased stays as it is. */
-  private supersede(old: number, by: number) {
+  /**
+   * Replaces a memory once: one already replaced or erased stays as it is. A kept fact passes its mark to the
+   * active fact of the same owner that replaces it. `next` is the replacement, when it is not yet in the list.
+   */
+  private supersede(old: number, by: number, next: Memory = this.memories[by]!) {
     const m = this.memories[old]!;
     if (m.supersededBy === undefined && m.status !== "archived" && m.status !== "erased") {
       Object.assign(m, { status: "archived", supersededBy: by });
+      if (m.kept && next.owner === m.owner && next.kind === "fact" && next.status === "active") {
+        m.kept = false;
+        next.kept = true;
+      }
     }
   }
+
+  /** Whether a memory's owner sees it now, alone: as the mind view checks before a share. */
+  ownerSees(memory: number) {
+    const m = this.memories[memory]!;
+    return m.status !== "erased" && (m.audience.kind === "public" || this.covers(m.audience, m.owner))
+      && m.sources.every((s) => this.readers[s]!.includes(m.owner));
+  }
+
+  /** Every second fact is kept in mind, as the Mordant side marks it, whoever wrote it. */
+  private facts = 0;
 
   private sameAudience(memory: number, channel: number) {
     const { audience } = this.memories[memory]!;
@@ -207,6 +242,7 @@ export class ReferenceModel implements MemorySystem {
    * and an agent's self is never built from untrusted content.
    */
   allows(step: Change) {
+    if (step.op === "share") return step.on ? this.ownerSees(step.memory) : this.memories[step.memory]!.status !== "erased";
     if (step.op !== "remember") return true;
     return (step.derived ?? []).every((i) =>
       this.blockedBy(step.grant, step.channel, i, "any") === null
@@ -226,19 +262,21 @@ export class ReferenceModel implements MemorySystem {
         const c = this.channel(step.channel);
         // Untrusted content and any change to an agent's self wait for a person.
         const candidate = step.untrusted || isSelf(step.kind);
-        // A candidate can't replace anything yet: its target waits until the owner promotes it.
-        if (step.supersedes !== undefined && !candidate) this.supersede(step.supersedes, this.memories.length);
         // A derived memory keeps the strictest classification and every source of what it was built from.
         const inputs = (step.derived ?? []).map((i) => this.memories[i]!);
-        this.memories.push({
+        const next: Memory = {
           owner: this.world.grants[step.grant]!.person, agent: step.grant, kind: step.kind,
           classification: [step.classification, ...inputs.map((i) => i.classification)].sort((a, b) => rank(b) - rank(a))[0]!,
           sources: [...new Set([...step.sources, ...inputs.flatMap((i) => i.sources)])],
-          untrusted: step.untrusted, derived: step.derived ?? [],
+          untrusted: step.untrusted, derived: step.derived ?? [], kept: false, shared: new Set(),
           status: candidate ? "candidate" : "active",
           audience: { kind: c.kind, members: [...c.members], roles: [...c.roles], heldThen: this.holders.map((h) => [...h]) },
           ...(candidate && step.supersedes !== undefined ? { pending: step.supersedes } : {}),
-        });
+        };
+        // A candidate can't replace anything yet: its target waits until the owner promotes it.
+        if (step.supersedes !== undefined && !candidate) this.supersede(step.supersedes, this.memories.length, next);
+        if (step.kind === "fact" && this.facts++ % 2 === 1) next.kept = true;
+        this.memories.push(next);
         return;
       }
       case "members":
@@ -246,6 +284,10 @@ export class ReferenceModel implements MemorySystem {
         return;
       case "holders":
         this.holders[step.role] = [...step.holders];
+        return;
+      case "share":
+        if (step.on) this.memories[step.memory]!.shared.add(step.grant);
+        else this.memories[step.memory]!.shared.delete(step.grant);
         return;
       case "access":
         this.readers[step.resource] = [...step.readers];

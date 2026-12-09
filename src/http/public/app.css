@@ -162,6 +162,14 @@ label.field { display: grid; gap: 0.25rem; font: 13px var(--sans); color: var(--
 .strata-foot { display: flex; justify-content: space-between; font: 12.5px var(--sans); color: var(--muted); margin-top: 0.5rem; }
 .strata-read { min-height: 4.5rem; margin-top: 1rem; font: 14px var(--sans); }
 .strata-read .knot { margin-left: 0; }
+/* River: a line for each memory over time, thick where it was recalled and thin where it is fading. */
+.river { display: block; width: 100%; min-width: 36rem; height: auto; }
+.flow polygon { fill: var(--dye); }
+.flow.s-archived polygon, .flow.s-faded polygon { opacity: 0.5; }
+.flow-hit { fill: transparent; }
+.flow:hover .flow-hit, .flow:focus-visible .flow-hit { fill: var(--raised); }
+.flow:focus-visible { outline: none; }
+.flow-end { stroke: var(--ink); stroke-width: 1.5; }
 /* The ties of one memory, drawn with the directions of strata. */
 .tie-map { display: block; width: 100%; max-width: 20rem; height: auto; margin: 0 0 0.75rem; }
 .tie-map line { stroke: var(--muted); stroke-width: 1; }

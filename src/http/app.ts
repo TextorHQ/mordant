@@ -420,6 +420,8 @@ export function createApp(ctx: Ctx) {
   app.get("/v1/reflect", authAny, (c) => c.json({ reader: ctx.reflection.reader }));
   app.post("/v1/reflect", authAny, async (c) => c.json(await ctx.reflection.reflect(c.get("caller"), await c.req.json())));
   app.post("/v1/recall", authAny, async (c) => c.json(await ctx.memories.recall(c.get("caller"), await c.req.json())));
+  // What an agent reads before each model turn: standing, cued and recent memory for everyone who reads the channel.
+  app.post("/v1/brief", authAny, async (c) => c.json(await ctx.memories.brief(c.get("caller"), await c.req.json())));
   app.delete("/v1/memories/:id", authAny, async (c) =>
     c.json(await ctx.memories.forget(c.get("caller"), { id: idParam(c), ...ForgetInput.pick({ channel_id: true, reason: true }).parse(c.req.query()) })),
   );

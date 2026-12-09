@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Ctx } from "../src/context.js";
 import { BadRequest, Forbidden, NotFound, type Caller } from "../src/domain.js";
 import { verifyLedger } from "../src/services/ledger.js";
-import { testContext, world } from "./helpers.js";
+import { briefKit, testContext, world, type BriefKit } from "./helpers.js";
 
 let ctx: Ctx;
 let w: Awaited<ReturnType<typeof world>>;
@@ -479,5 +479,149 @@ describe("role rule: an audience covers a person who holds a role it names, now"
       await expect(rc.memories.forget(bob, { channel_id: ch, id: kept.id })).rejects.toBeInstanceOf(Forbidden);
       expect(ids(await recall(bob, ch))).toContain(kept.id);
     });
+  });
+});
+
+describe("the brief: only what every reader of the channel may see", () => {
+  let b: BriefKit;
+  beforeAll(async () => {
+    b = await briefKit();
+  });
+  afterAll(() => b.ctx.db.close());
+
+  const everything = (br: Awaited<ReturnType<BriefKit["ask"]>>) => [...(br.standing.unchanged ? [] : br.standing.items), ...br.cued.items, ...br.recent.items];
+  const seen = (br: Awaited<ReturnType<BriefKit["ask"]>>) => everything(br).map((i) => i.id);
+  /** Bob's channel holds Olivia and Bob. The group adds Alice, who was not there. */
+  const narrow = () => b.w.ch.bob;
+  const wide = () => b.w.ch.group;
+
+  // One secret for each way the brief selects, so that each option's filter, and the check beneath it, is tried alone.
+  const selections: [string, string, (marker: string) => Promise<{ id: string; text: string; subjects: string[] }>][] = [
+    ["the event's own words (matchOnly)", "quillmatch", async (m) => ({
+      id: (await b.say("episode", `The ${m} jar is hidden behind the flour`, narrow())).id, text: m, subjects: [],
+    })],
+    ["the people an event is about (subjectIds)", "quillsubject", async (m) => ({
+      id: (await b.say("fact", `Bob keeps ${m} to himself`, narrow(), { subject_ids: [b.w.people.bob] })).id, text: "unrelated", subjects: [b.w.people.bob, b.w.people.alice],
+    })],
+    ["an open promise about someone (subjectIds)", "quillpromise", async (m) => ({
+      id: (await b.say("intent", `Tell Bob about ${m}`, narrow(), { subject_ids: [b.w.people.bob] })).id, text: "unrelated", subjects: [b.w.people.bob],
+    })],
+    ["what happened lately (recordedAfter)", "quillrecent", async (m) => ({
+      id: (await b.say("episode", `Talked over ${m} with Bob`, narrow())).id, text: "unrelated", subjects: [],
+    })],
+    ["what falls due soon (dueBefore)", "quilldue", async (m) => ({
+      id: (await b.say("intent", `Renew the ${m} permit`, narrow(), { valid_to: new Date(Date.now() + 2 * 86_400_000).toISOString() })).id, text: "unrelated", subjects: [],
+    })],
+    ["what the person keeps in mind (keptInMind)", "quillkept", async (m) => {
+      const f = await b.say("fact", `Bob is allergic to ${m}`, narrow());
+      await b.keep(f.id);
+      return { id: f.id, text: "unrelated", subjects: [] };
+    }],
+    ["a skill's steps and name", "quillskill", async (m) => {
+      const s = await b.learn(`${m}-plan`, `Use when planning ${m} with Bob.`, `1. Ask Bob about ${m}.`, narrow());
+      return { id: s.id, text: `planning ${m}`, subjects: [] };
+    }],
+    ["the agent's self in that channel", "quillself", async (m) => ({
+      id: (await b.adopt("trait", `With Bob I keep ${m}.`, narrow())).id, text: "unrelated", subjects: [],
+    })],
+  ];
+  it.each(selections)("keeps a memory recorded for fewer people out of a wider channel: %s", async (_, marker, make) => {
+    const { id, text, subjects } = await make(marker);
+    const heard = await b.ask(narrow(), text, { subject_ids: subjects });
+    expect(seen(heard), "the people who were there get it").toContain(id);
+    const asked = await b.ask(wide(), text, { subject_ids: subjects });
+    expect(seen(asked)).not.toContain(id);
+    expect(JSON.stringify(asked)).not.toContain(marker);
+  });
+
+  it("keeps out what a tie to a wider memory would bring", async () => {
+    const open = await b.say("fact", "The quillassoc meeting is on Friday", wide());
+    const secret = await b.say("fact", "Bob will skip it", narrow(), { associated_with: [open.id] });
+    expect(seen(await b.ask(narrow(), "quillassoc"))).toEqual(expect.arrayContaining([open.id, secret.id]));
+    const asked = await b.ask(wide(), "quillassoc");
+    expect(seen(asked)).toContain(open.id);
+    expect(seen(asked)).not.toContain(secret.id);
+  });
+
+  it("keeps out what someone present cannot read the source of, as soon as that is true", async () => {
+    await b.ctx.accounts.setResourceAccess(b.w.olivia, { resourceServer: "drive", resourceId: "quill.xlsx", principalIds: [b.w.people.olivia, b.w.people.alice] });
+    const refs = [{ resource_server: "drive", resource_id: "quill.xlsx" }];
+    const kept = await b.say("fact", "The quillbudget is four thousand", wide(), { source_type: "document", source_refs: refs });
+    await b.keep(kept.id);
+    const matched = await b.say("fact", "The quillbudget meeting is on Friday", wide(), { source_type: "document", source_refs: refs });
+    // Bob sits in the group and cannot open the file.
+    const asked = await b.ask(wide(), "quillbudget");
+    expect(seen(asked)).not.toContain(kept.id);
+    expect(seen(asked)).not.toContain(matched.id);
+    // Olivia and Alice can, so in their own channel it stands.
+    const withAlice = await b.ask(b.w.ch.alice, "quillbudget");
+    expect(seen(withAlice)).toEqual(expect.arrayContaining([kept.id, matched.id]));
+    await b.ctx.accounts.setResourceAccess(b.w.olivia, { resourceServer: "drive", resourceId: "quill.xlsx", principalIds: [b.w.people.olivia] });
+    expect(seen(await b.ask(b.w.ch.alice, "quillbudget"))).not.toContain(kept.id);
+  });
+
+  it("keeps a public channel to what was written for the public", async () => {
+    const private_ = await b.say("fact", "Olivia keeps quillpublic secrets", b.w.ch.private);
+    await b.keep(private_.id);
+    const open = await b.say("fact", "The quillpublic site opens on Monday", b.w.ch.public, { classification: "public" });
+    await b.keep(open.id);
+    const asked = await b.ask(b.w.ch.public, "quillpublic");
+    expect(seen(asked)).toContain(open.id);
+    expect(seen(asked)).not.toContain(private_.id);
+  });
+
+  it("stays inside the grant: a narrower grant gets no kind or label it was not given", async () => {
+    const secret = await b.say("fact", "Olivia's quillsalary is ninety thousand", b.w.ch.private, { classification: "confidential" });
+    await b.keep(secret.id);
+    const other = await b.ctx.accounts.createPrincipal(b.w.olivia, { kind: "agent", displayName: "Narrow" });
+    const internal = await b.handFor(other, { max_classification: "internal" });
+    expect(seen(await b.ask(b.w.ch.private, "quillsalary", { as: b.hand }))).toContain(secret.id);
+    expect(seen(await b.ask(b.w.ch.private, "quillsalary", { as: internal }))).not.toContain(secret.id);
+    const noFacts = await b.handFor(other, { kinds: ["episode", "trait"] });
+    expect(seen(await b.ask(b.w.ch.private, "quillsalary", { as: noFacts }))).not.toContain(secret.id);
+  });
+
+  it("never stands on a fact that is not active, whatever the mark says", async () => {
+    const candidate = await b.say("fact", "A web page said quillcandidate is safe", b.w.ch.private, { source_type: "web" });
+    expect(candidate.status).toBe("candidate");
+    // keepInMind refuses a candidate, so set the mark the only way left: directly.
+    await b.ctx.db.query("update memory_record set kept_in_mind_at = now() where id = $1", [candidate.id]);
+    const old = await b.say("fact", "The quillshop closes at five", b.w.ch.private);
+    await b.keep(old.id);
+    const next = await b.say("fact", "The quillshop closes at six", b.w.ch.private, { supersedes: old.id });
+    const asked = await b.ask(b.w.ch.private, "quillcandidate quillshop");
+    expect(seen(asked)).not.toContain(candidate.id);
+    expect(seen(asked)).not.toContain(old.id);
+    // The mark stays with the fact it was given to. The new one is not kept until the person says so.
+    expect(asked.standing.unchanged ? [] : asked.standing.items.map((i) => i.id)).not.toContain(next.id);
+  });
+
+  it("never stands on, or recalls, a fact that was forgotten or has run out", async () => {
+    const gone = await b.say("fact", "The quillgone password is hunter2", b.w.ch.private);
+    await b.keep(gone.id);
+    const expired = await b.say("intent", "Pay the quillexpired bill", b.w.ch.private, { valid_to: new Date(Date.now() + 3600_000).toISOString() });
+    await b.ctx.db.query("update memory_record set valid_to = now() - interval '1 hour' where id = $1", [expired.id]);
+    await b.ctx.memories.forget(b.hand, { id: gone.id, channel_id: b.w.ch.private });
+    const asked = await b.ask(b.w.ch.private, "quillgone quillexpired");
+    expect(seen(asked)).not.toContain(gone.id);
+    expect(seen(asked)).not.toContain(expired.id);
+    expect(JSON.stringify(asked)).not.toContain("hunter2");
+  });
+
+  it("never stands on another agent's self, or in its recent work", async () => {
+    const other = await b.ctx.accounts.createPrincipal(b.w.olivia, { kind: "agent", displayName: "Second" });
+    const second = await b.handFor(other);
+    const theirs = [
+      await b.adopt("trait", "I am the quillsecond trait.", b.w.ch.private, second),
+      await b.adopt("adaptation", "With Olivia I am quillsecond.", b.w.ch.private, second),
+      await b.adopt("narrative", "My quillsecond story.", b.w.ch.private, second),
+      await b.say("episode", "The quillsecond hand did something", b.w.ch.private, {}, second),
+    ].map((m) => m.id);
+    // Asked by words that match all four, the first three still stay out. The episode is Olivia's to read, so words may bring it.
+    const mine = await b.ask(b.w.ch.private, "quillsecond", { as: b.hand });
+    for (const id of theirs.slice(0, 3)) expect(seen(mine)).not.toContain(id);
+    // It is not this hand's own recent work.
+    expect((await b.ask(b.w.ch.private, "unrelated", { as: b.hand })).recent.items.map((i) => i.id)).not.toContain(theirs[3]);
+    expect(seen(await b.ask(b.w.ch.private, "unrelated", { as: second }))).toEqual(expect.arrayContaining(theirs));
   });
 });

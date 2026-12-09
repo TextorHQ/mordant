@@ -111,9 +111,11 @@ export class Billing {
         const sub = event.data.object;
         const tenantId = sub.metadata?.tenant_id;
         if (!tenantId) break;
-        // Ignore events for a subscription that isn't the tenant's current one.
+        // Only the tenant's current subscription may change its plan. Checkout is the one way a
+        // subscription starts, so with none stored (never paid, or cancelled) a late or stray event
+        // is ignored and cannot bring a paid plan back.
         const current = await this.stripeIds(tenantId).catch(() => null);
-        if (!current || (current.stripe_subscription_id && current.stripe_subscription_id !== sub.id)) break;
+        if (current?.stripe_subscription_id !== sub.id) break;
         const live = event.type === "customer.subscription.updated" && ["active", "trialing", "past_due"].includes(sub.status);
         const paid = this.planForPrice(sub.items?.data?.[0]?.price?.id) ?? (isPaidPlan(sub.metadata?.plan) ? sub.metadata.plan : null);
         const plan = live && paid ? paid : "free";

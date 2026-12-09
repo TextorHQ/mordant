@@ -214,5 +214,14 @@ describe("hosted mode with Stripe", () => {
     const sig2 = new Stripe("sk_test_x").webhooks.generateTestHeaderString({ payload: cancel, secret: webhookSecret });
     await call("POST", "/v1/billing/webhook", undefined, cancel, { "stripe-signature": sig2 });
     expect((await call("GET", "/v1/billing", r.body.token)).body.plan).toBe("free");
+
+    // A late update for the cancelled subscription must not bring the paid plan back.
+    const late = JSON.stringify({
+      id: "evt_4", object: "event", type: "customer.subscription.updated",
+      data: { object: { object: "subscription", id: "sub_1", status: "active", items: { data: [{ price: { id: "price_pro" } }] }, metadata: { plan: "pro", tenant_id: r.body.tenant_id } } },
+    });
+    const sig4 = new Stripe("sk_test_x").webhooks.generateTestHeaderString({ payload: late, secret: webhookSecret });
+    expect((await call("POST", "/v1/billing/webhook", undefined, late, { "stripe-signature": sig4 })).status).toBe(200);
+    expect((await call("GET", "/v1/billing", r.body.token)).body.plan).toBe("free");
   });
 });

@@ -449,4 +449,35 @@ describe("role rule: an audience covers a person who holds a role it names, now"
       expect(ids(await recall(bob, ch))).toEqual(expect.arrayContaining([root.id, summary.id]));
     });
   });
+  describe("superseding", () => {
+    it("lets a successor who holds the role supersede what its former holder wrote, and no one else", async () => {
+      const owners = await role("Owners", [r.people.alice]);
+      const ch = await roleChannel(owners);
+      const alice = await agentFor(r.people.alice);
+      const bob = await agentFor(r.people.bob);
+      const old = await rc.memories.remember(alice, { channel_id: ch, kind: "fact", content: "Escalations go to Dana" });
+      const kept = await rc.memories.remember(alice, { channel_id: ch, kind: "fact", content: "Pager rota is weekly" });
+      await rc.accounts.setRoleHolders(r.olivia, owners, [r.people.bob]);
+
+      // Olivia is in the channel and in the audience as a person, and holds no role: seeing it does not make it hers.
+      await expect(
+        rc.memories.remember(r.caller, { channel_id: ch, kind: "fact", content: "Escalations go to Eli", supersedes: old.id }),
+      ).rejects.toBeInstanceOf(Forbidden);
+      // Alice no longer holds the role, so the channel is not found for her. Carol never did.
+      await expect(
+        rc.memories.remember(alice, { channel_id: ch, kind: "fact", content: "Escalations go to Fay", supersedes: old.id }),
+      ).rejects.toBeInstanceOf(NotFound);
+      await expect(
+        rc.memories.remember(await agentFor(r.people.carol), { channel_id: ch, kind: "fact", content: "x", supersedes: old.id }),
+      ).rejects.toBeInstanceOf(NotFound);
+
+      const next = await rc.memories.remember(bob, { channel_id: ch, kind: "fact", content: "Escalations go to Gil", supersedes: old.id });
+      const seen = ids(await recall(bob, ch));
+      expect(seen).toContain(next.id);
+      expect(seen).not.toContain(old.id);
+      // Forgetting stays with the owner: a successor can replace a fact but not erase it.
+      await expect(rc.memories.forget(bob, { channel_id: ch, id: kept.id })).rejects.toBeInstanceOf(Forbidden);
+      expect(ids(await recall(bob, ch))).toContain(kept.id);
+    });
+  });
 });

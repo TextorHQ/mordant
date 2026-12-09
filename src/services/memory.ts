@@ -8,7 +8,7 @@ import { canonicalJson, sha256 } from "./crypto.js";
 import { appendEvent } from "./ledger.js";
 import { memoryMediaStore, plainMime, plainName, takes, type MediaFile, type MediaInfo, type MediaStore } from "./media.js";
 import { lockTenantPlan } from "./plans.js";
-import { audienceCovers } from "./roles.js";
+import { audienceCovers, holdsRoleOf } from "./roles.js";
 import { SkillDescription, SkillInput, SkillName, skillMd, skillOf, type Skill } from "./skill.js";
 
 export const POLICY_VERSION = "2026-12-09.audience-roles-sources-grant.v2";
@@ -122,7 +122,7 @@ export const RememberInput = z.object({
   valid_to: z.string().datetime().optional(),
   payload: z.record(z.string(), z.unknown()).default({}),
   confidence: z.number().min(0).max(1).optional(),
-  supersedes: z.string().uuid().optional().describe("ID of a memory you own, from this channel, that this one replaces."),
+  supersedes: z.string().uuid().optional().describe("ID of a memory from this channel that this one replaces. You must own it, or hold a role it was recorded for."),
   derived_from: z.array(z.string().uuid()).max(50).default([])
     .describe("IDs of the memories this one was built from, all from this channel. Set it when you consolidate, with source_type consolidated."),
   associated_with: z.array(z.string().uuid()).max(50).default([])
@@ -472,14 +472,19 @@ export class Memories {
         sourceRefs = [...refs.values()];
       }
 
-      // Superseding replaces a memory for everyone who could see it, so only its owner may,
-      // and only with the same audience: a replacement can never narrow or widen who sees it.
+      // Superseding replaces a memory for everyone who could see it, so only its owner may, or someone who now
+      // holds a role in its audience (the successor of whoever wrote it), and only with the same audience:
+      // a replacement can never narrow or widen who sees it.
       let supersedes: string | null = null;
       if (input.supersedes) {
         const visible = await this.admitted(q, caller, channel, { ids: [input.supersedes], limit: 1, query: "" });
         if (!visible.length) throw new NotFound();
-        await this.requireOwner(q, caller, input.supersedes);
-        const [old] = await q.query<{ audience_id: string }>("select audience_id from memory_record where id = $1", [input.supersedes]);
+        const [old] = await q.query<{ audience_id: string; may: boolean }>(
+          `select m.audience_id, (m.owner_id = $2 or ${holdsRoleOf("m.audience_id", "$2")}) as may
+           from memory_record m where m.id = $1 and m.tenant_id = $3`,
+          [input.supersedes, caller.personId, caller.tenantId],
+        );
+        if (!old!.may) throw new Forbidden("only the memory's owner, or someone who holds a role it was recorded for, can replace it");
         if (old!.audience_id !== audienceId) throw new Forbidden("supersede a memory from the channel it was recorded in");
         supersedes = input.supersedes;
       }

@@ -16,3 +16,11 @@ export const audienceCovers = (audience: string, pid: string) =>
 /** Person `pid` is in channel `channel` (an id expression): as a member, or through a role. */
 export const inChannel = (channel: string, pid: string) =>
   `exists (select 1 from channel_member cm where cm.channel_id = ${channel} and ${reaches("cm", pid)})`;
+
+/**
+ * Person `pid` holds, now, a role that audience `audience` names. Holding such a role is what lets a successor
+ * replace what a former holder wrote. Being named as a person in the audience is not enough.
+ */
+export const holdsRoleOf = (audience: string, pid: string) =>
+  `exists (select 1 from audience_member am join role_holder rh on rh.role_id = am.principal_id
+           where am.audience_id = ${audience} and rh.principal_id = ${pid})`;

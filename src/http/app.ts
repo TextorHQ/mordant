@@ -259,7 +259,13 @@ export function createApp(ctx: Ctx) {
       if (!out.ok) {
         deleteCookie(c, cookie, { path: "/v1/auth/oidc" });
         console.warn(`oidc sign-in refused: ${out.reason}`);
-        return c.redirect("/#oidc=refused", 302);
+        // A refused connect goes back to Settings, where the person began. It tells them only what they can act on.
+        const why = out.reason === "not_admin" || out.reason === "already_connected" ? out.reason : "refused";
+        return c.redirect(out.connecting ? `/#settings?connect=${why}` : "/#oidc=refused", 302);
+      }
+      if ("connected" in out) {
+        deleteCookie(c, cookie, { path: "/v1/auth/oidc" });
+        return c.redirect("/#settings?connect=done", 302);
       }
       // The session itself never rides in an address. The page trades this one-time code for it,
       // and the cookie stays until then so only this browser can.
@@ -272,6 +278,20 @@ export function createApp(ctx: Ctx) {
       deleteCookie(c, cookie, { path: "/v1/auth/oidc" });
       return token ? c.json({ token }) : c.json({ error: "unauthorized" }, 401);
     });
+    // On a server for many organizations, an admin ties their account to their organization. It begins here, from
+    // their session, so the tie is made by someone who is signed in on this side and an admin on the other.
+    app.get("/v1/admin/organization", authPerson, async (c) => {
+      requireAdmin(me(c));
+      return c.json(await oidc.organization(me(c).tenantId));
+    });
+    if (oidc.many) {
+      app.post("/v1/auth/oidc/connect", authPerson, async (c) => {
+        requireAdmin(me(c));
+        const { url, state } = await oidc.start({ tenantId: me(c).tenantId, personId: me(c).id });
+        setCookie(c, cookie, state, { httpOnly: true, sameSite: "Lax", secure, path: "/v1/auth/oidc", maxAge: 600 });
+        return c.json({ url });
+      });
+    }
     // The provider calls this, server to server, when a person signs out everywhere or is removed.
     app.post("/v1/auth/oidc/backchannel-logout", async (c) => {
       if (!oidcLimiter.take(clientIp(c))) return c.json({ error: "rate_limited" }, 429);

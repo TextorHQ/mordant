@@ -6,7 +6,8 @@ export type LedgerOp =
   | "grant_issued" | "grant_revoked" | "channel_members_set" | "role_holders_set" | "resource_access_set" | "plan_changed"
   | "scim_token_set" | "scim_token_removed"
   | "person_provisioned" | "person_updated" | "person_deactivated" | "person_removed"
-  | "role_provisioned" | "role_updated" | "role_removed";
+  | "role_provisioned" | "role_updated" | "role_removed"
+  | "organization_connected";
 
 /**
  * Appends one event to the tenant's hash chain. Call inside the transaction that makes the change,

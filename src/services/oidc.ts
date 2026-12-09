@@ -5,6 +5,7 @@ import type { Config } from "../config.js";
 import { newToken, sha256 } from "./crypto.js";
 import type { Accounts } from "./accounts.js";
 import { LimitReached } from "../domain.js";
+import { appendEvent } from "./ledger.js";
 
 const LOGIN_MINUTES = 10;
 const HANDOFF_SECONDS = 60;
@@ -14,9 +15,13 @@ const LOGOUT_EVENT = "http://schemas.openid.net/event/backchannel-logout";
 
 /** Why a sign-in was refused. It goes to the server log. The person is told only that it was refused. */
 export type Refusal =
-  | "provider_error" | "bad_state" | "bad_token" | "wrong_org" | "no_subject" | "inactive" | "not_invited" | "plan_limit";
+  | "provider_error" | "bad_state" | "bad_token" | "wrong_org" | "no_subject" | "inactive" | "not_invited" | "plan_limit"
+  | "not_admin" | "already_connected";
 
-export type SignIn = { ok: true; code: string; personId: string; how: "bound" | "scim" | "email" | "first" | "new" } | { ok: false; reason: Refusal };
+/** A sign-in begun from a live session to tie that session's tenant to an organization. */
+export type Connect = { tenantId: string; personId: string };
+
+export type SignIn = { ok: true; connected: true } | { ok: true; code: string; personId: string; how: "bound" | "scim" | "email" | "first" | "new" } | { ok: false; reason: Refusal; connecting?: boolean };
 
 type Person = { id: string; tenant_id: string; active: boolean; issuer: string; email: string | null; deleted: boolean };
 const PERSON = `select p.id, p.tenant_id, p.active, p.issuer, p.email, coalesce(r.deleted_at is not null, false) as deleted
@@ -68,20 +73,29 @@ export class Oidc {
     return this.discovered;
   }
 
-  /** Where to send the browser, and the state to bind it to this browser. */
-  async start(): Promise<{ url: string; state: string }> {
+  /** A server for many organizations. Each tenant is tied to its own organization; none is "the" tenant. */
+  get many() {
+    return this.config.mode === "hosted";
+  }
+
+  /**
+   * Where to send the browser, and the state to bind it to this browser. With `connect`, the sign-in also asks
+   * the provider whether this person is an admin of their organization. That scope is never asked for otherwise.
+   */
+  async start(connect?: Connect): Promise<{ url: string; state: string }> {
     const config = await this.provider();
     const state = client.randomState();
     const nonce = client.randomNonce();
     const verifier = client.randomPKCECodeVerifier();
     await this.db.query("delete from oidc_login where expires_at < now()");
     await this.db.query(
-      "insert into oidc_login (state_hash, nonce, code_verifier, expires_at) values ($1, $2, $3, now() + make_interval(mins => $4))",
-      [sha256(state), nonce, verifier, LOGIN_MINUTES],
+      `insert into oidc_login (state_hash, nonce, code_verifier, expires_at, connect_tenant_id, connect_person_id)
+       values ($1, $2, $3, now() + make_interval(mins => $4), $5, $6)`,
+      [sha256(state), nonce, verifier, LOGIN_MINUTES, connect?.tenantId ?? null, connect?.personId ?? null],
     );
     const url = client.buildAuthorizationUrl(config, {
       redirect_uri: this.callbackUrl,
-      scope: SCOPE,
+      scope: connect ? `${SCOPE} org_admin` : SCOPE,
       state,
       nonce,
       code_challenge: await client.calculatePKCECodeChallenge(verifier),
@@ -97,12 +111,14 @@ export class Oidc {
   async finish(query: URLSearchParams, cookie: string | undefined): Promise<SignIn> {
     const state = query.get("state");
     if (!state || state !== cookie) return { ok: false, reason: "bad_state" };
-    const [login] = await this.db.query<{ nonce: string; code_verifier: string }>(
-      "delete from oidc_login where state_hash = $1 and expires_at > now() returning nonce, code_verifier",
+    const [login] = await this.db.query<{ nonce: string; code_verifier: string; connect_tenant_id: string | null; connect_person_id: string | null }>(
+      "delete from oidc_login where state_hash = $1 and expires_at > now() returning nonce, code_verifier, connect_tenant_id, connect_person_id",
       [sha256(state)],
     );
     if (!login) return { ok: false, reason: "bad_state" };
-    if (query.has("error")) return { ok: false, reason: "provider_error" };
+    // A refusal says whether it was a connect, so the person lands back where they began.
+    const connecting = Boolean(login.connect_tenant_id);
+    if (query.has("error")) return { ok: false, reason: "provider_error", connecting };
 
     let claims: Claims;
     try {
@@ -116,17 +132,23 @@ export class Oidc {
         idTokenExpected: true,
       });
       const c = tokens.claims();
-      if (!c) return { ok: false, reason: "bad_token" };
+      if (!c) return { ok: false, reason: "bad_token", connecting };
       // The library asks for `azp` only when there are several audiences. The contract asks for it whenever it is there.
-      if (c.azp !== undefined && c.azp !== this.settings.clientId) return { ok: false, reason: "bad_token" };
+      if (c.azp !== undefined && c.azp !== this.settings.clientId) return { ok: false, reason: "bad_token", connecting };
       claims = { ...c, iss: c.iss, sub: c.sub, email: str(c.email), verified: c.email_verified === true, name: str(c.name), orgId: str(c.org_id), orgName: str(c.org_name) };
     } catch (err) {
       console.warn(`oidc: ${err instanceof Error ? err.message : String(err)}`);
-      return { ok: false, reason: "bad_token" };
+      return { ok: false, reason: "bad_token", connecting };
     }
-    if (!claims.sub) return { ok: false, reason: "no_subject" };
+    if (!claims.sub) return { ok: false, reason: "no_subject", connecting };
     const want = this.settings.orgId;
-    if (want && claims.orgId !== want) return { ok: false, reason: "wrong_org" };
+    if (want && claims.orgId !== want) return { ok: false, reason: "wrong_org", connecting };
+
+    if (login.connect_tenant_id && login.connect_person_id) {
+      const connect = { tenantId: login.connect_tenant_id, personId: login.connect_person_id };
+      const out = await this.db.tx((q) => this.connect(q, connect, claims));
+      return out.ok ? out : { ...out, connecting };
+    }
 
     const who = await this.db.tx((q) => this.resolve(q, claims));
     if (!who.ok) return who;
@@ -139,13 +161,63 @@ export class Oidc {
   }
 
   /**
+   * Ties a tenant to the organization in the token. Three things must hold: the person who began this from their
+   * session is still an admin of the tenant, the provider says they are an admin of the organization, and neither
+   * side is tied already. This is the one time a token's word about a role is read, and it decides nothing else.
+   */
+  private async connect(q: Queryable, from: Connect, c: Claims): Promise<SignIn> {
+    await q.query("select pg_advisory_xact_lock(hashtext('mordant:oidc_signin'))");
+    const [admin] = await q.query<{ issuer: string }>(
+      "select issuer from principal where id = $1 and tenant_id = $2 and kind = 'person' and active and role in ('owner', 'admin')",
+      [from.personId, from.tenantId],
+    );
+    if (!admin) return { ok: false, reason: "not_invited" };
+    if (!c.orgId) return { ok: false, reason: "wrong_org" };
+    if (c[this.settings.adminClaim] !== true) return { ok: false, reason: "not_admin" };
+    const [tied] = await q.query("select 1 from tenant where (id = $1 and oidc_org_id is not null) or oidc_org_id = $2", [from.tenantId, c.orgId]);
+    if (tied) return { ok: false, reason: "already_connected" };
+    await q.query("update tenant set oidc_org_id = $2, oidc_connected_by = $3, oidc_connected_at = now() where id = $1", [from.tenantId, c.orgId, from.personId]);
+    // The admin has shown they are one person on both sides, so their next sign-in may come through the provider.
+    const [other] = await q.query("select 1 from principal where issuer = $1 and external_sub = $2", [c.iss, c.sub]);
+    if (admin.issuer === "local" && !other) {
+      await q.query("update principal set issuer = $2, external_sub = $3 where id = $1", [from.personId, c.iss, c.sub]);
+    }
+    await appendEvent(q, {
+      tenantId: from.tenantId, actorId: from.personId, op: "organization_connected",
+      detail: { org_id: c.orgId, org_name: c.orgName ?? null, issuer: c.iss },
+    });
+    return { ok: true, connected: true };
+  }
+
+  /** The organization a tenant is tied to, with who tied it and when. */
+  async organization(tenantId: string) {
+    const [t] = await this.db.query<{ oidc_org_id: string | null; oidc_connected_at: string | null; by: string | null }>(
+      `select t.oidc_org_id, t.oidc_connected_at, p.display_name as by from tenant t
+       left join principal p on p.id = t.oidc_connected_by where t.id = $1`,
+      [tenantId],
+    );
+    return {
+      needed: this.many,
+      connected: Boolean(t?.oidc_org_id),
+      org_id: t?.oidc_org_id ?? null,
+      connected_by: t?.by ?? null,
+      connected_at: t?.oidc_connected_at ?? null,
+    };
+  }
+
+  /**
    * Who the token's holder is. Each rule is tried in order. A person who is inactive, or removed by the directory,
    * is refused where they are found, and no later rule is tried.
    */
   private async resolve(q: Queryable, c: Claims): Promise<{ ok: true; personId: string; how: "bound" | "scim" | "email" | "first" | "new" } | { ok: false; reason: Refusal }> {
     // One at a time: two first sign-ins must not each make a tenant.
     await q.query("select pg_advisory_xact_lock(hashtext('mordant:oidc_signin'))");
-    const [home] = await q.query<{ id: string }>("select id from tenant order by created_at, id limit 1");
+    // The tenant this sign-in is for: on a server for many organizations, the one tied to the token's organization,
+    // and no other. On a server for one, the first tenant.
+    const [home] = this.many
+      ? (c.orgId ? await q.query<{ id: string }>("select id from tenant where oidc_org_id = $1", [c.orgId]) : [])
+      : await q.query<{ id: string }>("select id from tenant order by created_at, id limit 1");
+    if (this.many && !home) return { ok: false, reason: "wrong_org" };
     const ok = async (p: Person, how: "bound" | "scim" | "email") => {
       if (!p.active || p.deleted) return { ok: false, reason: "inactive" } as const;
       await this.accounts.ensurePrivateChannel(q, p.tenant_id, p.id);
@@ -155,7 +227,7 @@ export class Oidc {
 
     // 1. Already keyed on (issuer, sub).
     const [bound] = await q.query<Person>(`${PERSON} where p.kind = 'person' and p.issuer = $1 and p.external_sub = $2`, [c.iss, c.sub]);
-    if (bound) return ok(bound, "bound");
+    if (bound) return this.many && bound.tenant_id !== home!.id ? { ok: false, reason: "wrong_org" } : ok(bound, "bound");
 
     if (home) {
       // 2. A person the directory pushed, whose externalId is this token's matching claim, and who has not signed in yet.
@@ -179,6 +251,10 @@ export class Oidc {
         }
       }
     }
+
+    // Accounts on a server for many organizations start with a password and are then connected. Nobody the
+    // directory has not pushed, and no admin has added, gets in.
+    if (this.many) return { ok: false, reason: "not_invited" };
 
     const name = c.name ?? c.email ?? c.sub;
     const email = c.email && c.verified ? c.email.toLowerCase() : null;

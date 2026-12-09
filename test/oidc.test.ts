@@ -470,12 +470,99 @@ describe("OpenID Connect sign-in", { timeout: 60_000 }, () => {
     });
   });
 
+  describe("a server for many organizations", () => {
+    async function hosted() {
+      const w = await setup({ MORDANT_MODE: "hosted", SIGNUP: "open" });
+      const account = async (email: string) => (await w.json("POST", "/v1/auth/signup", undefined, { email, password: "a long enough password", name: email })).body as { token: string; tenant_id: string };
+      /** An admin presses Connect in Settings, signs in at the provider with these claims, and comes back. */
+      const connect = async (token: string, claims: Record<string, unknown>) => {
+        const start = await w.app.request("/v1/auth/oidc/connect", { method: "POST", headers: { authorization: `Bearer ${token}` } });
+        expect(start.status).toBe(200);
+        const url = ((await start.json()) as { url: string }).url;
+        const state = /mdt_oidc=([^;]+)/.exec(start.headers.get("set-cookie") ?? "")![1]!;
+        const back = idp.authorize(url, claims);
+        const res = await w.get(back.pathname + back.search, { cookie: `mdt_oidc=${state}` });
+        return { url: new URL(url), to: res.headers.get("location") };
+      };
+      const org = async (token: string) => (await w.json("GET", "/v1/admin/organization", token)).body;
+      return { ...w, account, connect, org };
+    }
+
+    it("ties an account to an organization only for an admin of both, once, and says who did it", async () => {
+      const w = await hosted();
+      const a = await w.account("ana@acme.example");
+      const b = await w.account("ben@other.example");
+      expect((await w.app.request("/v1/auth/oidc/connect", { method: "POST" })).status).toBe(401);
+      expect(await w.org(a.token)).toMatchObject({ needed: true, connected: false, org_id: null });
+
+      // The provider does not say this person is an admin: no claim, or a claim that is not exactly true.
+      const plain = await w.connect(a.token, { sub: "sub-ana", org_id: "org_acme" });
+      expect(plain.url.searchParams.get("scope")).toBe("openid email profile org org_admin");
+      expect(plain.to).toBe("/#settings?connect=not_admin");
+      expect((await w.connect(a.token, { sub: "sub-ana", org_id: "org_acme", org_admin: "true" })).to).toBe("/#settings?connect=not_admin");
+      // An admin somewhere, but the token names no organization.
+      expect((await w.connect(a.token, { sub: "sub-ana", org_admin: true })).to).toBe("/#settings?connect=refused");
+      expect((await w.org(a.token)).connected).toBe(false);
+
+      expect((await w.connect(a.token, { sub: "sub-ana", org_id: "org_acme", org_name: "Acme", org_admin: true })).to).toBe("/#settings?connect=done");
+      expect(await w.org(a.token)).toMatchObject({ connected: true, org_id: "org_acme", connected_by: "ana@acme.example" });
+      const [event] = await w.ctx.db.query<{ actor_id: string; detail: { org_id: string } }>("select actor_id, detail from event_log where op = 'organization_connected'");
+      expect(event!.detail.org_id).toBe("org_acme");
+      expect(event!.actor_id).toBeTruthy();
+
+      // Neither side can be tied twice: not this organization to another account, nor this account to another organization.
+      expect((await w.connect(b.token, { sub: "sub-ben", org_id: "org_acme", org_admin: true })).to).toBe("/#settings?connect=already_connected");
+      expect((await w.connect(a.token, { sub: "sub-ana", org_id: "org_two", org_admin: true })).to).toBe("/#settings?connect=already_connected");
+      expect((await w.org(b.token)).connected).toBe(false);
+      expect((await w.ctx.db.query("select 1 from event_log where op = 'organization_connected'")).length).toBe(1);
+      await w.ctx.db.close();
+    });
+
+    it("signs in only people of a connected organization that the account already knows", async () => {
+      const w = await hosted();
+      const a = await w.account("ana@acme.example");
+      const count = async () => (await w.people()).length;
+
+      // Before the tie, a token for the organization opens nothing, and an ordinary sign-in never makes the tie,
+      // even when the token says the person is an admin.
+      const early = await w.signIn({ sub: "sub-ana", org_id: "org_acme", org_admin: true });
+      expect(early.to).toBe("/#oidc=refused");
+      expect(new URL((await w.get("/v1/auth/oidc/start")).headers.get("location")!).searchParams.get("scope")).toBe("openid email profile org");
+      expect((await w.org(a.token)).connected).toBe(false);
+
+      await w.connect(a.token, { sub: "sub-ana", org_id: "org_acme", org_admin: true });
+      const before = await count();
+
+      // The admin who connected is now keyed to the provider and signs in through it, in this organization only.
+      expect((await w.signIn({ sub: "sub-ana", org_id: "org_acme" })).token).toMatch(/^mdt_session_/);
+      expect((await w.signIn({ sub: "sub-ana", org_id: "org_other" })).to).toBe("/#oidc=refused");
+      expect((await w.signIn({ sub: "sub-ana" })).to).toBe("/#oidc=refused");
+
+      // A stranger from the organization is not let in and no person is made for them, though sign-up is open.
+      expect((await w.signIn({ sub: "sub-stranger", org_id: "org_acme", email: "s@acme.example", email_verified: true })).to).toBe("/#oidc=refused");
+      expect(await count()).toBe(before);
+
+      // A person the directory pushed gets in.
+      const scim = (await w.json("POST", "/v1/admin/scim-token", a.token)).body.token as string;
+      const made = await w.app.request(`/scim/v2/${a.tenant_id}/Users`, {
+        method: "POST", headers: { authorization: `Bearer ${scim}`, "content-type": "application/scim+json" },
+        body: JSON.stringify({ schemas: ["urn:ietf:params:scim:schemas:core:2.0:User"], userName: "bo@acme.example", externalId: "sub-bo", active: true }),
+      });
+      expect(made.status).toBe(201);
+      const bo = await w.signIn({ sub: "sub-bo", org_id: "org_acme" });
+      expect(bo.token).toMatch(/^mdt_session_/);
+      expect((await w.json("GET", "/v1/me", bo.token)).body.role).toBe("member");
+      await w.ctx.db.close();
+    });
+  });
+
   describe("set-up", () => {
     it("fails at start-up, with a clear message, for the hosted service and for a half-set provider", () => {
       const ok = { OIDC_ISSUER: "https://idp.example", OIDC_CLIENT_ID: "a", OIDC_CLIENT_SECRET: "b" };
-      expect(() => loadConfig({ MORDANT_MODE: "hosted", ...ok })).toThrow(/many-organization sign-in is not built yet/);
+      expect(loadConfig({ MORDANT_MODE: "hosted", ...ok }).oidc).toMatchObject({ issuer: "https://idp.example", adminClaim: "org_admin" });
+      expect(() => loadConfig({ MORDANT_MODE: "hosted", OIDC_ORG_ID: "org_1", ...ok })).toThrow(/OIDC_ORG_ID is for a server with one organization/);
       expect(() => loadConfig({ OIDC_ISSUER: "https://idp.example" })).toThrow(/OIDC_CLIENT_ID/);
-      expect(loadConfig(ok).oidc).toEqual({ issuer: "https://idp.example", clientId: "a", clientSecret: "b", orgId: undefined, scimClaim: "sub" });
+      expect(loadConfig(ok).oidc).toEqual({ issuer: "https://idp.example", clientId: "a", clientSecret: "b", orgId: undefined, scimClaim: "sub", adminClaim: "org_admin" });
       expect(loadConfig({}).oidc).toBeUndefined();
       expect(loadConfig({ MORDANT_MODE: "hosted" }).oidc).toBeUndefined();
     });

@@ -26,7 +26,7 @@ The logo has the geometry of Textor's own lockup: the mark to the left, the name
 
 ## Files
 
-`npm run design` writes all of these from `design/tokens.json`. `test/design.test.ts` fails when they are stale.
+`npm run design` writes all of these from Loom's colours and `design/tokens.json`. `test/design.test.ts` fails when they are stale.
 
 | File | Use |
 | --- | --- |

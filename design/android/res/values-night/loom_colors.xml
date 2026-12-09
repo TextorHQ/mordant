@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated from tokens/tokens.json by scripts/build.mjs. Do not edit. -->
+<resources>
+    <color name="loom_paper">#0B0A0A</color>
+    <color name="loom_raised">#161414</color>
+    <color name="loom_card">#232120</color>
+    <color name="loom_card_raised">#312E2C</color>
+    <color name="loom_selected">#232120</color>
+    <color name="loom_line">#312E2C</color>
+    <color name="loom_line_strong">#8A8582</color>
+    <color name="loom_ink">#F5F4F2</color>
+    <color name="loom_muted">#A8A3A0</color>
+    <color name="loom_accent">#F5F4F2</color>
+    <color name="loom_on_accent">#0B0A0A</color>
+    <color name="loom_panel">#312E2C</color>
+    <color name="loom_on_panel">#F5F4F2</color>
+    <color name="loom_on_panel_muted">#A8A3A0</color>
+    <color name="loom_panel_line">#45413F</color>
+    <color name="loom_ok">#7CC48A</color>
+    <color name="loom_bad">#E58A8A</color>
+</resources>

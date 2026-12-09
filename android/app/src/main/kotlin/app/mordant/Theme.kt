@@ -21,16 +21,16 @@ val TextStyle.serif: TextStyle get() = copy(fontFamily = FontFamily.Serif)
 
 @Composable
 fun MordantTheme(content: @Composable () -> Unit) {
-    val paper = colorResource(R.color.mordant_paper)
-    val raised = colorResource(R.color.mordant_raised)
-    val line = colorResource(R.color.mordant_line)
-    val ink = colorResource(R.color.mordant_ink)
-    val muted = colorResource(R.color.mordant_muted)
-    val accent = colorResource(R.color.mordant_accent)
-    val accentLow = colorResource(R.color.mordant_accent_low)
-    val accentHigh = colorResource(R.color.mordant_accent_high)
-    val onAccent = colorResource(R.color.mordant_on_accent)
-    val bad = colorResource(R.color.mordant_bad)
+    val paper = colorResource(R.color.loom_paper)
+    val raised = colorResource(R.color.loom_raised)
+    val line = colorResource(R.color.loom_line)
+    val ink = colorResource(R.color.loom_ink)
+    val muted = colorResource(R.color.loom_muted)
+    val accent = colorResource(R.color.loom_accent)
+    val accentLow = colorResource(R.color.loom_selected)
+    val accentHigh = colorResource(R.color.loom_ink)
+    val onAccent = colorResource(R.color.loom_on_accent)
+    val bad = colorResource(R.color.loom_bad)
 
     // Dynamic colour is off on purpose: a palette from the wallpaper would sit beside the dyes and blur what they mean.
     val scheme = (if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()).copy(

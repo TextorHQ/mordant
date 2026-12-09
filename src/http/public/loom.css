@@ -1,0 +1,81 @@
+/* Generated from tokens/tokens.json by scripts/build.mjs. Do not edit. */
+:root {
+  color-scheme: light dark;
+
+  /* Colour. Each role is light-dark(light, dark). */
+  --paper: light-dark(#F5F4F2, #0B0A0A);
+  --raised: light-dark(#ECEAE7, #161414);
+  --card: light-dark(#FFFFFF, #232120);
+  --card-raised: light-dark(#FFFFFF, #312E2C);
+  --selected: light-dark(#E2DFDB, #232120);
+  --line: light-dark(#D6D2CE, #312E2C);
+  --line-strong: light-dark(#6B6764, #8A8582);
+  --ink: light-dark(#0B0A0A, #F5F4F2);
+  --muted: light-dark(#45413F, #A8A3A0);
+  --accent: light-dark(#161414, #F5F4F2);
+  --on-accent: light-dark(#F5F4F2, #0B0A0A);
+  --panel: light-dark(#161414, #312E2C);
+  --on-panel: light-dark(#F5F4F2, #F5F4F2);
+  --on-panel-muted: light-dark(#A8A3A0, #A8A3A0);
+  --panel-line: light-dark(#45413F, #45413F);
+  --ok: light-dark(#2A6A3C, #7CC48A);
+  --bad: light-dark(#A12A2A, #E58A8A);
+
+  /* Type. */
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+  --font-sans: "Hanken Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-serif: ui-serif, "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --text-label: 0.9375rem;
+  --text-sm: 0.9375rem;
+  --text-md: 1.0625rem;
+  --text-lg: 1.25rem;
+  --text-lead: clamp(1.1875rem, 0.4vw + 1.05rem, 1.4375rem);
+  --text-title: clamp(1.375rem, 0.6vw + 1.15rem, 1.75rem);
+  --text-page: clamp(2.5rem, 3.5vw + 1.25rem, 4.5rem);
+  --text-section: clamp(2.25rem, 2.4vw + 1.4rem, 3.75rem);
+  --text-display: clamp(3rem, 5.6vw + 1rem, 7rem);
+  --leading-tight: 1.08;
+  --leading-heading: 1.2;
+  --leading-body: 1.6;
+  --leading-prose: 1.7;
+
+  /* Space, on a 4 then 8 px step. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --space-9: 96px;
+  --space-10: 128px;
+
+  /* Sizes. */
+  --tap: 44px;
+  --control: 48px;
+  --measure: 680px;
+  --container: 1280px;
+  --gutter: 48px;
+  --rail: 88px;
+  --stitch: 3px;
+
+  /* Lines, corners and motion. */
+  --stroke-hair: 1px;
+  --stroke-strong: 1.5px;
+  --stroke-focus: 2px;
+  --stroke-underline: 1px;
+  --stroke-underline-hover: 2px;
+  --corner: 2px;
+  --round: 999px;
+  --dur-micro: 120ms;
+  --dur-short: 200ms;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+@media (max-width: 60rem) { :root { --gutter: 32px; --rail: 64px; } }
+@media (max-width: 40rem) { :root { --gutter: 20px; --rail: 36px; } }

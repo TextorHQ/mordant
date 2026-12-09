@@ -47,6 +47,6 @@ To try it against a server on your own Mac, run the server (`npm run dev` in the
 | `MordantApp.swift` | Sign-in and the tabs |
 | `RambleView.swift`, `MindView.swift`, `MemoryView.swift`, `SettingsView.swift` | The screens |
 
-The colours and the app icon are not copied into the app. The project reads `design/ios/Mordant.xcassets`, which `npm run design` writes from `design/tokens.json`.
+The colours and the app icon are not copied into the app. The project reads `design/ios/Mordant.xcassets`, which `npm run design` writes from Loom and `design/tokens.json`.
 
 The app has no dependencies beyond the iOS SDK.

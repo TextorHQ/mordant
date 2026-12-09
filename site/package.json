@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@astrojs/starlight": "0.43.2",
+    "@textorhq/loom": "github:TextorHQ/loom#b7cc27867f2bdf90b3956125ae9f4dcdb73de4e3",
     "astro": "7.4.14"
   },
   "engines": {

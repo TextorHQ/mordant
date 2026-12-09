@@ -1,10 +1,10 @@
 # Design language
 
-Mordant is a Textor product and wears the Textor brand: paper, ink, Fraunces and Hanken Grotesk. Its mark is its own, the drop, drawn in the style of the Textor needle. The brand's source is the Textor site, [TextorHQ/website](https://github.com/TextorHQ/website). This page adds only what Mordant needs on top of it: the five dyes that mark the families of memory, and the shapes that show memory.
+Mordant is a Textor product and wears the Textor brand: paper, ink, Fraunces and Hanken Grotesk. Its mark is its own, the drop, drawn in the style of the Textor needle. Its colours, faces, sizes and steps come from Loom, the design system Textor and its projects share: [TextorHQ/loom](https://github.com/TextorHQ/loom), with docs at [loom.textorhq.com](https://loom.textorhq.com). This page adds only what Mordant needs on top of it: the five dyes that mark the families of memory, and the shapes that show memory.
 
 A mordant is the substance that fixes dye in cloth. The dyes and the names of Mordant's parts come from dyeing and weaving.
 
-This page is the rule for every Mordant screen: the web app, the docs, the iOS app and the Android app. The values are in [`design/tokens.json`](../design/tokens.json). `npm test` fails when a stylesheet or a native colour file differs from it.
+This page is the rule for every Mordant screen: the web app, the docs, the iOS app and the Android app. Mordant's own values, the dyes, the depths and the weave cell, are in [`design/tokens.json`](../design/tokens.json). Every other value is Loom's, and Mordant may be stricter than Loom, never looser. `npm test` fails when a stylesheet declares a colour of its own or a generated file is stale.
 
 ## Rules
 
@@ -38,7 +38,7 @@ When a choice is not in the left column, do what the platform does. Do not rebui
 
 ## Colour
 
-Every colour has a light and a dark value. The app follows the system setting.
+Every colour has a light and a dark value. The app follows the system setting. The ground, text and state colours are [Loom's](https://loom.textorhq.com/color/); these are the ones Mordant uses.
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
@@ -48,8 +48,7 @@ Every colour has a light and a dark value. The app follows the system setting.
 | `ink` | `#0b0a0a` | `#f5f4f2` | Text, and the fill of the main button |
 | `muted` | `#45413f` | `#a8a3a0` | Labels, times, research terms |
 | `accent` | `#161414` | `#f5f4f2` | Links, focus, the selected place and the logo. Textor's ink. The brand has no accent hue |
-| `accent-low` | `#e2dfdb` | `#232120` | The selected item's ground, one step past `raised` |
-| `accent-high` | `#0b0a0a` | `#f5f4f2` | Text on `accent-low` |
+| `selected` | `#e2dfdb` | `#232120` | The selected item's ground, one step past `raised`. Text on it is `ink` |
 | `on-accent` | `#f5f4f2` | `#0b0a0a` | Text on an accent fill |
 | `ok` | `#2a6a3c` | `#7cc48a` | The word Current, and success |
 | `bad` | `#a12a2a` | `#e58a8a` | Errors, and recording in progress |
@@ -71,9 +70,9 @@ Rules:
 - Do not use a dye for anything that is not a memory of that family. Not for charts, tags, avatars or buttons.
 - `ok` and `bad` colour a word. They never replace it.
 - The ground is Textor's and it has no hue: a warm paper and a near-black ink, swapped in the dark theme. `accent` is ink too, so a link is told by its underline and the selected place by its ground. The dyes are the only hues on a screen, which is why they can mean memory and nothing else.
-- Copy `paper`, `raised`, `line`, `ink`, `muted` and `accent` from the Textor site's `src/styles/tokens.css`. Do not tune them here.
+- Take every colour but the dyes from Loom. Do not tune them here. If one is wrong, change it in Loom.
 
-Measured, and checked by `test/design.test.ts`: every text colour is at least 4.5:1 on `paper` and on `raised` in both themes. Every dye is at least 3:1 on both. The lowest text pair is `ok` on `raised` in light, 5.42:1. The lowest dye is weld on `raised` in light, 3.88:1.
+Measured: Loom's tests hold every text colour at 4.5:1 or more on its grounds in both themes. `test/design.test.ts` holds every dye at 3:1 or more on `paper`, `raised`, `selected` and `card` in both themes. The lowest dye is weld on `selected` in light, 3.51:1.
 
 ## Type
 
@@ -105,10 +104,10 @@ A native section header is the one the platform gives.
 
 ## Space and shape
 
-- Spacing steps are 4, 8, 12, 16, 24, 32 and 40. Points on iOS, dp on Android, px on the web.
+- Spacing steps are [Loom's](https://loom.textorhq.com/space/): 4, 8, 12, 16, 24, 32, 48 and up. Points on iOS, dp on Android, px on the web.
 - Text runs no wider than 680px. On a tablet or a desktop, centre the column and leave the rest as paper.
 - A hairline is 1px. A stitch is 3px wide.
-- On the web a control has a 6px corner. On iOS and Android, controls keep the platform's own corners.
+- On the web a control has Loom's 2px corner. On iOS and Android, controls keep the platform's own corners.
 - Touch targets are at least 44px on the web, 44pt on iOS and 48dp on Android.
 
 ## The parts
@@ -266,12 +265,12 @@ When a memory is kept, its stitch changes from `line` to its dye over 220ms. Wit
 
 ## Web
 
-The web app (`src/http/public/app.css`) and the docs site (`site/src/styles/tokens.css`) declare the colours as CSS custom properties with `light-dark()`. Both follow the Textor site's rules, and when those change the change is copied here.
+The web app (`src/http/public/app.css`) and the docs site (`site/src/styles/tokens.css`) import Loom's tokens and declare only the dyes, with `light-dark()`. The web app has no bundler, so `npm run design` copies Loom's `tokens.css` to `src/http/public/loom.css`, with the fonts. The site imports `@textorhq/loom/tokens.css`.
 
 In the app:
 
 - The top bar holds the logo at 32px and three places: Ramble, Mind and Settings. The current place is in ink, weight 600, underlined. It has no fill.
-- The page has a 48px gutter, 20px on a phone. Space steps by 8px.
+- The page has Loom's gutter: 48px, 32px on a tablet, 20px on a phone. Space steps by 8px.
 - A button is 48px tall with a 1.5px ink edge and weight 600. The main button is filled with ink. Every other button has the edge and no fill. An action inside a page of text is an underlined word.
 - A field has a 1.5px edge in `muted`, so its shape can be seen. The ramble and ask fields sit on `raised`.
 - A table starts under a 1.5px ink rule and its rows are parted by hairlines.
@@ -283,7 +282,7 @@ The docs pages are Starlight with the same faces and colours: Fraunces for headi
 
 ## iOS
 
-Build with SwiftUI, for iOS 26 and later. Copy `design/ios/Mordant.xcassets` into the app. It holds every colour with its light and dark value, and it names the accent `AccentColor`, so the app tint is ours with no code. The dyes are `DyeExperience`, `DyeKnowledge`, `DyeCapability`, `DyeSelf` and `DyeFuture`.
+Build with SwiftUI, for iOS 26 and later. Copy `design/ios/Mordant.xcassets` into the app. It holds Loom's colours (`LoomPaper`, `LoomInk` and so on) and the dyes, each with its light and dark value. Loom names the accent `AccentColor`, so the app tint is ours with no code. The dyes are `DyeExperience`, `DyeKnowledge`, `DyeCapability`, `DyeSelf` and `DyeFuture`.
 
 - **Places.** A `TabView` with Ramble, Mind and Settings. Ask is the search tab (`Tab(role: .search)`), so it sits where iOS puts search. Mind has a segmented `Picker` for Thread and Weave, and a `Menu` to filter by kind.
 - **Bars and sheets.** Leave them to the system. Do not set a bar background or tint a bar with a dye. Liquid Glass is the system's layer and paper is ours: content scrolls on `Paper` under the glass. In iOS 27 a person can set glass from clear to tinted, and standard bars follow that for free.
@@ -296,7 +295,7 @@ Build with SwiftUI, for iOS 26 and later. Copy `design/ios/Mordant.xcassets` int
 
 ## Android
 
-Build with Jetpack Compose and Material 3. Copy `design/android/res` into the app. It holds every colour as `mordant_*`, with the dark values under `values-night`.
+Build with Jetpack Compose and Material 3. Copy `design/android/res` into the app. It holds Loom's colours as `loom_*` and the dyes as `mordant_*`, with the dark values under `values-night`.
 
 - **Theme.** A fixed `ColorScheme`, light and dark, from the table below. Dynamic colour is off: a palette taken from the wallpaper would sit beside the dyes and blur what they mean.
 - **Places.** `NavigationSuiteScaffold` with Ramble, Mind and Settings. It shows a navigation bar on a phone and a rail on a wide screen. Ask is a `SearchBar` at the top of Mind. Mind has a segmented button row for Thread and Weave, and Material filter chips for kinds.
@@ -307,7 +306,7 @@ Build with Jetpack Compose and Material 3. Copy `design/android/res` into the ap
 - **Icons.** Material Symbols, in the navigation bar and app bars only.
 - **Touch.** One haptic, `HapticFeedbackConstants.CONFIRM`, when a ramble is kept.
 
-| Material role | Mordant token |
+| Material role | Loom role |
 | --- | --- |
 | `background`, `surface` | `paper` |
 | `surfaceContainer` and its lower and higher steps | `raised` |
@@ -316,8 +315,8 @@ Build with Jetpack Compose and Material 3. Copy `design/android/res` into the ap
 | `outlineVariant` | `line` |
 | `primary`, `tertiary` | `accent` |
 | `onPrimary`, `onTertiary` | `on-accent` |
-| `primaryContainer`, `secondaryContainer` | `accent-low` |
-| `onPrimaryContainer`, `onSecondaryContainer` | `accent-high` |
+| `primaryContainer`, `secondaryContainer` | `selected` |
+| `onPrimaryContainer`, `onSecondaryContainer` | `ink` |
 | `secondary` | `muted` |
 | `error` | `bad` |
 
@@ -325,10 +324,10 @@ The dyes are not in the colour scheme. Give them to the app through a `Compositi
 
 ## Changing the language
 
-1. Edit `design/tokens.json`.
-2. Run `npm run design`. It rewrites the iOS colour sets and the Android colour files.
-3. Change the same values in the two stylesheets.
-4. Run `npm test`. `test/design.test.ts` fails if a stylesheet or a native file differs from the tokens, or if a colour falls below its contrast floor.
+1. A change to a colour, face, size or step that is not a dye goes to Loom first. Then move Mordant to the new Loom commit in both `package.json` files.
+2. A dye, a depth or the weave cell: edit `design/tokens.json`, then change the same dye in the two stylesheets.
+3. Run `npm run design`. It rewrites the iOS colour sets, the Android colour files, and the web app's copy of Loom.
+4. Run `npm test`. `test/design.test.ts` fails if a stylesheet declares a colour that is not a dye, a generated file is stale, or a dye falls below 3:1 on a Loom ground.
 
 The design skills in [`.claude/skills`](../.claude/skills/README.md) check layout lines, copy and icons.
 

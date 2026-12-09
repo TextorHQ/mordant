@@ -2,12 +2,12 @@
 import SwiftUI
 
 extension Color {
-    static let paper = Color("Paper")
-    static let raised = Color("Raised")
-    static let line = Color("Line")
-    static let ink = Color("Ink")
-    static let muted = Color("Muted")
-    static let bad = Color("Bad")
+    static let paper = Color("LoomPaper")
+    static let raised = Color("LoomRaised")
+    static let line = Color("LoomLine")
+    static let ink = Color("LoomInk")
+    static let muted = Color("LoomMuted")
+    static let bad = Color("LoomBad")
 }
 
 extension Family {

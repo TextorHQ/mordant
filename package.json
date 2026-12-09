@@ -33,6 +33,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@textorhq/loom": "github:TextorHQ/loom#b7cc27867f2bdf90b3956125ae9f4dcdb73de4e3",
     "@types/node": "26.6.11",
     "@types/pg": "8.23.1",
     "tsx": "4.23.15",

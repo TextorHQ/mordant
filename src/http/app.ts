@@ -10,6 +10,7 @@ import type { Ctx } from "../context.js";
 import { BadRequest, CHANNEL_KINDS, Forbidden, LimitReached, NotFound, type Caller } from "../domain.js";
 import { requireAdmin, type Person } from "../services/accounts.js";
 import { ForgetInput, Reason, type MindInput } from "../services/memory.js";
+import { OAuthError, SCOPE } from "../services/oauth.js";
 import { verifyLedger } from "../services/ledger.js";
 import { ThinkerFailed } from "../services/thinker.js";
 import { VERSION } from "../version.js";
@@ -33,6 +34,8 @@ export function createApp(ctx: Ctx) {
   const callerLimiter = new RateLimiter({ capacity: 120, refillPerSecond: 4 });
   const ipLimiter = new RateLimiter({ capacity: 300, refillPerSecond: 10 });
   const accountLimiter = new RateLimiter({ capacity: 5, refillPerSecond: 1 / 60 });
+  // Many people's connections arrive from one harness's few addresses, so this one is looser.
+  const registerLimiter = new RateLimiter({ capacity: 30, refillPerSecond: 1 / 10 });
 
   /** The client's address: the socket peer, or the hop the configured proxies vouch for. */
   const clientIp = (c: Context): string => {
@@ -73,8 +76,16 @@ export function createApp(ctx: Ctx) {
     if (!ipLimiter.take(clientIp(c))) return c.json({ error: "rate_limited" }, 429);
     await next();
   });
+  app.use("/oauth/*", bodyLimit({ maxSize: 64 * 1024 }));
+  app.use("/oauth/*", async (c, next) => {
+    if (!ipLimiter.take(clientIp(c))) return c.json({ error: "rate_limited" }, 429);
+    await next();
+  });
 
   app.onError((err, c) => {
+    if (err instanceof OAuthError) {
+      return c.json({ error: err.code, error_description: err.message }, err.code === "invalid_client" ? 401 : 400, { "cache-control": "no-store" });
+    }
     if (err instanceof NotFound) return c.json({ error: "not_found" }, 404);
     if (err instanceof Forbidden) return c.json({ error: "forbidden", message: err.message }, 403);
     if (err instanceof LimitReached) return c.json({ error: "plan_limit", message: err.message }, 402);
@@ -89,18 +100,27 @@ export function createApp(ctx: Ctx) {
 
   const bearer = (c: Context) => c.req.header("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1] ?? null;
 
+  /**
+   * Tells an MCP client where to sign in (RFC 9728). Claude, ChatGPT and others start
+   * their OAuth flow from this header on a 401.
+   */
+  const challenge = (error?: string) => ({
+    "WWW-Authenticate":
+      `Bearer realm="mordant", resource_metadata="${ctx.oauth.resourceMetadataUrl}", scope="${SCOPE}"` + (error ? `, error="${error}"` : ""),
+  });
+
   /** Accepts an agent token (mdt_agent_…) or a person's session token (mdt_session_…). */
   const authAny = async (c: Context<Env>, next: () => Promise<void>) => {
     const token = bearer(c);
-    if (!token) return c.json({ error: "unauthorized" }, 401, { "WWW-Authenticate": 'Bearer realm="mordant"' });
+    if (!token) return c.json({ error: "unauthorized" }, 401, challenge());
     if (token.startsWith("mdt_agent_")) {
       const caller = await ctx.accounts.callerForAgentToken(token);
-      if (!caller) return c.json({ error: "unauthorized" }, 401);
+      if (!caller) return c.json({ error: "unauthorized" }, 401, challenge("invalid_token"));
       c.set("person", null);
       c.set("caller", caller);
     } else {
       const person = await ctx.accounts.personForSession(token);
-      if (!person) return c.json({ error: "unauthorized" }, 401);
+      if (!person) return c.json({ error: "unauthorized" }, 401, challenge("invalid_token"));
       c.set("person", person);
       c.set("caller", ctx.accounts.callerForPerson(person));
     }
@@ -259,6 +279,24 @@ export function createApp(ctx: Ctx) {
     c.json(await ctx.memories.forget(c.get("caller"), { id: idParam(c), ...ForgetInput.pick({ channel_id: true, reason: true }).parse(c.req.query()) })),
   );
 
+  // ---- OAuth sign-in for MCP clients ----
+  // Discovery. Clients look for the resource document at the root and under the /mcp path.
+  app.get("/.well-known/oauth-protected-resource", (c) => c.json(ctx.oauth.resourceMetadata()));
+  app.get("/.well-known/oauth-protected-resource/mcp", (c) => c.json(ctx.oauth.resourceMetadata()));
+  app.get("/.well-known/oauth-authorization-server", (c) => c.json(ctx.oauth.serverMetadata()));
+  app.post("/oauth/register", async (c) => {
+    if (!registerLimiter.take(clientIp(c))) return c.json({ error: "rate_limited" }, 429);
+    return c.json(await ctx.oauth.register(await c.req.json().catch(() => null)), 201, { "cache-control": "no-store" });
+  });
+  app.post("/oauth/token", async (c) => {
+    const form = (await c.req.parseBody()) as Record<string, string | undefined>;
+    return c.json(await ctx.oauth.token(form), 200, { "cache-control": "no-store", pragma: "no-cache" });
+  });
+  // The consent page is the web app. It reads the request from the URL and asks these three.
+  app.post("/v1/oauth/describe", authPerson, async (c) => c.json(await ctx.oauth.describe(await c.req.json())));
+  app.post("/v1/oauth/approve", authPerson, async (c) => c.json(await ctx.oauth.approve(me(c), await c.req.json())));
+  app.post("/v1/oauth/deny", authPerson, async (c) => c.json(await ctx.oauth.deny(await c.req.json())));
+
   // ---- MCP ----
   app.all("/mcp", authAny, async (c) => handleMcp(ctx, c.get("caller"), c.req.raw));
 
@@ -287,6 +325,7 @@ export function createApp(ctx: Ctx) {
     ]),
   );
   for (const [path, asset] of assets) app.get(path, (c) => c.body(asset.body, 200, { "content-type": asset.type }));
+  app.get("/oauth/authorize", (c) => c.body(assets.get("/")!.body, 200, { "content-type": assets.get("/")!.type, "cache-control": "no-store" }));
 
   return app;
 }

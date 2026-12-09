@@ -98,6 +98,7 @@ export class Accounts {
     }>(
       `update agent_grant set last_used_at = now()
        where token_hash = $1 and revoked_at is null and (expires_at is null or expires_at > now())
+         and (token_expires_at is null or token_expires_at > now())
        returning id, tenant_id, person_id, agent_id, details, default_channel_id`,
       [sha256(token)],
     );
@@ -284,7 +285,7 @@ export class Accounts {
 
   async listGrants(actor: Person) {
     return this.db.query(
-      `select id, person_id, agent_id, details, default_channel_id, token_prefix, created_at, expires_at, revoked_at, last_used_at
+      `select id, person_id, agent_id, details, default_channel_id, token_prefix, created_at, expires_at, revoked_at, last_used_at, client_name
        from agent_grant where tenant_id = $1 order by created_at desc`,
       [actor.tenantId],
     );

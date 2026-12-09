@@ -21,7 +21,7 @@ export async function rambleView(ctx) {
         out.ideas.length
           ? h("div", { class: "thread" }, out.ideas.map((i) => h("div", {},
               knot({ ...i, recorded_at: new Date().toISOString() }, KINDS[i.kind]?.name ?? i.kind),
-              i.associated.length ? h("p", { class: "muted" }, "Brings to mind: ",
+              i.associated.length ? h("p", { class: "muted knot-note" }, "Brings to mind: ",
                 i.associated.flatMap((a, n) => [n ? "; " : "", h("a", { href: `#/mind/${a.id}` }, a.content)])) : "")))
           : h("p", { class: "muted" }, "Nothing in it needed a memory of its own."));
     } catch (x) {

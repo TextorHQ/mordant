@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Ctx } from "../src/context.js";
-import { Forbidden, NotFound, type Caller } from "../src/domain.js";
+import { BadRequest, Forbidden, NotFound, type Caller } from "../src/domain.js";
 import { verifyLedger } from "../src/services/ledger.js";
 import { testContext, world } from "./helpers.js";
 
@@ -269,5 +269,215 @@ describe("recall by plain question", () => {
     const m = await ctx.memories.remember(w.caller, { channel_id: w.ch.private, kind: "fact", content: "The quarterly zebra report is due." });
     expect(ids(await recall(w.caller, w.ch.private, `"zebra" -report & | !`))).toContain(m.id);
     expect(ids(await recall(w.caller, w.ch.private, "the of and")).length).toBeGreaterThan(0);
+  });
+});
+
+describe("role rule: an audience covers a person who holds a role it names, now", () => {
+  let rc: Ctx;
+  let r: Awaited<ReturnType<typeof world>>;
+  beforeAll(async () => {
+    rc = await testContext();
+    r = await world(rc);
+  });
+  afterAll(() => rc.db.close());
+
+  const role = (name: string, holders: string[] = []) =>
+    rc.accounts.createPrincipal(r.olivia, { kind: "role", displayName: name }).then(async (id) => {
+      await rc.accounts.setRoleHolders(r.olivia, id, holders);
+      return id;
+    });
+
+  const agentFor = async (personId: string) => {
+    const g = await rc.accounts.issueGrant(r.olivia, { agentId: r.agent, personId, details: { actions: ["recall", "remember", "forget"] } });
+    return (await rc.accounts.callerForAgentToken(g.token))!;
+  };
+  /** A channel that only this person is in. Olivia makes it for them, as an admin may make one for herself. */
+  const privateOf = (personId: string) =>
+    rc.accounts.createChannel({ ...r.olivia, id: personId, role: "admin" }, { name: "Private", kind: "owner_only", memberIds: [] });
+  /** A group of Olivia and the role. Whoever holds the role is in it. */
+  const roleChannel = (...roleIds: string[]) =>
+    rc.accounts.createChannel(r.olivia, { name: "Role channel", kind: "group", memberIds: roleIds });
+  const recall = (c: Caller, channel_id: string) => rc.memories.recall(c, { channel_id, query: "", limit: 100 });
+  const mind = (personId: string) => rc.memories.mind({ id: personId, tenantId: r.olivia.tenantId }, { limit: 500 }).then((x) => x.map((m) => m.id));
+
+  describe("making roles", () => {
+    it("keeps a role of another tenant out of channels and holder sets, and a role out of every person's place", async () => {
+      const other = await testContext();
+      try {
+        const o = await world(other);
+        const foreign = await other.accounts.createPrincipal(o.olivia, { kind: "role", displayName: "Foreign" });
+        const mine = await role("Mine");
+        await expect(
+          rc.accounts.setChannelMembers(r.olivia, r.ch.group, [r.people.olivia, foreign]),
+        ).rejects.toBeInstanceOf(BadRequest);
+        await expect(rc.accounts.setRoleHolders(r.olivia, foreign, [r.people.alice])).rejects.toBeInstanceOf(NotFound);
+        await expect(rc.accounts.setRoleHolders(r.olivia, mine, [o.people.alice])).rejects.toBeInstanceOf(BadRequest);
+        // A role is not a person: it cannot hold a role, be a grant's person, or stand in for a person in a channel that takes only people.
+        await expect(rc.accounts.setRoleHolders(r.olivia, mine, [mine])).rejects.toBeInstanceOf(BadRequest);
+        await expect(rc.accounts.setRoleHolders(r.olivia, r.people.alice, [r.people.bob])).rejects.toBeInstanceOf(NotFound);
+        await expect(rc.accounts.setRoleHolders(r.olivia, mine, [r.agent])).rejects.toBeInstanceOf(BadRequest);
+        await expect(
+          rc.accounts.issueGrant(r.olivia, { agentId: r.agent, personId: mine, details: {} }),
+        ).rejects.toBeInstanceOf(BadRequest);
+        await expect(rc.accounts.setChannelMembers(r.olivia, r.ch.alice, [r.people.olivia, mine])).rejects.toBeInstanceOf(BadRequest);
+        await expect(rc.accounts.createChannel(r.olivia, { name: "x", kind: "public", memberIds: [mine] })).rejects.toBeInstanceOf(BadRequest);
+        await expect(rc.accounts.createChannel(r.olivia, { name: "y", kind: "direct", memberIds: [mine] })).rejects.toBeInstanceOf(BadRequest);
+        await expect(rc.accounts.createChannel(r.olivia, { name: "z", kind: "group", memberIds: [mine] })).resolves.toBeTruthy();
+      } finally {
+        await other.db.close();
+      }
+    });
+
+    it("lists a role's holders, and does not count roles against the plan", async () => {
+      const limited = await testContext({ MORDANT_MODE: "hosted" });
+      try {
+        const l = await world(limited);
+        // The free plan allows 5 people (Olivia, Alice, Bob, Carol and one more) and 3 agents.
+        for (let i = 0; i < 4; i++) await limited.accounts.createPrincipal(l.olivia, { kind: "role", displayName: `Role ${i}` });
+        const id = await limited.accounts.createPrincipal(l.olivia, { kind: "role", displayName: "Last" });
+        await limited.accounts.setRoleHolders(l.olivia, id, [l.people.bob, l.people.alice]);
+        const listed = await limited.accounts.listPrincipals(l.olivia);
+        expect((listed.find((p: any) => p.id === id) as any).holder_ids).toEqual([l.people.alice, l.people.bob].sort());
+        expect((listed.find((p: any) => p.id === l.people.alice) as any).holder_ids).toBeNull();
+        await expect(limited.accounts.createPrincipal(l.olivia, { kind: "person", displayName: "Fifth" })).resolves.toBeTruthy();
+        await expect(limited.accounts.createPrincipal(l.olivia, { kind: "person", displayName: "Sixth" })).rejects.toThrow(/allows 5 persons/);
+      } finally {
+        await limited.db.close();
+      }
+    });
+
+    it("writes role_holders_set to the ledger, and the chain still verifies", async () => {
+      const id = await role("Ledgered", [r.people.carol, r.people.bob]);
+      const [e] = await rc.db.query<{ detail: { role_id: string; holders: string[] } }>(
+        "select detail from event_log where tenant_id = $1 and op = 'role_holders_set' and detail->>'role_id' = $2",
+        [r.olivia.tenantId, id],
+      );
+      expect(e!.detail.holders).toEqual([r.people.bob, r.people.carol].sort());
+      expect(await verifyLedger(rc.db, r.olivia.tenantId)).toBeNull();
+    });
+  });
+  describe("recall", () => {
+    it("lets a person given the role recall what the role already knew, in recall and in their mind", async () => {
+      const sales = await role("Sales", [r.people.alice]);
+      const ch = await roleChannel(sales);
+      const before = await rc.memories.remember(r.caller, { channel_id: ch, content: "Sales closes the quarter on Friday" });
+      const bob = await agentFor(r.people.bob);
+      await expect(recall(bob, ch)).rejects.toBeInstanceOf(NotFound);
+      expect(await mind(r.people.bob)).not.toContain(before.id);
+
+      await rc.accounts.setRoleHolders(r.olivia, sales, [r.people.alice, r.people.bob]);
+      expect(ids(await rc.memories.recall(bob, { channel_id: ch, query: "", limit: 100 }))).toContain(before.id);
+      expect(await mind(r.people.bob)).toContain(before.id);
+    });
+
+    it("stops a person who leaves the role, in every channel, in their mind, and answers NotFound for the channel", async () => {
+      const support = await role("Support", [r.people.alice, r.people.bob]);
+      const ch = await roleChannel(support);
+      const m = await rc.memories.remember(r.caller, { channel_id: ch, content: "Support escalates after two days" });
+      const alice = await agentFor(r.people.alice);
+      const mine = await privateOf(r.people.alice);
+      const asked = (channel: string) => rc.memories.recall(alice, { channel_id: channel, query: "", limit: 100 }).then(ids);
+      expect(await asked(mine)).toContain(m.id);
+      expect(await asked(r.ch.alice)).toContain(m.id);
+      expect(await mind(r.people.alice)).toContain(m.id);
+
+      await rc.accounts.setRoleHolders(r.olivia, support, [r.people.bob]);
+      expect(await asked(mine)).not.toContain(m.id);
+      expect(await asked(r.ch.alice)).not.toContain(m.id);
+      expect(await mind(r.people.alice)).not.toContain(m.id);
+      await expect(asked(ch)).rejects.toBeInstanceOf(NotFound);
+      // Bob, who still holds it, loses nothing.
+      expect(await mind(r.people.bob)).toContain(m.id);
+    });
+
+    it("weaves a holder's own memory and the role's in her private channel, and keeps each out of where it does not belong", async () => {
+      const team = await role("Team", [r.people.alice, r.people.bob]);
+      const roleCh = await roleChannel(team);
+      const roleMemory = await rc.memories.remember(r.caller, { channel_id: roleCh, content: "Team standup is at nine" });
+      const alice = await agentFor(r.people.alice);
+      const mine = await privateOf(r.people.alice);
+      const own = await rc.memories.remember(alice, { channel_id: mine, content: "Alice is job hunting" });
+
+      const inPrivate = ids(await recall(alice, mine));
+      expect(inPrivate).toEqual(expect.arrayContaining([own.id, roleMemory.id]));
+      // Bob is in the role's channel too, and was not present for Alice's private note.
+      expect(ids(await recall(alice, roleCh))).toContain(roleMemory.id);
+      expect(ids(await recall(alice, roleCh))).not.toContain(own.id);
+      // Carol does not hold the role, so a group with her in it does not get the role's memory.
+      const withCarol = await rc.accounts.createChannel(r.olivia, { name: "With Carol", kind: "group", memberIds: [r.people.alice, r.people.carol] });
+      expect(ids(await recall(alice, withCarol))).not.toContain(roleMemory.id);
+      expect(ids(await recall(alice, withCarol))).not.toContain(own.id);
+    });
+
+    it("covers nothing for someone who holds a different role", async () => {
+      const a = await role("Role A", [r.people.alice]);
+      const b = await role("Role B", [r.people.bob]);
+      const chA = await roleChannel(a);
+      const both = await roleChannel(a, b);
+      const m = await rc.memories.remember(r.caller, { channel_id: chA, content: "Role A planning notes" });
+      expect(ids(await recall(await agentFor(r.people.alice), chA))).toContain(m.id);
+      // In a channel that holds both roles, Bob is a viewer and does not hold A, so A's memory stays out.
+      expect(ids(await recall(r.caller, both))).not.toContain(m.id);
+      expect(await mind(r.people.bob)).not.toContain(m.id);
+    });
+
+    it("still keeps what was said before a person was added to the channel as a person", async () => {
+      const crew = await role("Crew", [r.people.alice]);
+      const ch = await roleChannel(crew);
+      const before = await rc.memories.remember(r.caller, { channel_id: ch, content: "Crew shift swap list" });
+      await rc.accounts.setChannelMembers(r.olivia, ch, [r.people.olivia, crew, r.people.carol]);
+      const carol = await agentFor(r.people.carol);
+      // Carol is in the channel as a person. Holding the role is what would show her the past.
+      expect(ids(await recall(carol, ch))).not.toContain(before.id);
+      expect(await mind(r.people.carol)).not.toContain(before.id);
+      await rc.accounts.setRoleHolders(r.olivia, crew, [r.people.alice, r.people.carol]);
+      expect(ids(await recall(carol, ch))).toContain(before.id);
+    });
+
+    it("builds a memory from others in the role's channel across a change of holder", async () => {
+      const lead = await role("Lead", [r.people.alice]);
+      const ch = await roleChannel(lead);
+      const alice = await agentFor(r.people.alice);
+      const bob = await agentFor(r.people.bob);
+      const root = await rc.memories.remember(alice, { channel_id: ch, content: "Lead reviewed the launch plan" });
+      await rc.accounts.setRoleHolders(r.olivia, lead, [r.people.alice, r.people.bob]);
+      const summary = await rc.memories.remember(bob, {
+        channel_id: ch, content: "Launch plan summary", source_type: "consolidated", derived_from: [root.id],
+      });
+      await rc.accounts.setRoleHolders(r.olivia, lead, [r.people.bob]);
+      expect(summary.audience_id).toBe(root.audience_id);
+      expect(ids(await recall(bob, ch))).toEqual(expect.arrayContaining([root.id, summary.id]));
+    });
+  });
+  describe("superseding", () => {
+    it("lets a successor who holds the role supersede what its former holder wrote, and no one else", async () => {
+      const owners = await role("Owners", [r.people.alice]);
+      const ch = await roleChannel(owners);
+      const alice = await agentFor(r.people.alice);
+      const bob = await agentFor(r.people.bob);
+      const old = await rc.memories.remember(alice, { channel_id: ch, kind: "fact", content: "Escalations go to Dana" });
+      const kept = await rc.memories.remember(alice, { channel_id: ch, kind: "fact", content: "Pager rota is weekly" });
+      await rc.accounts.setRoleHolders(r.olivia, owners, [r.people.bob]);
+
+      // Olivia is in the channel and in the audience as a person, and holds no role: seeing it does not make it hers.
+      await expect(
+        rc.memories.remember(r.caller, { channel_id: ch, kind: "fact", content: "Escalations go to Eli", supersedes: old.id }),
+      ).rejects.toBeInstanceOf(Forbidden);
+      // Alice no longer holds the role, so the channel is not found for her. Carol never did.
+      await expect(
+        rc.memories.remember(alice, { channel_id: ch, kind: "fact", content: "Escalations go to Fay", supersedes: old.id }),
+      ).rejects.toBeInstanceOf(NotFound);
+      await expect(
+        rc.memories.remember(await agentFor(r.people.carol), { channel_id: ch, kind: "fact", content: "x", supersedes: old.id }),
+      ).rejects.toBeInstanceOf(NotFound);
+
+      const next = await rc.memories.remember(bob, { channel_id: ch, kind: "fact", content: "Escalations go to Gil", supersedes: old.id });
+      const seen = ids(await recall(bob, ch));
+      expect(seen).toContain(next.id);
+      expect(seen).not.toContain(old.id);
+      // Forgetting stays with the owner: a successor can replace a fact but not erase it.
+      await expect(rc.memories.forget(bob, { channel_id: ch, id: kept.id })).rejects.toBeInstanceOf(Forbidden);
+      expect(ids(await recall(bob, ch))).toContain(kept.id);
+    });
   });
 });

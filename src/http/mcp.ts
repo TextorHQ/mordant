@@ -173,7 +173,7 @@ export function mcpServerFor(ctx: Ctx, caller: Caller) {
     "list_channels",
     {
       title: "List channels",
-      description: "Channels this agent's person belongs to, with who is in each.",
+      description: "Channels this agent's person belongs to, directly or through a role they hold, with who is in each (people and roles).",
       inputSchema: {},
       annotations: { readOnlyHint: true },
     },

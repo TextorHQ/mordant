@@ -8,9 +8,10 @@ import { canonicalJson, sha256 } from "./crypto.js";
 import { appendEvent } from "./ledger.js";
 import { memoryMediaStore, plainMime, plainName, takes, type MediaFile, type MediaInfo, type MediaStore } from "./media.js";
 import { lockTenantPlan } from "./plans.js";
+import { audienceCovers, holdsRoleOf } from "./roles.js";
 import { SkillDescription, SkillInput, SkillName, skillMd, skillOf, type Skill } from "./skill.js";
 
-export const POLICY_VERSION = "2026-12-04.audience-sources-grant.v1";
+export const POLICY_VERSION = "2026-12-09.audience-roles-sources-grant.v2";
 
 /** Free-text reasons end up in the ledger: bounded, with control characters removed. */
 export const Reason = z.string().max(500).transform((s) => s.replace(/[\u0000-\u001f\u007f]/g, " "));
@@ -121,7 +122,7 @@ export const RememberInput = z.object({
   valid_to: z.string().datetime().optional(),
   payload: z.record(z.string(), z.unknown()).default({}),
   confidence: z.number().min(0).max(1).optional(),
-  supersedes: z.string().uuid().optional().describe("ID of a memory you own, from this channel, that this one replaces."),
+  supersedes: z.string().uuid().optional().describe("ID of a memory from this channel that this one replaces. You must own it, or hold a role it was recorded for."),
   derived_from: z.array(z.string().uuid()).max(50).default([])
     .describe("IDs of the memories this one was built from, all from this channel. Set it when you consolidate, with source_type consolidated."),
   associated_with: z.array(z.string().uuid()).max(50).default([])
@@ -280,10 +281,10 @@ const MIND_COLUMNS = `m.id, m.kind, m.status, m.content_text as content, m.paylo
      select distinct (ad.at at time zone 'UTC')::date as d from access_decision ad
      where ad.tenant_id = m.tenant_id and ad.admitted_ids @> array[m.id] order by d desc limit ${RECALL_DAYS}) days) as recalled_on`;
 
-/** The recall rule for one viewer, $2: in the audience, and able to read every source now. */
+/** The recall rule for one viewer, $2: the audience covers them (they were in it, or hold a role it names now), and they can read every source now. */
 const VISIBLE_TO_PERSON = `(
     a.kind = 'public'
-    or exists (select 1 from audience_member am where am.audience_id = m.audience_id and am.principal_id = $2))
+    or ${audienceCovers("m.audience_id", "$2")})
   and not exists (
     select 1 from jsonb_array_elements(m.source_refs) s where not exists (
       select 1 from resource_access ra
@@ -299,7 +300,11 @@ const anyWord = (n: number) =>
   `select case when numnode(q) = 0 then null else replace(q::text, '&', '|')::tsquery end as q
    from (select plainto_tsquery('english', $${n}) as q) words`;
 
-type Channel = { id: string; kind: ChannelKind; memberIds: string[] };
+/**
+ * `subjectIds` are the channel's members as stored: people and roles. They are what an audience freezes.
+ * `viewerIds` are the people who will read an answer there now: its person members, and everyone who holds a member role.
+ */
+type Channel = { id: string; kind: ChannelKind; subjectIds: string[]; viewerIds: string[] };
 
 /** A trace's file, ready to hand over. */
 export type Media = MediaInfo & { data: Uint8Array };
@@ -322,26 +327,32 @@ export class Memories {
   private async channelFor(q: Queryable, caller: Caller, channelId: string | undefined): Promise<Channel> {
     const id = channelId ?? caller.defaultChannelId;
     if (!id) throw new BadRequest("channel_id is required: no default channel on this grant");
-    const rows = await q.query<{ id: string; kind: ChannelKind; member_ids: string[] }>(
-      `select c.id, c.kind, coalesce(array_agg(m.principal_id) filter (where m.principal_id is not null), '{}') as member_ids
-       from channel c left join channel_member m on m.channel_id = c.id
-       where c.id = $1 and c.tenant_id = $2 group by c.id`,
+    const rows = await q.query<{ id: string; kind: ChannelKind; subject_ids: string[]; viewer_ids: string[] }>(
+      `select c.id, c.kind,
+              coalesce((select array_agg(m.principal_id) from channel_member m where m.channel_id = c.id), '{}') as subject_ids,
+              coalesce((select array_agg(v.pid) from (
+                select m.principal_id as pid from channel_member m join principal p on p.id = m.principal_id
+                  where m.channel_id = c.id and p.kind = 'person'
+                union
+                select h.principal_id from channel_member m join role_holder h on h.role_id = m.principal_id
+                  where m.channel_id = c.id) v), '{}') as viewer_ids
+       from channel c where c.id = $1 and c.tenant_id = $2`,
       [id, caller.tenantId],
     );
     const c = rows[0];
-    // The same "not found" for a channel that doesn't exist and one the caller isn't in.
-    if (!c || !c.member_ids.includes(caller.personId)) throw new NotFound();
+    // The same "not found" for a channel that doesn't exist and one the caller isn't in, directly or through a role.
+    if (!c || !c.viewer_ids.includes(caller.personId)) throw new NotFound();
     if (!caller.details.channel_kinds.includes(c.kind)) throw new NotFound();
-    return { id: c.id, kind: c.kind, memberIds: c.member_ids };
+    return { id: c.id, kind: c.kind, subjectIds: c.subject_ids, viewerIds: c.viewer_ids };
   }
 
   private requireAction(caller: Caller, a: Action) {
     if (!caller.details.actions.includes(a)) throw new Forbidden(`this grant does not allow ${a}`);
   }
 
-  /** Finds or creates the frozen audience for a set of people. */
-  private async audienceFor(q: Queryable, tenantId: string, kind: ChannelKind, memberIds: string[]) {
-    const sorted = [...new Set(memberIds)].sort();
+  /** Finds or creates the frozen audience for a set of subjects: the people and roles named when the memory was recorded. */
+  private async audienceFor(q: Queryable, tenantId: string, kind: ChannelKind, subjectIds: string[]) {
+    const sorted = [...new Set(subjectIds)].sort();
     const memberHash = kind === "public" ? "public" : sha256(sorted.join(","));
     // Insert-or-skip, so two first writes to the same group can't collide.
     const [created] = await q.query<{ id: string }>(
@@ -420,12 +431,12 @@ export class Memories {
       if (t!.n >= plan.maxMemories) throw new LimitReached(`the ${plan.name} plan holds ${plan.maxMemories} memories`);
 
       if (input.subject_ids.length) {
-        const found = await q.query("select id from principal where tenant_id = $1 and id = any($2::uuid[])", [caller.tenantId, input.subject_ids]);
+        const found = await q.query("select id from principal where tenant_id = $1 and kind <> 'role' and id = any($2::uuid[])", [caller.tenantId, input.subject_ids]);
         if (found.length !== new Set(input.subject_ids).size) throw new BadRequest("unknown subject_ids");
       }
 
       // The audience is everyone present in the channel right now, bound by the server.
-      const audienceId = await this.audienceFor(q, caller.tenantId, channel.kind, channel.memberIds);
+      const audienceId = await this.audienceFor(q, caller.tenantId, channel.kind, channel.subjectIds);
 
       // A derived memory is built within one audience and keeps the strictest label of what it was built from.
       // Its inputs passed the recall check, so that label is within the grant.
@@ -461,14 +472,19 @@ export class Memories {
         sourceRefs = [...refs.values()];
       }
 
-      // Superseding replaces a memory for everyone who could see it, so only its owner may,
-      // and only with the same audience: a replacement can never narrow or widen who sees it.
+      // Superseding replaces a memory for everyone who could see it, so only its owner may, or someone who now
+      // holds a role in its audience (the successor of whoever wrote it), and only with the same audience:
+      // a replacement can never narrow or widen who sees it.
       let supersedes: string | null = null;
       if (input.supersedes) {
         const visible = await this.admitted(q, caller, channel, { ids: [input.supersedes], limit: 1, query: "" });
         if (!visible.length) throw new NotFound();
-        await this.requireOwner(q, caller, input.supersedes);
-        const [old] = await q.query<{ audience_id: string }>("select audience_id from memory_record where id = $1", [input.supersedes]);
+        const [old] = await q.query<{ audience_id: string; may: boolean }>(
+          `select m.audience_id, (m.owner_id = $2 or ${holdsRoleOf("m.audience_id", "$2")}) as may
+           from memory_record m where m.id = $1 and m.tenant_id = $3`,
+          [input.supersedes, caller.personId, caller.tenantId],
+        );
+        if (!old!.may) throw new Forbidden("only the memory's owner, or someone who holds a role it was recorded for, can replace it");
         if (old!.audience_id !== audienceId) throw new Forbidden("supersede a memory from the channel it was recorded in");
         supersedes = input.supersedes;
       }
@@ -606,8 +622,7 @@ export class Memories {
          and (
            a.kind = 'public'
            or (not $6 and not exists (
-             select 1 from viewers v where not exists (
-               select 1 from audience_member am where am.audience_id = m.audience_id and am.principal_id = v.pid)))
+             select 1 from viewers v where not ${audienceCovers("m.audience_id", "v.pid")}))
          )
          -- 2. sources, live. A public channel has unknown viewers, so nothing with sources passes.
          and not exists (
@@ -619,7 +634,7 @@ export class Memories {
                  and ra.resource_server = s->>'resource_server' and ra.resource_id = s->>'resource_id')))
        order by score desc, m.recorded_at desc
        limit $8`,
-      [caller.tenantId, kinds, channel.memberIds, opts.query.trim(), maxRank, publicOnly, opts.ids ?? null, opts.limit, opts.agentId ?? null,
+      [caller.tenantId, kinds, channel.viewerIds, opts.query.trim(), maxRank, publicOnly, opts.ids ?? null, opts.limit, opts.agentId ?? null,
         opts.ownerId ?? null, opts.unconsolidated ?? false, opts.audienceId ?? null, opts.cue?.dimension ?? null, opts.cue?.value ?? null,
         opts.skillName ?? null],
     );
@@ -672,7 +687,7 @@ export class Memories {
     await q.query(
       `insert into access_decision (tenant_id, grant_id, subject_id, actor_id, channel_id, viewer_ids, query, admitted_ids, policy_version, context_hash)
        values ($1, $2, $3, $4, $5, $6::uuid[], $7, $8::uuid[], $9, $10)`,
-      [caller.tenantId, caller.grantId, caller.personId, caller.actorId, channel.id, channel.memberIds, query, ids, POLICY_VERSION, contextHash],
+      [caller.tenantId, caller.grantId, caller.personId, caller.actorId, channel.id, channel.viewerIds, query, ids, POLICY_VERSION, contextHash],
     );
     return contextHash;
   }
@@ -830,7 +845,7 @@ export class Memories {
     const input = ReplayInput.parse(raw);
     return this.db.tx(async (q) => {
       const channel = await this.channelFor(q, caller, input.channel_id);
-      const audienceId = await this.audienceFor(q, caller.tenantId, channel.kind, channel.memberIds);
+      const audienceId = await this.audienceFor(q, caller.tenantId, channel.kind, channel.subjectIds);
       const [episode] = await this.admitted(q, caller, channel, {
         kinds: ["episode"], ownerId: caller.personId, unconsolidated: true, audienceId, query: "", ids: [input.episode_id], limit: 1,
       });
@@ -862,7 +877,7 @@ export class Memories {
     return this.db.tx(async (q) => {
       const channel = await this.channelFor(q, caller, input.channel_id);
       // Only episodes recorded with exactly this audience: what is built from them must stay with it.
-      const audienceId = await this.audienceFor(q, caller.tenantId, channel.kind, channel.memberIds);
+      const audienceId = await this.audienceFor(q, caller.tenantId, channel.kind, channel.subjectIds);
       const mine = { kinds: ["episode"] as const, ownerId: caller.personId, unconsolidated: true, audienceId, query: "" };
       const replayed = [...new Set(input.replayed)];
       if (replayed.length) {

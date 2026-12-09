@@ -60,10 +60,10 @@ Tools:
 | --- | --- |
 | `self` | Read who the agent is in this channel: its traits, how it works with these people, and its story. Call it when a session starts. |
 | `recall` | Search memories everyone in the channel may see. Ask in plain words: a memory that shares any word matches, and the closest come first. |
-| `remember` | Store an `episode`, `fact` or `intent`. Its audience is the channel's members right now. A `trait`, `adaptation` or `narrative` is a proposal about the agent itself. |
+| `remember` | Store an `episode`, `fact` or `intent`. Its audience is the channel's members right now, people and roles. A `trait`, `adaptation` or `narrative` is a proposal about the agent itself. |
 | `consolidate` | Hand the agent episodes it has not replayed yet, so it can turn them into lasting memory. See below. |
 | `forget` | Delete a memory visible in the channel, and everything derived from it. Needs `forget` in the grant. |
-| `list_channels` | Channels the agent's person belongs to. |
+| `list_channels` | Channels the agent's person belongs to, directly or through a role they hold. Members are people and roles. |
 
 If the grant has a default channel, tools use it when `channel_id` is left out.
 
@@ -218,6 +218,19 @@ curl "$URL/v1/mind?kinds=fact&statuses=archived" -H "Authorization: Bearer $SESS
 # One memory with its versions, sources and ledger events.
 curl "$URL/v1/mind/$ID" -H "Authorization: Bearer $SESSION"
 ```
+
+## Roles
+
+A role names a group of people, such as "support". An owner or admin makes one and sets who holds it. A group or org channel can name a role as a member.
+
+```sh
+ROLE=$(curl -s -X POST $URL/v1/principals -H "Authorization: Bearer $SESSION" -H 'content-type: application/json' \
+  -d '{"kind":"role","display_name":"Support"}' | jq -r .id)
+curl -X PUT $URL/v1/roles/$ROLE/holders -H "Authorization: Bearer $SESSION" -H 'content-type: application/json' \
+  -d '{"holder_ids":["<person id>","<person id>"]}'
+```
+
+Holding is checked at recall. A person who gets the role recalls what the role's channels already hold, old memories included. A person who loses it stops, everywhere. Setting holders replaces the set and is logged as `role_holders_set`. A person's agent recalls their own memories and their roles' together. A person who holds a role may supersede a memory written for it, even one a former holder wrote. Only the owner can forget it.
 
 ## Grants
 

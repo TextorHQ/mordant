@@ -206,7 +206,7 @@ export function createApp(ctx: Ctx) {
   // ---- management (people only) ----
   app.get("/v1/principals", authPerson, async (c) => c.json(await ctx.accounts.listPrincipals(me(c))));
   app.post("/v1/principals", authPerson, async (c) => {
-    const b = z.object({ kind: z.enum(["person", "agent"]), display_name: z.string().min(1).max(100) }).parse(await c.req.json());
+    const b = z.object({ kind: z.enum(["person", "agent", "role"]), display_name: z.string().min(1).max(100) }).parse(await c.req.json());
     return c.json({ id: await ctx.accounts.createPrincipal(me(c), { kind: b.kind, displayName: b.display_name }) }, 201);
   });
 
@@ -220,6 +220,12 @@ export function createApp(ctx: Ctx) {
   app.put("/v1/channels/:id/members", authPerson, async (c) => {
     const b = z.object({ member_ids: z.array(z.string().uuid()) }).parse(await c.req.json());
     await ctx.accounts.setChannelMembers(me(c), idParam(c), b.member_ids);
+    return c.body(null, 204);
+  });
+
+  app.put("/v1/roles/:id/holders", authPerson, async (c) => {
+    const b = z.object({ holder_ids: z.array(z.string().uuid()) }).parse(await c.req.json());
+    await ctx.accounts.setRoleHolders(me(c), idParam(c), b.holder_ids);
     return c.body(null, 204);
   });
 

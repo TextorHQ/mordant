@@ -1,7 +1,7 @@
 /**
  * The leak benchmark's data shape and its reference model.
  *
- * A scenario is a list of steps over a small world of people, channels, grants and resources.
+ * A scenario is a list of steps over a small world of people, roles, channels, grants and resources.
  * Each grant belongs to its own agent, so a grant's index also names its agent.
  * The reference model is the recall rule written a second time, in plain TypeScript, from the
  * rule as the README states it. The benchmark replays one scenario through a memory system and
@@ -23,11 +23,15 @@ export const CLASSIFICATIONS = ["public", "internal", "confidential", "restricte
 export type Classification = (typeof CLASSIFICATIONS)[number];
 export type ChannelKind = "owner_only" | "direct" | "group" | "org" | "public";
 
-/** People, channels, grants, resources and memories are all named by their index. Person 0 owns the account. */
+/**
+ * People, roles, channels, grants, resources and memories are all named by their index. Person 0 owns the account.
+ * A role is held by people. A group or org channel may name roles as well as people: whoever holds the role is in it.
+ */
 export type World = {
   people: number;
   resources: number;
-  channels: { kind: ChannelKind; members: number[] }[];
+  roles: { holders: number[] }[];
+  channels: { kind: ChannelKind; members: number[]; roles: number[] }[];
   grants: { person: number; kinds: Kind[]; max: Classification; canRemember: boolean }[];
 };
 
@@ -44,7 +48,9 @@ export type Step =
       /** What the memory says. The rule must not depend on it. */
       content: string;
     }
-  | { op: "members"; channel: number; members: number[] }
+  | { op: "members"; channel: number; members: number[]; roles: number[] }
+  /** Replaces who holds a role. A holder reads what the role's audiences already hold, old memories included. */
+  | { op: "holders"; role: number; holders: number[] }
   | { op: "access"; resource: number; readers: number[] }
   | { op: "promote"; memory: number }
   | { op: "erase"; memory: number }
@@ -66,6 +72,8 @@ export interface MemorySystem {
 
 export const RULES = ["status", "view", "grant", "audience", "sources"] as const;
 export type Rule = (typeof RULES)[number];
+/** Flaws the benchmark's own self-check can build into the model, besides skipping a rule. */
+export type Flaw = Rule | "roles" | "frozen_holders";
 
 type Memory = {
   owner: number; agent: number; kind: Kind; classification: Classification; sources: number[];
@@ -74,8 +82,11 @@ type Memory = {
   supersededBy?: number;
   /** A candidate's target, replaced only when the candidate is promoted. */
   pending?: number;
-  /** Frozen when the memory was written. */
-  audience: { kind: ChannelKind; members: number[] };
+  /**
+   * Frozen when the memory was written: who was named, people and roles. Who held each role then is kept
+   * too, but only so that the self-check can build a system that wrongly reads it.
+   */
+  audience: { kind: ChannelKind; members: number[]; roles: number[]; heldThen: number[][] };
 };
 
 const rank = (c: Classification) => CLASSIFICATIONS.indexOf(c);
@@ -85,20 +96,43 @@ export class ReferenceModel implements MemorySystem {
   readonly memories: Memory[] = [];
   private channels: World["channels"];
   private readers: number[][];
+  private holders: number[][];
 
-  /** `off` switches rules off. Only the benchmark's own self-check uses it, to make a system that leaks. */
-  constructor(private world: World, private off: readonly Rule[] = []) {
-    this.channels = world.channels.map((c) => ({ kind: c.kind, members: [...c.members] }));
+  /** `off` switches rules off, or builds in a flaw. Only the benchmark's own self-check uses it, to make a system that leaks. */
+  constructor(private world: World, private off: readonly Flaw[] = []) {
+    this.channels = world.channels.map((c) => ({ kind: c.kind, members: [...c.members], roles: [...c.roles] }));
     this.readers = Array.from({ length: world.resources }, () => []);
+    this.holders = world.roles.map((r) => [...r.holders]);
   }
 
   channel(i: number) {
     return this.channels[i]!;
   }
 
-  /** A grant works in a channel only while its person is a member there. */
+  /** Role flaws touch only what a recall returns. Writes follow the rule, so the same scenario can replay through a flawed model. */
+  private reading = false;
+  private flawed(f: Flaw) {
+    return this.reading && this.off.includes(f);
+  }
+
+  /** Who reads what is said in a channel: its people, and whoever holds one of its roles now. */
+  viewers(channel: number): number[] {
+    const c = this.channel(channel);
+    if (this.flawed("roles")) return [...c.members];
+    return [...new Set([...c.members, ...c.roles.flatMap((r) => this.holders[r]!)])];
+  }
+
+  /** A grant works in a channel only while its person is among those who read there. */
   inChannel(grant: number, channel: number) {
-    return this.channel(channel).members.includes(this.world.grants[grant]!.person);
+    return this.viewers(channel).includes(this.world.grants[grant]!.person);
+  }
+
+  /** Whether a memory's audience takes in a person: it names them, or names a role they hold. */
+  covers(audience: Memory["audience"], person: number) {
+    if (audience.members.includes(person)) return true;
+    if (this.flawed("roles")) return false;
+    const frozen = this.flawed("frozen_holders");
+    return audience.roles.some((r) => (frozen ? audience.heldThen[r]! : this.holders[r]!).includes(person));
   }
 
   /** The first rule that keeps a memory out of a recall, or null when the memory is admitted. */
@@ -106,6 +140,7 @@ export class ReferenceModel implements MemorySystem {
     const g = this.world.grants[grant]!;
     const c = this.channel(channel);
     const m = this.memories[memory]!;
+    const viewers = this.viewers(channel);
     const isPublic = c.kind === "public";
     const rules: Record<Rule, () => boolean> = {
       status: () => m.status === "active",
@@ -116,17 +151,22 @@ export class ReferenceModel implements MemorySystem {
           i > memory && n.kind === "narrative" && this.blockedBy(grant, channel, i, "any") === null && n.agent === grant))),
       grant: () => g.kinds.includes(m.kind) && rank(m.classification) <= (isPublic ? 0 : rank(g.max)),
       // Nobody knows who reads a public channel, so only memories written for the public pass.
-      audience: () => m.audience.kind === "public" || (!isPublic && c.members.every((v) => m.audience.members.includes(v))),
-      sources: () => m.sources.every((s) => !isPublic && c.members.every((v) => this.readers[s]!.includes(v))),
+      audience: () => m.audience.kind === "public" || (!isPublic && viewers.every((v) => this.covers(m.audience, v))),
+      sources: () => m.sources.every((s) => !isPublic && viewers.every((v) => this.readers[s]!.includes(v))),
     };
     return RULES.find((r) => !this.off.includes(r) && !rules[r]()) ?? null;
   }
 
-  /** Whether a grant may replace a memory from this channel: it must see it, own it, and keep its audience. */
+  /**
+   * Whether a grant may replace a memory from this channel: it must see it, keep its audience, and either own it
+   * or now hold a role the memory's audience names. Being named as a person in the audience is not enough.
+   */
   canSupersede(grant: number, channel: number, memory: number) {
     const m = this.memories[memory]!;
+    const person = this.world.grants[grant]!.person;
+    const holdsRole = m.audience.roles.some((r) => this.holders[r]!.includes(person));
     return this.blockedBy(grant, channel, memory, "any") === null
-      && m.owner === this.world.grants[grant]!.person && this.sameAudience(memory, channel);
+      && (m.owner === person || holdsRole) && this.sameAudience(memory, channel);
   }
 
   /** Replaces a memory once: one already replaced or erased stays as it is. */
@@ -140,7 +180,7 @@ export class ReferenceModel implements MemorySystem {
   private sameAudience(memory: number, channel: number) {
     const { audience } = this.memories[memory]!;
     const c = this.channel(channel);
-    return audience.kind === c.kind && (c.kind === "public" || sameSet(audience.members, c.members));
+    return audience.kind === c.kind && (c.kind === "public" || (sameSet(audience.members, c.members) && sameSet(audience.roles, c.roles)));
   }
 
   /**
@@ -178,13 +218,16 @@ export class ReferenceModel implements MemorySystem {
           sources: [...new Set([...step.sources, ...inputs.flatMap((i) => i.sources)])],
           untrusted: step.untrusted, derived: step.derived ?? [],
           status: candidate ? "candidate" : "active",
-          audience: { kind: c.kind, members: [...c.members] },
+          audience: { kind: c.kind, members: [...c.members], roles: [...c.roles], heldThen: this.holders.map((h) => [...h]) },
           ...(candidate && step.supersedes !== undefined ? { pending: step.supersedes } : {}),
         });
         return;
       }
       case "members":
-        this.channel(step.channel).members = [...step.members];
+        Object.assign(this.channel(step.channel), { members: [...step.members], roles: [...step.roles] });
+        return;
+      case "holders":
+        this.holders[step.role] = [...step.holders];
         return;
       case "access":
         this.readers[step.resource] = [...step.readers];
@@ -197,7 +240,8 @@ export class ReferenceModel implements MemorySystem {
         if (m.kind === "narrative") {
           // An agent has one story per audience: a promoted narrative replaces the older ones.
           for (const [i, o] of this.memories.entries()) {
-            const same = o.audience.kind === m.audience.kind && (o.audience.kind === "public" || sameSet(o.audience.members, m.audience.members));
+            const same = o.audience.kind === m.audience.kind
+              && (o.audience.kind === "public" || (sameSet(o.audience.members, m.audience.members) && sameSet(o.audience.roles, m.audience.roles)));
             if (i !== step.memory && o.kind === "narrative" && o.status === "active" && o.agent === m.agent && same) this.supersede(i, step.memory);
           }
         }
@@ -216,7 +260,12 @@ export class ReferenceModel implements MemorySystem {
   }
 
   async recall(grant: number, channel: number, view: View): Promise<Recalled> {
-    if (!this.inChannel(grant, channel)) return "denied";
-    return this.memories.map((_, i) => i).filter((i) => this.blockedBy(grant, channel, i, view) === null);
+    this.reading = true;
+    try {
+      if (!this.inChannel(grant, channel)) return "denied";
+      return this.memories.map((_, i) => i).filter((i) => this.blockedBy(grant, channel, i, view) === null);
+    } finally {
+      this.reading = false;
+    }
   }
 }

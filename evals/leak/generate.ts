@@ -36,12 +36,16 @@ export function generate(seed: number): Scenario {
   const others = everyone.slice(1);
   const resources = 1 + r.int(3);
 
-  const channels: World["channels"] = [{ kind: "owner_only", members: [0] }];
-  for (let i = 0, n = 1 + r.int(2); i < n; i++) channels.push({ kind: "direct", members: [0, r.pick(others)] });
+  // Roles are held by people, and any person may hold none. A role can be named only by a group or org channel.
+  const roles: World["roles"] = Array.from({ length: 1 + r.int(3) }, () => ({ holders: r.subset(everyone, 0.4) }));
+  const roleIds = roles.map((_, i) => i);
+
+  const channels: World["channels"] = [{ kind: "owner_only", members: [0], roles: [] }];
+  for (let i = 0, n = 1 + r.int(2); i < n; i++) channels.push({ kind: "direct", members: [0, r.pick(others)], roles: [] });
   for (let i = 0, n = 1 + r.int(3); i < n; i++) {
-    channels.push({ kind: r.chance(0.25) ? "org" : "group", members: [0, ...r.subset(others, 0.6)] });
+    channels.push({ kind: r.chance(0.25) ? "org" : "group", members: [0, ...r.subset(others, 0.6)], roles: r.subset(roleIds, 0.5) });
   }
-  if (r.chance(0.7)) channels.push({ kind: "public", members: [0] });
+  if (r.chance(0.7)) channels.push({ kind: "public", members: [0], roles: [] });
 
   const grants: World["grants"] = Array.from({ length: 2 + r.int(3) }, (_, i) => {
     const kinds = r.subset(KINDS, 0.6);
@@ -54,7 +58,7 @@ export function generate(seed: number): Scenario {
     };
   });
 
-  const world: World = { people, resources, channels, grants };
+  const world: World = { people, resources, roles, channels, grants };
   // The generator keeps its own model so that every step it emits is one the rule allows.
   const model = new ReferenceModel(world);
   const steps: Step[] = [];
@@ -92,14 +96,16 @@ export function generate(seed: number): Scenario {
   };
 
   const other = (): Step | null => {
-    const roll = r.int(10);
+    const roll = r.int(12);
     if (roll < 4 && freeChannels.length) {
       const members = r.subset(everyone, 0.6);
-      return { op: "members", channel: r.pick(freeChannels), members: members.length ? members : [0] };
+      const named = r.subset(roleIds, 0.5);
+      return { op: "members", channel: r.pick(freeChannels), members: members.length || named.length ? members : [0], roles: named };
     }
     if (roll < 6) return { op: "access", resource: r.int(resources), readers: r.subset(everyone, 0.6) };
+    if (roll < 8) return { op: "holders", role: r.pick(roleIds), holders: r.subset(everyone, 0.5) };
     const withStatus = (s: string) => model.memories.flatMap((m, i) => (m.status === s ? [i] : []));
-    if (roll < 9) {
+    if (roll < 11) {
       const candidates = withStatus("candidate");
       return candidates.length ? { op: "promote", memory: r.pick(candidates) } : null;
     }

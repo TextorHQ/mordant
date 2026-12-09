@@ -21,22 +21,31 @@ Mordant is one Node.js service in front of Postgres.
 
 `Memories.admitted()` is the whole policy, in one SQL query. For each candidate memory it requires:
 
-1. **Audience.** Every viewer (member of the channel the agent is answering in) is a member of the memory's audience, or the audience is public.
+1. **Audience.** Every viewer (a person who will read the answer in the channel) is covered by the memory's audience, or the audience is public. An audience covers a person if it holds them, or holds a role they hold now.
 2. **Sources.** For every `source_ref`, every viewer has a `resource_access` row for that resource, checked at query time.
 3. **Grant.** The memory's kind is in the grant's `kinds`, and its classification is at or below `max_classification`.
 4. **State.** The memory is `active` (not a candidate, archived or tombstoned) and still valid.
 
-Viewers come from channel membership on the server. Nothing in the request body or the memory content can change them. A channel the caller isn't in, a channel kind the grant doesn't cover, a memory that doesn't exist and a memory that's forbidden all return the same "not found".
+Viewers come from channel membership on the server: the channel's people, and everyone who holds one of its roles now. Nothing in the request body or the memory content can change them. A channel the caller isn't in, a channel kind the grant doesn't cover, a memory that doesn't exist and a memory that's forbidden all return the same "not found".
 
 `test/leak.test.ts` holds the leak tests, including a randomized sweep that checks every admitted memory against an independent oracle and requires zero forbidden items.
 
 ## The mind view
 
+## Roles
+
+A role is a principal of kind `role`. A `group` or `org` channel can name one as a member, and so the audience frozen from that channel names it too. The audience hash does not change. Who holds the role lives in `role_holder` and is read in the same query as the rest of the recall check (`src/services/roles.ts` holds the SQL, once, for recall, the mind view and every "is this person in this channel" check).
+
+- **Holding is checked at recall.** A person given a role recalls what the role's audiences already hold. A person who is removed stops, in every channel, including their own private one, and the role's channel answers "not found" for them.
+- **Adding a holder is the one act that widens old memories.** Adding a person to a channel as a person does not. Only an owner or admin sets holders (`PUT /v1/roles/:id/holders`), and each change is written to the ledger as `role_holders_set`.
+- **A role is never a viewer.** Viewers are people. A role stands in for its holders and nothing else, so it cannot be a grant's person, a login, a holder of another role or a reader of a source. Roles do not nest.
+- **A holder may supersede.** The owner of a memory, or anyone who now holds a role in its audience, may supersede it, so a successor can correct what the last holder wrote. Forgetting stays with the owner.
+
 Recall is for agents: it returns only current memories, in one channel. The mind view is for people. `GET /v1/mind` lists every memory the signed-in person may see for themselves, in any state: active, candidate, faded, or superseded. `GET /v1/mind/:id` returns one memory with its whole story: the versions before and after it, what it was built from, what was built from it, and every ledger event that touched it.
 
 Nothing is hidden from the person a memory belongs to. A memory that was replaced is still there, marked `archived`, with a link to what replaced it. This is why correcting a memory supersedes it and does not delete it.
 
-The mind view applies the recall rule with one viewer: the person was in the memory's audience, and can still read every source. `Memories.mind()` and `Memories.mindItem()` filter inside the query. It takes a person's session, never an agent token. `test/mind.test.ts` covers it.
+The mind view applies the recall rule with one viewer: the memory's audience covers the person, and they can still read every source. `Memories.mind()` and `Memories.mindItem()` filter inside the query. It takes a person's session, never an agent token. `test/mind.test.ts` covers it.
 
 Each memory in the mind view carries `recalled_on`: the days (UTC, oldest first, the latest 50) on which it was handed to an agent, read from the access log. A day counts once however many reads it held. It counts a recall, a memory brought to mind by another, and a file fetched, so it can hold more days than `recall_count` suggests.
 
@@ -189,9 +198,10 @@ See `src/db/migrations/`. Key tables:
 | Table | Holds |
 | --- | --- |
 | `tenant` | An account: a person, a family or a company. Has a plan. |
-| `principal` | People and agents. Agents are never the person they act for. |
+| `principal` | People, agents and roles. Agents are never the person they act for. |
+| `role_holder` | Which people hold which role now. Only a person can hold a role, and a role cannot hold one: the table's keys allow nothing else. |
 | `channel`, `channel_member` | Where agents talk and who is there now. |
-| `audience`, `audience_member` | Frozen member sets, one per distinct group, shared by memories. |
+| `audience`, `audience_member` | Frozen sets of people and roles, one per distinct group, shared by memories. |
 | `resource_access` | Built-in relationship store for source permissions. |
 | `agent_grant` | One agent acting for one person, with `authorization_details`. Token stored as a SHA-256 hash. |
 | `memory_record` | The memory envelope: kind, status, content, time validity, provenance, trust, audience, sources, classification, lineage. |

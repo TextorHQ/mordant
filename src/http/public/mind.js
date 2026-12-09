@@ -106,10 +106,11 @@ export async function memoryView(ctx, id, params = new URLSearchParams()) {
     fact("Recalled", m.recall_count ? `${m.recall_count} ${m.recall_count === 1 ? "time" : "times"}, last ${when(m.last_recalled_at)}` : "never"),
   );
 
-  const versionList = (list, current) =>
+  // In a chain of versions every state is said. Elsewhere a current memory shows no state word.
+  const versionList = (list, current, sayCurrent = true) =>
     h("ol", { class: "versions" }, list.map((v) =>
       h("li", { class: v.id === current ? "here" : "" },
-        h("span", { class: "knot-meta" }, when(v.recorded_at), " · ", stateWord(v.status), v.id === current ? " · this one" : ""),
+        h("span", { class: "knot-meta" }, when(v.recorded_at), sayCurrent || v.status !== "active" ? [" · ", stateWord(v.status)] : "", v.id === current ? " · this one" : ""),
         v.status === "tombstoned" ? h("span", { class: "muted" }, "Forgotten. Its content was erased.")
           : v.id === current ? h("span", {}, v.content) : h("a", { href: `#/mind/${v.id}` }, v.content))));
 
@@ -181,7 +182,7 @@ export async function memoryView(ctx, id, params = new URLSearchParams()) {
     versions.length > 1 ? h("section", {}, h("h2", {}, "How it changed"), versionList(versions, m.id)) : "",
     derived_from.length ? h("section", {}, h("h2", {}, "Built from"), versionList(derived_from)) : "",
     derived_into.length ? h("section", {}, h("h2", {}, "Built into"), versionList(derived_into)) : "",
-    associated.length ? h("section", {}, h("h2", {}, "Brings to mind"), versionList(associated)) : "",
+    associated.length ? h("section", {}, h("h2", {}, "Brings to mind"), versionList(associated, undefined, false)) : "",
     h("section", {}, h("h2", {}, "Record"),
       h("ol", { class: "events" }, events.map((e) => h("li", {}, h("span", { class: "knot-meta" }, when(e.at)), " ", OPS[e.op] ?? e.op, e.actor_id ? ` by ${e.actor_id === ctx.me.id ? "you" : ctx.name(e.actor_id)}` : ""))),
       h("p", { class: "muted" }, "Every change is written to a ledger that can't be edited.")),

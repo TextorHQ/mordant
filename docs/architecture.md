@@ -69,7 +69,35 @@ Three choices worth knowing:
 
 Two-speed memory (McClelland, McNaughton and O'Reilly 1995): episodes are written fast and raw, and structure is found later by replay. `Memories.consolidate()` hands an agent its person's unreplayed episodes for one audience and marks the ones it has finished (`consolidated_at`). The agent writes what it learned with `remember` and `derived_from`.
 
-The server does no inference. It enforces the rules on derived memory inside `remember`: every input must pass the recall check, share the new memory's audience, and its classification and source references are joined onto the result. So information can't flow to a wider audience through consolidation.
+The server enforces the rules on derived memory inside `remember`: every input must pass the recall check, share the new memory's audience, and its classification and source references are joined onto the result. So information can't flow to a wider audience through consolidation.
+
+### Right after a ramble
+
+A person who rambles wants the ideas in it now, not when an agent next connects. So an operator can name a model in `MORDANT_THINKER_MODEL`. Then the web app calls `POST /v1/reflect` when a ramble is kept, and `Reflection` (`src/services/reflect.ts`) consolidates that one episode:
+
+1. `Memories.replay()` reads the episode and the memories its passages bring up. Both pass the recall check for the people in the channel, and the read is written to the recall log as one decision.
+2. The thinker (`src/services/thinker.ts`) reads that text and names the ideas: each a `fact` or an `intent`, with the positions of the older memories it bears on. It returns positions, not IDs, so it can't name a memory it was not shown.
+3. Each idea is written with `remember`, as the person: `source_type` `consolidated`, `derived_from` the ramble, `associated_with` the memories it bears on, and a `payload` that names the model. The ramble is then marked replayed.
+
+The thinker is the only code that calls a model, and it holds no rule. Everything it reads and everything written from its answer goes through `Memories`. Three choices worth knowing:
+
+- **It is off unless the operator turns it on.** With no model named, nothing a person says leaves the server, and the person's next connected agent consolidates the ramble.
+- **The person is told first.** The Ramble page names the model and who runs it, and says the ramble's text is sent there.
+- **A failure loses nothing.** The ramble is kept before the thinker runs. If the model fails or declines, the ramble stays unreplayed and an agent can still consolidate it.
+
+`test/reflect.test.ts` covers these with a scripted thinker. No test calls a model.
+
+## Associations
+
+Memory is a network. Recalling one thing makes its neighbours easier to reach (spreading activation, Collins and Loftus 1975). `memory_association` holds one row for each pair of memories that bring each other to mind. `remember` takes `associated_with`, and `recall` returns each memory's `associations`.
+
+- **An association has no direction and no audience.** It is not `derived_from`, which says what a memory was built from and stays inside one audience.
+- **It is made only to what the caller can recall in that channel.** Missing and forbidden both answer not found.
+- **It is shown only where both ends pass the check**, for these viewers, now. An idea kept in private can be tied to a shared memory, and the tie does not exist when the others are present.
+- **The other end's gist is handed over**, so its ID is in the recall log and its content is under the context hash.
+- **Forgetting either end erases the association.**
+
+`test/association.test.ts` covers these.
 
 ## Associations
 

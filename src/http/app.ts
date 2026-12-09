@@ -12,6 +12,7 @@ import { requireAdmin, type Person } from "../services/accounts.js";
 import { ForgetInput, Reason, type MindInput } from "../services/memory.js";
 import { OAuthError, SCOPE } from "../services/oauth.js";
 import { verifyLedger } from "../services/ledger.js";
+import { ThinkerFailed } from "../services/thinker.js";
 import { VERSION } from "../version.js";
 import { handleMcp } from "./mcp.js";
 import { RateLimiter } from "./rate-limit.js";
@@ -91,6 +92,8 @@ export function createApp(ctx: Ctx) {
     if (err instanceof BadRequest) return c.json({ error: "bad_request", message: err.message }, 400);
     if (err instanceof ZodError) return c.json({ error: "bad_request", issues: err.issues }, 400);
     if (err instanceof SyntaxError) return c.json({ error: "bad_request", message: "invalid JSON" }, 400);
+    // The ramble is kept and stays unreplayed, so nothing is lost: an agent can still consolidate it.
+    if (err instanceof ThinkerFailed) return c.json({ error: "thinker_failed", message: err.message }, 502);
     console.error(err);
     return c.json({ error: "internal" }, 500);
   });
@@ -268,6 +271,9 @@ export function createApp(ctx: Ctx) {
   app.post("/v1/memories", authAny, async (c) => c.json(await ctx.memories.remember(c.get("caller"), await c.req.json()), 201));
   app.get("/v1/self", authAny, async (c) => c.json(await ctx.memories.self(c.get("caller"), { channel_id: c.req.query("channel_id") })));
   app.post("/v1/consolidate", authAny, async (c) => c.json(await ctx.memories.consolidate(c.get("caller"), await c.req.json())));
+  // Consolidation right after a ramble, by the server's own thinker when the operator has set one.
+  app.get("/v1/reflect", authAny, (c) => c.json({ reader: ctx.reflection.reader }));
+  app.post("/v1/reflect", authAny, async (c) => c.json(await ctx.reflection.reflect(c.get("caller"), await c.req.json())));
   app.post("/v1/recall", authAny, async (c) => c.json(await ctx.memories.recall(c.get("caller"), await c.req.json())));
   app.delete("/v1/memories/:id", authAny, async (c) =>
     c.json(await ctx.memories.forget(c.get("caller"), { id: idParam(c), ...ForgetInput.pick({ channel_id: true, reason: true }).parse(c.req.query()) })),

@@ -85,6 +85,8 @@ label.field { display: grid; gap: 0.25rem; font: 13px var(--sans); color: var(--
 .knot.s-archived, .knot.s-tombstoned { border-left-color: transparent; }
 .knot.s-faded { border-left-color: color-mix(in srgb, var(--dye) 25%, transparent); }
 .knot-meta { font: 12.5px var(--sans); color: var(--muted); }
+/* A line about a knot, under it, starting where the knot's text starts. */
+.knot-note { margin: 0 0 0.5rem calc(1rem + 1px); }
 .knot-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .knot.s-archived .knot-text, .memory.s-archived .content { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line); }
 .knot.s-faded .knot-text { color: var(--muted); }

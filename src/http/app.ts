@@ -3,13 +3,15 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { HTTPException } from "hono/http-exception";
 import { secureHeaders } from "hono/secure-headers";
 import { getConnInfo } from "@hono/node-server/conninfo";
 import { z, ZodError } from "zod";
 import type { Ctx } from "../context.js";
 import { BadRequest, CHANNEL_KINDS, Forbidden, LimitReached, NotFound, type Caller } from "../domain.js";
 import { requireAdmin, type Person } from "../services/accounts.js";
-import { ForgetInput, Reason, type MindInput } from "../services/memory.js";
+import type { MediaFile } from "../services/media.js";
+import { ForgetInput, Reason, type Media, type MindInput } from "../services/memory.js";
 import { OAuthError, SCOPE } from "../services/oauth.js";
 import { verifyLedger } from "../services/ledger.js";
 import { ThinkerFailed } from "../services/thinker.js";
@@ -20,11 +22,27 @@ import { RateLimiter } from "./rate-limit.js";
 type Env = { Variables: { person: Person | null; caller: Caller } };
 
 /** Path IDs are UUIDs. Anything else is simply not found. */
-function idParam(c: Context): string {
-  const id = c.req.param("id");
+function idParam(c: Context, name = "id"): string {
+  const id = c.req.param(name);
   if (!id || !z.string().uuid().safeParse(id).success) throw new NotFound();
   return id;
 }
+
+/** Types a browser can show without running anything in them. Every other file is handed over as a download. */
+const SHOWN = /^(image\/(png|jpeg|gif|webp|avif)|audio\/[a-z0-9.+-]+|video\/[a-z0-9.+-]+)$/;
+
+/** A person's file is never run as a page: it is served under its own type, unsniffed. The sandbox is set where the other headers are. */
+function fileResponse(c: Context, m: Media) {
+  return c.body(m.data as Uint8Array<ArrayBuffer>, 200, {
+    "content-type": m.mime,
+    "content-length": String(m.bytes),
+    "content-disposition": SHOWN.test(m.mime) ? "inline" : "attachment",
+    "x-content-type-options": "nosniff",
+    "cache-control": "private, no-store",
+  });
+}
+
+const isMultipart = (c: Context) => (c.req.header("content-type") ?? "").toLowerCase().startsWith("multipart/form-data");
 
 const publicDir = join(dirname(fileURLToPath(import.meta.url)), "public");
 
@@ -51,6 +69,11 @@ export function createApp(ctx: Ctx) {
     }
   };
 
+  // Registered first, so it has the last word on a file's headers: a file is served in a sandbox, with nothing allowed.
+  app.use("/v1/*", async (c, next) => {
+    await next();
+    if (/\/traces\/[^/]+\/file$/.test(c.req.path)) c.res.headers.set("content-security-policy", "sandbox; default-src 'none'");
+  });
   app.use(
     "*",
     secureHeaders({
@@ -66,7 +89,10 @@ export function createApp(ctx: Ctx) {
       },
     }),
   );
-  app.use("/v1/*", bodyLimit({ maxSize: 1024 * 1024 }));
+  // A memory sent with its files may be as large as one file plus its words. Everything else is small.
+  const small = bodyLimit({ maxSize: 1024 * 1024 });
+  const withFiles = bodyLimit({ maxSize: ctx.config.mediaMaxBytes + 1024 * 1024 });
+  app.use("/v1/*", (c, next) => (c.req.path === "/v1/memories" && c.req.method === "POST" && isMultipart(c) ? withFiles : small)(c, next));
   app.use("/mcp", bodyLimit({ maxSize: 1024 * 1024 }));
   app.use("/v1/*", async (c, next) => {
     if (!ipLimiter.take(clientIp(c))) return c.json({ error: "rate_limited" }, 429);
@@ -86,6 +112,8 @@ export function createApp(ctx: Ctx) {
     if (err instanceof OAuthError) {
       return c.json({ error: err.code, error_description: err.message }, err.code === "invalid_client" ? 401 : 400, { "cache-control": "no-store" });
     }
+    // A body over the limit that arrives as a stream is refused here, while it is read.
+    if (err instanceof HTTPException) return err.status === 413 ? c.json({ error: "too_large" }, 413) : err.getResponse();
     if (err instanceof NotFound) return c.json({ error: "not_found" }, 404);
     if (err instanceof Forbidden) return c.json({ error: "forbidden", message: err.message }, 403);
     if (err instanceof LimitReached) return c.json({ error: "plan_limit", message: err.message }, 402);
@@ -266,9 +294,25 @@ export function createApp(ctx: Ctx) {
   });
   app.get("/v1/mind/summary", authPerson, async (c) => c.json(await ctx.memories.mindSummary(me(c))));
   app.get("/v1/mind/:id", authPerson, async (c) => c.json(await ctx.memories.mindItem(me(c), idParam(c))));
+  app.get("/v1/mind/:id/traces/:trace/file", authPerson, async (c) =>
+    fileResponse(c, await ctx.memories.mindMedia(me(c), idParam(c), idParam(c, "trace"))));
 
   // ---- memory (agents and people) ----
-  app.post("/v1/memories", authAny, async (c) => c.json(await ctx.memories.remember(c.get("caller"), await c.req.json()), 201));
+  // A memory with files comes as multipart: the memory as JSON in the part `memory`, and the file of trace N in the part `trace.N`.
+  app.post("/v1/memories", authAny, async (c) => {
+    if (!isMultipart(c)) return c.json(await ctx.memories.remember(c.get("caller"), await c.req.json()), 201);
+    const parts = await c.req.parseBody();
+    if (typeof parts.memory !== "string") throw new BadRequest("send the memory as JSON in a part named memory");
+    const files = new Map<number, MediaFile>();
+    for (const [name, part] of Object.entries(parts)) {
+      const n = /^trace\.(\d{1,2})$/.exec(name)?.[1];
+      if (n !== undefined && part instanceof File) files.set(Number(n), { mime: part.type, bytes: new Uint8Array(await part.arrayBuffer()) });
+    }
+    return c.json(await ctx.memories.remember(c.get("caller"), JSON.parse(parts.memory), files), 201);
+  });
+  // The file of a trace, for an agent: checked for the channel's viewers like any recall, and written down.
+  app.get("/v1/memories/:id/traces/:trace/file", authAny, async (c) =>
+    fileResponse(c, await ctx.memories.media(c.get("caller"), { channel_id: c.req.query("channel_id"), memory_id: idParam(c), trace_id: idParam(c, "trace") })));
   app.get("/v1/self", authAny, async (c) => c.json(await ctx.memories.self(c.get("caller"), { channel_id: c.req.query("channel_id") })));
   app.post("/v1/consolidate", authAny, async (c) => c.json(await ctx.memories.consolidate(c.get("caller"), await c.req.json())));
   // Consolidation right after a ramble, by the server's own thinker when the operator has set one.

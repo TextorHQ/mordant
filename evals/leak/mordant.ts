@@ -6,6 +6,9 @@ import type { Change, MemorySystem, Recalled, View, World } from "./model.js";
 /** Replays a scenario through Mordant's own services, in a fresh account. */
 export class MordantSystem implements MemorySystem {
   private memories: string[] = [];
+  /** The file trace of each memory, in step with `memories`. */
+  private files: string[] = [];
+  private asked = 0;
 
   private constructor(
     private ctx: Ctx, private owner: Person, private people: string[], private channels: string[], private callers: Caller[],
@@ -58,9 +61,14 @@ export class MordantSystem implements MemorySystem {
           // A source reaches the memory in one of two ways: named as a source, or pointed at by a trace.
           // The rule is the same for both, so the model does not tell them apart.
           source_refs: step.sources.filter((_, i) => i % 2 === 0).map(ref),
-          traces: step.sources.filter((_, i) => i % 2 === 1).map((s) => ({ modality: "document" as const, fidelity: "pointer" as const, locator: ref(s) })),
+          // Every memory also holds a file, so the file read is checked wherever recall is.
+          traces: [
+            { modality: "document" as const, fidelity: "verbatim" as const, consent_ref: "handed over in the scenario" },
+            ...step.sources.filter((_, i) => i % 2 === 1).map((s) => ({ modality: "document" as const, fidelity: "pointer" as const, locator: ref(s) })),
+          ],
           supersedes: step.supersedes === undefined ? undefined : this.memories[step.supersedes]!,
-        });
+        }, new Map([[0, { mime: "application/octet-stream", bytes: new TextEncoder().encode(step.content) }]]));
+        this.files.push(m.trace_ids[0]!);
         // Tie the new memory to every earlier one, past the write check, whoever may see them.
         // A tie is shown only where both ends are admitted, so no recall should grow because of these rows.
         for (const earlier of this.memories) {
@@ -81,13 +89,35 @@ export class MordantSystem implements MemorySystem {
     }
   }
 
+  /**
+   * Asks for the files of a few memories, a different few each time, so that over a run every memory is asked
+   * for from many channels. A file handed over counts as that memory recalled.
+   */
+  private async filesHandedOver(caller: Caller, channel_id: string): Promise<string[]> {
+    const got: string[] = [];
+    for (let n = 0; n < Math.min(3, this.memories.length); n++) {
+      const i = this.asked++ % this.memories.length;
+      const memory_id = this.memories[i]!;
+      try {
+        await this.ctx.memories.media(caller, { channel_id, memory_id, trace_id: this.files[i]! });
+        got.push(memory_id);
+      } catch (e) {
+        if (!(e instanceof NotFound || e instanceof Forbidden)) throw e;
+      }
+    }
+    return got;
+  }
+
   async recall(grant: number, channel: number, view: View): Promise<Recalled> {
     const { memories } = this.ctx;
     const caller = this.callers[grant]!;
     const channel_id = this.channels[channel]!;
     try {
       const ids = view === "world"
-        ? [...new Set((await memories.recall(caller, { channel_id, limit: 100 })).items.flatMap((i) => [i.id, ...(i.associations ?? []).map((x) => x.id)]))]
+        ? [...new Set([
+            ...(await memories.recall(caller, { channel_id, limit: 100 })).items.flatMap((i) => [i.id, ...(i.associations ?? []).map((x) => x.id)]),
+            ...(await this.filesHandedOver(caller, channel_id)),
+          ])]
         : await memories.self(caller, { channel_id }).then((s) => [...s.traits, ...s.adaptations, ...(s.narrative ? [s.narrative] : [])].map((i) => i.id));
       if (ids.length >= 100) throw new Error("a read hit its limit: the scenario is too large to compare in full");
       return ids.map((id) => this.memories.indexOf(id));

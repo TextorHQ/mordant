@@ -3,7 +3,7 @@ import { promisify } from "node:util";
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 
-export const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
+export const sha256 = (s: string | Uint8Array) => createHash("sha256").update(s).digest("hex");
 
 /** A random bearer token. Only its hash is stored. */
 export function newToken(prefix: "mdt_agent" | "mdt_session" | "mdt_refresh" | "mdt_code" | "mdt_client") {

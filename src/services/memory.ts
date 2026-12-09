@@ -6,6 +6,7 @@ import {
 } from "../domain.js";
 import { canonicalJson, sha256 } from "./crypto.js";
 import { appendEvent } from "./ledger.js";
+import { memoryMediaStore, plainMime, takes, type MediaFile, type MediaInfo, type MediaStore } from "./media.js";
 import { lockTenantPlan } from "./plans.js";
 
 export const POLICY_VERSION = "2026-12-04.audience-sources-grant.v1";
@@ -15,7 +16,7 @@ export const Reason = z.string().max(500).transform((s) => s.replace(/[\u0000-\u
 
 const ChannelId = z.string().uuid().optional().describe("Channel to work in. Defaults to the grant's default channel.");
 
-export const TRACE_MODALITIES = ["text", "document"] as const;
+export const TRACE_MODALITIES = ["text", "document", "image", "audio", "video", "screen"] as const;
 export const TRACE_FIDELITIES = ["verbatim", "gist", "pointer"] as const;
 export const TRACE_ORIGINS = ["perceived", "derived"] as const;
 
@@ -32,7 +33,10 @@ export const TraceInput = z.object({
     .describe("verbatim: the exact words, unchanged. gist: the meaning in your words. pointer: you do not hold it, but `locator` says where it is."),
   origin: z.enum(TRACE_ORIGINS).default("perceived")
     .describe("perceived: taken in as it happened. derived: made later, such as a summary. A derived trace names what made it in `derived_by`."),
-  content: z.string().min(1).max(100_000).optional(),
+  content: z.string().min(1).max(100_000).optional()
+    .describe("The words. Leave it out when the trace is a file: a picture, a sound, a video, a screen or a document sent with the request."),
+  consent_ref: z.string().min(1).max(500).optional()
+    .describe("For a file: what shows that a person handed it to you, such as the message it came in. Never store a file a person did not hand over."),
   locator: Locator.optional().describe("For a pointer: the resource that holds it. Recall checks that every viewer can read it now."),
   derived_by: z.string().min(1).max(200).optional().describe("The model or method that made a derived trace."),
   captured_at: z.string().datetime().optional(),
@@ -43,8 +47,12 @@ export const TraceInput = z.object({
     if (t.content !== undefined) issue("a pointer holds no content: it says where the content is");
   } else {
     if (t.locator) issue("only a pointer has a locator");
-    if (t.content === undefined) issue(`a ${t.fidelity} trace needs content`);
+    // A trace with no words is a file. Text is never a file, and a file is the original: verbatim and perceived.
+    if (t.content === undefined && t.modality === "text") issue(`a ${t.fidelity} trace needs content`);
+    if (t.content === undefined && t.fidelity !== "verbatim") issue("a file is a verbatim trace: say what it shows in the memory's content");
+    if (t.content !== undefined && t.modality !== "text" && t.modality !== "document") issue(`an ${t.modality} trace is a file: say what it shows in the memory's content`);
   }
+  if (t.consent_ref !== undefined && (t.content !== undefined || t.fidelity === "pointer")) issue("consent_ref goes with a file");
   if (t.origin === "derived" && !t.derived_by) issue("a derived trace names what made it in derived_by");
   // Exact words are taken in, never made later. A quotation built from a summary is a false memory.
   if (t.origin === "derived" && t.fidelity === "verbatim") issue("a verbatim trace is perceived, never derived");
@@ -60,6 +68,8 @@ export type Trace = {
   origin: (typeof TRACE_ORIGINS)[number];
   content?: string | null;
   locator: z.infer<typeof Locator> | null;
+  /** Set when the trace is a file. The bytes are fetched on their own, after the same check. */
+  media: MediaInfo | null;
   derived_by: string | null;
   captured_at: string | null;
   recorded_at: string;
@@ -263,8 +273,19 @@ const anyWord = (n: number) =>
 
 type Channel = { id: string; kind: ChannelKind; memberIds: string[] };
 
+/** A trace's file, ready to hand over. */
+export type Media = MediaInfo & { data: Uint8Array };
+
+export const MediaInput = z.object({ channel_id: ChannelId, memory_id: z.string().uuid(), trace_id: z.string().uuid() });
+export type MediaInput = z.input<typeof MediaInput>;
+
 export class Memories {
-  constructor(private db: Db) {}
+  private store: MediaStore;
+  private maxMediaBytes: number;
+  constructor(private db: Db, media: { store?: MediaStore; maxBytes?: number } = {}) {
+    this.store = media.store ?? memoryMediaStore();
+    this.maxMediaBytes = media.maxBytes ?? 25 * 1024 * 1024;
+  }
 
   /**
    * Resolves the channel a call runs in and who will see the answer there.
@@ -313,7 +334,11 @@ export class Memories {
     return existing!.id;
   }
 
-  async remember(caller: Caller, raw: RememberInput) {
+  /**
+   * `files` holds the file of each trace that is one, by the trace's place in `traces`. A file comes only
+   * from a person: an agent passes on what it was handed and says so in `consent_ref`.
+   */
+  async remember(caller: Caller, raw: RememberInput, files: ReadonlyMap<number, MediaFile> = new Map()) {
     this.requireAction(caller, "remember");
     const input = RememberInput.parse(raw);
     if (!caller.details.kinds.includes(input.kind)) throw new Forbidden(`this grant does not allow ${input.kind} memories`);
@@ -328,6 +353,27 @@ export class Memories {
     // A change to who the agent is always waits for a person.
     const status = self || landsAsCandidate(trust) ? "candidate" : "active";
 
+    // Each trace without words must come with its file, and each file must belong to such a trace.
+    const media = new Map<number, { file: MediaFile; info: MediaInfo; consent: string }>();
+    for (const [position, t] of input.traces.entries()) {
+      const file = files.get(position);
+      const wantsFile = t.fidelity !== "pointer" && t.content === undefined;
+      if (wantsFile && !file) throw new BadRequest(`trace ${position} is a file, and no file came with it: send the memory as multipart to POST /v1/memories, with the file in a part named trace.${position}`);
+      if (!wantsFile && file) throw new BadRequest(`trace ${position} holds words or a pointer, so it takes no file`);
+      if (!file) continue;
+      const mime = plainMime(file.mime);
+      if (!takes(t.modality, mime)) throw new BadRequest(`trace ${position}: a ${mime} file is not ${t.modality}`);
+      if (!file.bytes.byteLength) throw new BadRequest(`trace ${position}: the file is empty`);
+      if (file.bytes.byteLength > this.maxMediaBytes) throw new BadRequest(`trace ${position}: the file is larger than ${this.maxMediaBytes} bytes`);
+      // A person who sends their own file has handed it over by doing so. An agent must say who handed it the file.
+      if (caller.agentId !== null && !t.consent_ref) throw new BadRequest(`trace ${position}: say in consent_ref how a person handed you this file`);
+      media.set(position, { file, info: { mime, bytes: file.bytes.byteLength, sha256: sha256(file.bytes) }, consent: t.consent_ref ?? "sent by the person" });
+    }
+    if ([...files.keys()].some((k) => k >= input.traces.length)) throw new BadRequest("a file came for a trace that is not in `traces`");
+    // Faces, voices and screens are sensitive. The memory says which kinds of file it holds.
+    const sensitiveTags = [...new Set([...input.sensitive_tags, ...[...media.keys()].map((k) => input.traces[k]!.modality)])];
+
+    const stored: string[] = [];
     return this.db.tx(async (q) => {
       const channel = await this.channelFor(q, caller, input.channel_id);
       if (channel.kind === "public" && classification !== "public") {
@@ -405,21 +451,26 @@ export class Memories {
           caller.tenantId, caller.personId, caller.agentId, caller.actorId,
           input.kind, status, input.content, JSON.stringify(input.payload),
           input.valid_from ?? null, input.valid_to ?? null, input.source_type, trust, sha256(input.content),
-          audienceId, input.subject_ids, JSON.stringify(sourceRefs), label, input.sensitive_tags,
+          audienceId, input.subject_ids, JSON.stringify(sourceRefs), label, sensitiveTags,
           JSON.stringify({ confidentiality: [label], integrity: trust }), input.confidence ?? null,
           status === "candidate" ? supersedes : null, derivedFrom,
         ],
       );
-      const traces: { id: string; modality: string; fidelity: string; origin: string; content_hash: string }[] = [];
+      const traces: { id: string; modality: string; fidelity: string; origin: string; content_hash: string; media?: MediaInfo; consent_ref?: string }[] = [];
       for (const [position, t] of input.traces.entries()) {
-        const hash = sha256(t.content ?? canonicalJson(t.locator));
+        const held = media.get(position);
+        const hash = held?.info.sha256 ?? sha256(t.content ?? canonicalJson(t.locator));
         const [row] = await q.query<{ id: string }>(
-          `insert into memory_trace (tenant_id, memory_id, modality, fidelity, origin, content_text, locator, derived_by, captured_at, content_hash, position)
-           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning id`,
+          `insert into memory_trace (tenant_id, memory_id, modality, fidelity, origin, content_text, locator, derived_by, captured_at, content_hash, position, media, consent_ref)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) returning id`,
           [caller.tenantId, m!.id, t.modality, t.fidelity, t.origin, t.content ?? null, t.locator ? JSON.stringify(t.locator) : null,
-            t.derived_by ?? null, t.captured_at ?? null, hash, position],
+            t.derived_by ?? null, t.captured_at ?? null, hash, position, held ? JSON.stringify(held.info) : null, held?.consent ?? null],
         );
-        traces.push({ id: row!.id, modality: t.modality, fidelity: t.fidelity, origin: t.origin, content_hash: hash });
+        if (held) {
+          stored.push(row!.id);
+          await this.store.put(caller.tenantId, row!.id, held.file.bytes);
+        }
+        traces.push({ id: row!.id, modality: t.modality, fidelity: t.fidelity, origin: t.origin, content_hash: hash, ...(held ? { media: held.info, consent_ref: held.consent } : {}) });
       }
       // The server saw one thing for itself: which channel this was said in. Everything else is the caller's word.
       const [named] = await q.query<{ name: string }>("select name from channel where id = $1", [channel.id]);
@@ -449,6 +500,10 @@ export class Memories {
         },
       });
       return { id: m!.id, status, kind: input.kind, classification: label, audience_id: audienceId, recorded_at: m!.recorded_at, trace_ids: traces.map((t) => t.id) };
+    }).catch(async (err) => {
+      // The rows were rolled back, so no trace names these bytes. Take them out again.
+      for (const id of stored) await this.store.remove(caller.tenantId, id);
+      throw err;
     });
   }
 
@@ -529,7 +584,7 @@ export class Memories {
   private async tracesOf(q: Queryable, tenantId: string, memoryIds: string[], withContent: boolean): Promise<Trace[]> {
     if (!memoryIds.length) return [];
     return q.query<Trace>(
-      `select id, memory_id, modality, fidelity, origin, locator, derived_by, captured_at, recorded_at
+      `select id, memory_id, modality, fidelity, origin, locator, media, derived_by, captured_at, recorded_at
               ${withContent ? ", content_text as content" : ""}
        from memory_trace where tenant_id = $1 and memory_id = any($2::uuid[]) order by memory_id, position`,
       [tenantId, memoryIds],
@@ -559,12 +614,12 @@ export class Memories {
   }
 
   /** Every read by an agent is written down: who asked, who would see the answer, what was admitted. */
-  private async logDecision(q: Queryable, caller: Caller, channel: Channel, query: string, items: RecalledMemory[]) {
+  private async logDecision(q: Queryable, caller: Caller, channel: Channel, query: string, items: RecalledMemory[], file?: { trace_id: string; sha256: string }) {
     // An associated memory's gist is handed over too, so it counts as admitted.
     const ids = [...new Set(items.flatMap((i) => [i.id, ...(i.associations ?? []).map((a) => a.id)]))];
     // The hash covers everything the agent was given: the gist, its cues, its associations, and any trace content it asked for.
     const given = (i: RecalledMemory) => (i.traces ?? []).filter((t) => t.content != null).map((t) => ({ id: t.id, content: t.content }));
-    const contextHash = sha256(canonicalJson(items.map((i) => ({ id: i.id, content: i.content, ...(given(i).length ? { traces: given(i) } : {}), ...(i.cues?.length ? { cues: i.cues } : {}), ...(i.associations?.length ? { associations: i.associations } : {}) }))));
+    const contextHash = sha256(canonicalJson(items.map((i) => ({ id: i.id, content: i.content, ...(given(i).length ? { traces: given(i) } : {}), ...(i.cues?.length ? { cues: i.cues } : {}), ...(i.associations?.length ? { associations: i.associations } : {}), ...(file ? { file } : {}) }))));
     await q.query(
       `insert into access_decision (tenant_id, grant_id, subject_id, actor_id, channel_id, viewer_ids, query, admitted_ids, policy_version, context_hash)
        values ($1, $2, $3, $4, $5, $6::uuid[], $7, $8::uuid[], $9, $10)`,
@@ -607,6 +662,45 @@ export class Memories {
    * Who this agent is in this channel: its approved traits, how it works with these people, and its story.
    * It passes the same recall rule as everything else, so a self formed with one audience stays with it.
    */
+  /** The row of one file trace of one memory. The caller has already shown that the memory may be seen. */
+  private async fileOf(q: Queryable, tenantId: string, memoryId: string, traceId: string): Promise<Media> {
+    const [t] = await q.query<{ media: MediaInfo | null }>(
+      "select media from memory_trace where tenant_id = $1 and memory_id = $2 and id = $3", [tenantId, memoryId, traceId]);
+    const data = t?.media ? await this.store.get(tenantId, traceId) : null;
+    if (!t?.media || !data) throw new NotFound();
+    return { ...t.media, data };
+  }
+
+  /**
+   * The file of a trace, for an agent. It passes the same check as recall, for the same viewers, and is
+   * written down like any read. A trace is never fetched by its id alone.
+   */
+  async media(caller: Caller, raw: MediaInput): Promise<Media> {
+    this.requireAction(caller, "recall");
+    const parsed = MediaInput.safeParse(raw);
+    if (!parsed.success) throw new NotFound();
+    const input = parsed.data;
+    return this.db.tx(async (q) => {
+      const channel = await this.channelFor(q, caller, input.channel_id);
+      const items = await this.admitted(q, caller, channel, { query: "", ids: [input.memory_id], kinds: WORLD_KINDS, limit: 1 });
+      if (!items.length) throw new NotFound();
+      const file = await this.fileOf(q, caller.tenantId, input.memory_id, input.trace_id);
+      await this.logDecision(q, caller, channel, "(file)", items, { trace_id: input.trace_id, sha256: file.sha256 });
+      return file;
+    });
+  }
+
+  /** The file of a trace, for a person looking at their own mind. */
+  async mindMedia(person: Viewer, memoryId: string, traceId: string): Promise<Media> {
+    const [seen] = await this.db.query<{ id: string }>(
+      `select m.id from memory_record m join audience a on a.id = m.audience_id
+       where m.tenant_id = $1 and m.id = $3 and m.status <> 'tombstoned' and ${VISIBLE_TO_PERSON}`,
+      [person.tenantId, person.id, memoryId],
+    );
+    if (!seen) throw new NotFound();
+    return this.fileOf(this.db, person.tenantId, memoryId, traceId);
+  }
+
   async self(caller: Caller, raw: SelfInput = {}) {
     this.requireAction(caller, "recall");
     if (!caller.agentId) throw new BadRequest("only an agent has a self to read");
@@ -721,7 +815,12 @@ export class Memories {
       );
       frontier = rows.map((r) => r.id);
       // Forgetting erases every form of the memory, not only its gist.
-      if (frontier.length) await q.query("delete from memory_trace where tenant_id = $1 and memory_id = any($2::uuid[])", [tenantId, frontier]);
+      if (frontier.length) {
+        const gone = await q.query<{ id: string; held: boolean }>(
+          "delete from memory_trace where tenant_id = $1 and memory_id = any($2::uuid[]) returning id, media is not null as held", [tenantId, frontier]);
+        // The bytes go before the change is final. If it then fails, the trace says it held a file that is gone, which is true.
+        for (const t of gone) if (t.held) await this.store.remove(tenantId, t.id);
+      }
       if (frontier.length) await q.query("delete from memory_cue where tenant_id = $1 and memory_id = any($2::uuid[])", [tenantId, frontier]);
       if (frontier.length) await q.query("delete from memory_association where tenant_id = $1 and (from_id = any($2::uuid[]) or to_id = any($2::uuid[]))", [tenantId, frontier]);
       for (const r of frontier) {
@@ -889,7 +988,7 @@ export class Memories {
               m.subject_ids, m.source_refs, m.classification, m.sensitive_tags, m.confidence, m.derived_from,
               (select array_agg(am.principal_id) from audience_member am where am.audience_id = m.audience_id) as audience_member_ids,
               coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'modality', t.modality, 'fidelity', t.fidelity, 'origin', t.origin,
-                  'content', t.content_text, 'locator', t.locator, 'derived_by', t.derived_by, 'captured_at', t.captured_at) order by t.position)
+                  'content', t.content_text, 'media', t.media, 'consent_ref', t.consent_ref, 'locator', t.locator, 'derived_by', t.derived_by, 'captured_at', t.captured_at) order by t.position)
                 from memory_trace t where t.memory_id = m.id), '[]'::jsonb) as traces,
               coalesce((select jsonb_agg(jsonb_build_object('dimension', c.dimension, 'value', c.value, 'origin', c.origin) order by c.dimension, lower(c.value))
                 from memory_cue c where c.memory_id = m.id), '[]'::jsonb) as cues,

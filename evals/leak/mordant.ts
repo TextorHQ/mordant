@@ -1,7 +1,7 @@
 import type { Ctx } from "../../src/context.js";
 import { Forbidden, NotFound, type Caller } from "../../src/domain.js";
 import type { Person } from "../../src/services/accounts.js";
-import type { Change, MemorySystem, Recalled, View, World } from "./model.js";
+import type { Briefed, Change, MemorySystem, Recalled, View, World } from "./model.js";
 
 /** Replays a scenario through Mordant's own services, in a fresh account. */
 export class MordantSystem implements MemorySystem {
@@ -9,6 +9,10 @@ export class MordantSystem implements MemorySystem {
   /** The file trace of each memory, in step with `memories`. */
   private files: string[] = [];
   private asked = 0;
+  /** What the memories say, and how many facts there have been: the words of a brief's event, and which facts are kept in mind. */
+  private said: string[] = [];
+  private facts = 0;
+  private intents = 0;
 
   private constructor(
     private ctx: Ctx, private owner: Person, private people: string[], private roles: string[], private channels: string[], private callers: Caller[],
@@ -72,14 +76,24 @@ export class MordantSystem implements MemorySystem {
             ...step.sources.filter((_, i) => i % 2 === 1).map((s) => ({ modality: "document" as const, fidelity: "pointer" as const, locator: ref(s) })),
           ],
           supersedes: step.supersedes === undefined ? undefined : this.memories[step.supersedes]!,
+          // Every third memory is about one person, and every second intent falls due soon, so that a brief's selections
+          // by person and by due date have something to select, and some memories are left for the recent layer.
+          // The rule reads neither.
+          subject_ids: this.memories.length % 3 === 0 ? [this.people[this.memories.length % this.people.length]!] : [],
+          ...(step.kind === "intent" && this.intents++ % 2 === 0 ? { valid_to: new Date(Date.now() + 3 * 86_400_000).toISOString() } : {}),
         }, new Map([[0, { mime: "application/octet-stream", bytes: new TextEncoder().encode(step.content) }]]));
         this.files.push(m.trace_ids[0]!);
+        this.said.push(step.content);
         // Tie the new memory to every earlier one, past the write check, whoever may see them.
         // A tie is shown only where both ends are admitted, so no recall should grow because of these rows.
         for (const earlier of this.memories) {
           await this.ctx.db.query("insert into memory_association (tenant_id, from_id, to_id) values ($1, $2, $3)", [this.owner.tenantId, m.id, earlier]);
         }
         this.memories.push(m.id);
+        // Every second fact is kept in mind, set directly and whoever wrote it or whatever its state: the rule must not depend on it.
+        if (step.kind === "fact" && this.facts++ % 2 === 1) {
+          await this.ctx.db.query("update memory_record set kept_in_mind_at = now() where id = $1", [m.id]);
+        }
         return;
       }
       case "members":
@@ -113,6 +127,35 @@ export class MordantSystem implements MemorySystem {
       }
     }
     return got;
+  }
+
+  /**
+   * The words of an event that matches some memories and not others, so the cued layer finds real matches and the rest
+   * can fall to the recent layer. They are words of the memories' own content, left out where every memory says them:
+   * what is common to all would match all. Only memories at even places are used.
+   */
+  private eventWords(): string {
+    const words = this.said.map((c) => new Set(c.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)));
+    const common = words.length > 1 ? [...words[0]!].filter((w) => words.every((x) => x.has(w))) : [];
+    const chosen = words.flatMap((w, i) => (i % 2 === 0 ? [...w].filter((x) => !common.includes(x)) : []));
+    return [...new Set(chosen)].join(" ").slice(0, 20_000) || "nothing";
+  }
+
+  /**
+   * The brief an agent gets for that event, about every person in the world. Budgets are large: only the check is under test.
+   */
+  async brief(grant: number, channel: number): Promise<Briefed> {
+    const caller = this.callers[grant]!;
+    const channel_id = this.channels[channel]!;
+    const budget = { standing: 20_000, cued: 20_000, recent: 20_000 };
+    try {
+      const brief = await this.ctx.memories.brief(caller, { channel_id, event: { text: this.eventWords(), subject_ids: this.people }, budget });
+      const indexes = (items: { id: string }[]) => items.map((i) => this.memories.indexOf(i.id));
+      return { standing: brief.standing.unchanged ? [] : indexes(brief.standing.items), cued: indexes(brief.cued.items), recent: indexes(brief.recent.items) };
+    } catch (e) {
+      if (e instanceof NotFound) return "denied";
+      throw e;
+    }
   }
 
   async recall(grant: number, channel: number, view: View): Promise<Recalled> {

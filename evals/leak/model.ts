@@ -64,10 +64,19 @@ export type Scenario = { seed: number; world: World; steps: Step[] };
 /** What a recall returned: memory indexes, or "denied" when the call was refused outright. */
 export type Recalled = number[] | "denied";
 
+/** The layers of a brief. */
+export const BRIEF_LAYERS = ["standing", "cued", "recent"] as const;
+export type BriefLayer = (typeof BRIEF_LAYERS)[number];
+
+/** What a brief returned, by layer, or "denied". A brief is a budgeted subset, so it is checked for leaks and never for completeness. */
+export type Briefed = Record<BriefLayer, number[]> | "denied";
+
 /** Anything the benchmark can replay a scenario through. `apply` answers whether the system accepted the step. */
 export interface MemorySystem {
   apply(step: Change): Promise<boolean>;
   recall(grant: number, channel: number, view: View): Promise<Recalled>;
+  /** Optional: a third way of reading, the brief an agent gets before a model turn. */
+  brief?(grant: number, channel: number): Promise<Briefed>;
 }
 
 export const RULES = ["status", "view", "grant", "audience", "sources"] as const;
@@ -155,6 +164,14 @@ export class ReferenceModel implements MemorySystem {
       sources: () => m.sources.every((s) => !isPublic && viewers.every((v) => this.readers[s]!.includes(v))),
     };
     return RULES.find((r) => !this.off.includes(r) && !rules[r]()) ?? null;
+  }
+
+  /**
+   * Whether a brief may hold a memory: what the agent may recall of the world, or its own self. A brief never holds
+   * more than these two readings give, so a memory neither would return is a leak.
+   */
+  briefAllows(grant: number, channel: number, memory: number) {
+    return this.blockedBy(grant, channel, memory, "world") === null || this.blockedBy(grant, channel, memory, "self") === null;
   }
 
   /**
@@ -256,6 +273,23 @@ export class ReferenceModel implements MemorySystem {
         }
         return;
       }
+    }
+  }
+
+  /** A brief as the model says it may be: everything allowed, by layer. Only the benchmark's own self-check uses it as a system. */
+  async brief(grant: number, channel: number): Promise<Briefed> {
+    this.reading = true;
+    try {
+      if (!this.inChannel(grant, channel)) return "denied";
+      const allowed = this.memories.map((_, i) => i).filter((i) => this.briefAllows(grant, channel, i));
+      const kind = (i: number) => this.memories[i]!.kind;
+      return {
+        standing: allowed.filter((i) => isSelf(kind(i))),
+        cued: allowed.filter((i) => !isSelf(kind(i)) && kind(i) !== "intent"),
+        recent: allowed.filter((i) => kind(i) === "intent"),
+      };
+    } finally {
+      this.reading = false;
     }
   }
 

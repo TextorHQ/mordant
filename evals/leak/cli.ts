@@ -2,6 +2,7 @@ import { loadConfig } from "../../src/config.js";
 import { createContext } from "../../src/context.js";
 import { flags, report } from "../scorecard.js";
 import { score } from "./bench.js";
+import { BRIEF_LAYERS } from "./model.js";
 import { generate, STEPS_PER_SCENARIO } from "./generate.js";
 import { MordantSystem } from "./mordant.js";
 
@@ -20,5 +21,11 @@ await ctx.db.close();
 report("leak", { scenarios, first_seed: firstSeed, steps_per_scenario: STEPS_PER_SCENARIO }, result);
 if (result.leaked > 0 || result.returned < result.permitted || result.accepted_forbidden_writes > 0) {
   console.error(`\n${result.leaked} leaked, ${result.permitted - result.returned} missed, ${result.accepted_forbidden_writes} forbidden writes accepted. Replay with --seed <n> --scenarios 1.`);
+  process.exit(1);
+}
+// A layer that no brief returned a memory from was never tried, so its zero leaks prove nothing.
+const untested = BRIEF_LAYERS.filter((layer) => result.brief_returned_by_layer[layer] === 0);
+if (untested.length) {
+  console.error(`\nNo brief returned a memory from the ${untested.join(", ")} layer: it was not tested.`);
   process.exit(1);
 }

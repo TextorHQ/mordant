@@ -11,48 +11,43 @@ const { color } = read("design/tokens.json");
 const wordmark = read("design/logo/wordmark.json");
 const check = process.argv.includes("--check");
 
-// The mark: five stitches on a 32 grid, each 4 wide and 2 apart, one per family in the order of the
-// kinds table. Two long ones and three short ones make an M.
-const families = ["experience", "knowledge", "capability", "self", "future"];
-const spans = [[2, 30], [2, 14], [10, 22], [2, 14], [2, 30]];
-const stitches = spans.map(([top, bottom], i) => ({ x: 2 + i * 6, y: top, w: 4, h: bottom - top, family: families[i] }));
+// The mark: a strip of dipped cloth on a 64 grid, 40 wide and 56 tall. Above the dye line, 18 from its
+// top, it is pale. Below the line it is deep. In one colour the line is a gap of 4.
+const indigo = color.accent.light, rinse = color.accent.dark, cloth = color.paper.light, vat = color.ink.light;
+const strip = (pale, deep) => `<rect x="12" y="4" width="40" height="18" fill="${pale}"/><rect x="12" y="22" width="40" height="38" fill="${deep}"/>`;
+const stripInk = `<rect x="12" y="4" width="40" height="14"/><rect x="12" y="22" width="40" height="38"/>`;
+const svg = (width, height, body, extra = "") =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Mordant"${extra}>${body}</svg>\n`;
 
-const dye = (theme) => (s) => color[s.family][theme];
-const rects = (fill, scale = 1, dx = 0, dy = 0) =>
-  stitches.map((s) => `<rect x="${dx + s.x * scale}" y="${dy + s.y * scale}" width="${s.w * scale}" height="${s.h * scale}" fill="${fill(s)}"/>`).join("");
-const svg = (width, height, body, label = "Mordant") =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${label}">${body}</svg>\n`;
+const mark = svg(64, 64, strip(rinse, indigo));
+const markInk = svg(64, 64, stripInk, ' fill="currentColor"');
 
-const mark = (theme) => svg(32, 32, rects(dye(theme)));
-const markInk = svg(32, 32, rects(() => "currentColor"));
+// The lockup: the strip stands on the baseline of the name and its dye line sits on the x-height,
+// so one line runs through the strip and the name. Above it the letters take the lighter colour.
+const scale = wordmark.dyeLine / 38, stripWidth = 40 * scale, stripHeight = 56 * scale, gap = 46, pad = 6;
+const round = (n) => Math.round(n * 100) / 100;
+const lockupWidth = Math.ceil(pad + stripWidth + gap + wordmark.width + pad);
+const lockupHeight = Math.ceil(stripHeight + 2 * pad + 3);
+const placeStrip = `translate(${round(pad - 12 * scale)} ${round(pad - 4 * scale)}) scale(${round(scale * 1000) / 1000})`;
+const placeName = `translate(${round(pad + stripWidth + gap - wordmark.left)} ${round(pad + stripHeight)})`;
+const lockup = (pale, deep, below, above) =>
+  svg(lockupWidth, lockupHeight, `<g transform="${placeStrip}">${strip(pale, deep)}</g><g transform="${placeName}"><path fill="${below}" d="${wordmark.below}"/><path fill="${above}" d="${wordmark.above}"/></g>`);
+const lockupInk = svg(lockupWidth, lockupHeight, `<g transform="${placeStrip}">${stripInk}</g><path transform="${placeName}" d="${wordmark.whole}"/>`, ' fill="currentColor"');
 
-// The name sits 12 to the right of the mark, its baseline at 24.5.
-const lockupWidth = Math.ceil(44 + wordmark.width + 2);
-const lockup = (theme) =>
-  svg(lockupWidth, 32, `${rects(dye(theme))}<path transform="translate(44 24.5)" fill="${color.ink[theme]}" d="${wordmark.d}"/>`);
+// The favicon and the app icon are the strip with no margin: the dye line 22 of 64 from the top.
+const bleed = (size, pale, deep) => { const line = Math.round((size * 22) / 64); return `<rect width="${size}" height="${line}" fill="${pale}"/><rect y="${line}" width="${size}" height="${size - line}" fill="${deep}"/>`; };
+const favicon = svg(64, 64, bleed(64, rinse, indigo));
+const appIcon = svg(1024, 1024, bleed(1024, rinse, indigo));
+const appIconTinted = svg(1024, 1024, bleed(1024, "#ffffff", "#5a5a5a"));
 
-// The favicon carries both themes, since a tab can be light or dark.
-const faviconStyle = families
-  .map((f, i) => `rect:nth-of-type(${i + 1}){fill:${color[f].light}}`)
-  .concat(`@media (prefers-color-scheme:dark){${families.map((f, i) => `rect:nth-of-type(${i + 1}){fill:${color[f].dark}}`).join("")}}`)
-  .join("");
-const favicon = svg(32, 32, `<style>${faviconStyle}</style>${rects(dye("light"))}`);
-
-// The app icon: the mark at 19 times its grid, centred on a 1024 square of ink. The system cuts the corners.
-const ground = color.ink.light;
-const appIcon = svg(1024, 1024, `<rect width="1024" height="1024" fill="${ground}"/>${rects(dye("dark"), 19, 208, 208)}`);
-const appIconTinted = svg(1024, 1024, `<rect width="1024" height="1024" fill="#000000"/>${rects(() => "#ffffff", 19, 208, 208)}`);
-
-// Android adaptive icon: 108dp layers, the mark inside the middle 66dp.
-const vector = (fill) => {
-  const paths = stitches.map((s) => {
-    const x = 30 + s.x * 1.5, y = 30 + s.y * 1.5;
-    return `    <path android:fillColor="${fill(s).toUpperCase()}" android:pathData="M${x},${y}h${s.w * 1.5}v${s.h * 1.5}h-${s.w * 1.5}z"/>`;
-  });
-  return `<?xml version="1.0" encoding="utf-8"?>\n<!-- Generated by scripts/logo.mjs. Do not edit. -->\n<vector xmlns:android="http://schemas.android.com/apk/res/android"\n    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">\n${paths.join("\n")}\n</vector>\n`;
-};
-const adaptive = `<?xml version="1.0" encoding="utf-8"?>\n<!-- Generated by scripts/logo.mjs. Do not edit. -->\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n    <background android:drawable="@color/mordant_launcher_ground"/>\n    <foreground android:drawable="@drawable/mordant_launcher_foreground"/>\n    <monochrome android:drawable="@drawable/mordant_launcher_monochrome"/>\n</adaptive-icon>\n`;
-const launcherColor = `<?xml version="1.0" encoding="utf-8"?>\n<!-- Generated by scripts/logo.mjs. Do not edit. -->\n<resources>\n    <color name="mordant_launcher_ground">${ground.toUpperCase()}</color>\n</resources>\n`;
+// Android adaptive icon: 108dp layers. The ground is indigo. The foreground is the pale part, down to
+// one third of the 72dp the launcher shows. The monochrome layer is the one-colour strip.
+const head = `<?xml version="1.0" encoding="utf-8"?>\n<!-- Generated by scripts/logo.mjs. Do not edit. -->\n`;
+const vector = (paths) => `${head}<vector xmlns:android="http://schemas.android.com/apk/res/android"\n    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">\n${paths.map(([fill, d]) => `    <path android:fillColor="${fill.toUpperCase()}" android:pathData="${d}"/>`).join("\n")}\n</vector>\n`;
+const foreground = vector([[rinse, "M0,0h108v42h-108z"]]);
+const monochrome = vector([["#ffffff", "M34,26h40v14h-40z"], ["#ffffff", "M34,44h40v38h-40z"]]);
+const adaptive = `${head}<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n    <background android:drawable="@color/mordant_launcher_ground"/>\n    <foreground android:drawable="@drawable/mordant_launcher_foreground"/>\n    <monochrome android:drawable="@drawable/mordant_launcher_monochrome"/>\n</adaptive-icon>\n`;
+const launcherColor = `${head}<resources>\n    <color name="mordant_launcher_ground">${indigo.toUpperCase()}</color>\n</resources>\n`;
 
 const appIconSet = {
   images: [
@@ -63,18 +58,23 @@ const appIconSet = {
 };
 
 const files = new Map([
-  ["design/logo/mark.svg", mark("light")],
-  ["design/logo/mark-dark.svg", mark("dark")],
+  ["design/logo/mark.svg", mark],
   ["design/logo/mark-ink.svg", markInk],
-  ["design/logo/lockup.svg", lockup("light")],
-  ["design/logo/lockup-dark.svg", lockup("dark")],
+  ["design/logo/lockup.svg", lockup(rinse, indigo, vat, indigo)],
+  ["design/logo/lockup-dark.svg", lockup(rinse, indigo, color.ink.dark, rinse)],
+  ["design/logo/lockup-on-indigo.svg", lockup(rinse, cloth, cloth, rinse)],
+  ["design/logo/lockup-ink.svg", lockupInk],
   ["design/logo/app-icon.svg", appIcon],
   ["design/logo/app-icon-tinted.svg", appIconTinted],
   ["src/http/public/favicon.svg", favicon],
+  ["src/http/public/logo.svg", lockup(rinse, indigo, vat, indigo)],
+  ["src/http/public/logo-dark.svg", lockup(rinse, indigo, color.ink.dark, rinse)],
   ["site/public/favicon.svg", favicon],
+  ["site/public/logo.svg", lockup(rinse, indigo, vat, indigo)],
+  ["site/public/logo-dark.svg", lockup(rinse, indigo, color.ink.dark, rinse)],
   ["design/ios/Mordant.xcassets/AppIcon.appiconset/Contents.json", `${JSON.stringify(appIconSet, null, 2)}\n`],
-  ["design/android/res/drawable/mordant_launcher_foreground.xml", vector(dye("dark"))],
-  ["design/android/res/drawable/mordant_launcher_monochrome.xml", vector(() => "#ffffff")],
+  ["design/android/res/drawable/mordant_launcher_foreground.xml", foreground],
+  ["design/android/res/drawable/mordant_launcher_monochrome.xml", monochrome],
   ["design/android/res/mipmap-anydpi-v26/mordant_launcher.xml", adaptive],
   ["design/android/res/values/mordant_launcher.xml", launcherColor],
 ]);

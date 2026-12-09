@@ -30,6 +30,12 @@ code, pre { font-family: var(--font-mono); font-size: 0.875rem; }
 .nav nav a { color: var(--ink); text-decoration: none; }
 .nav nav a:hover { color: var(--accent); }
 .wordmark { font-weight: 600; font-size: 1.125rem; color: var(--ink); text-decoration: none; }
+.wordmark img { display: block; }
+.logo-dark { display: none; }
+@media (prefers-color-scheme: dark) {
+  .logo-light { display: none; }
+  .logo-dark { display: block; }
+}
 
 .hero {
   display: grid;

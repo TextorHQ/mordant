@@ -722,10 +722,6 @@ export class Memories {
     });
   }
 
-  /**
-   * Who this agent is in this channel: its approved traits, how it works with these people, and its story.
-   * It passes the same recall rule as everything else, so a self formed with one audience stays with it.
-   */
   /** The row of one file trace of one memory. The caller has already shown that the memory may be seen. */
   private async fileOf(q: Queryable, tenantId: string, memoryId: string, traceId: string): Promise<Media> {
     const [t] = await q.query<{ media: MediaInfo | null }>(
@@ -765,6 +761,10 @@ export class Memories {
     return this.fileOf(this.db, person.tenantId, memoryId, traceId);
   }
 
+  /**
+   * Who this agent is in this channel: its approved traits, how it works with these people, and its story.
+   * It passes the same recall rule as everything else, so a self formed with one audience stays with it.
+   */
   async self(caller: Caller, raw: SelfInput = {}) {
     this.requireAction(caller, "recall");
     if (!caller.agentId) throw new BadRequest("only an agent has a self to read");

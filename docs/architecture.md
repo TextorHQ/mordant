@@ -124,18 +124,6 @@ Memory is a network. Recalling one thing makes its neighbours easier to reach (s
 
 `test/association.test.ts` covers these.
 
-## Associations
-
-Memory is a network. Recalling one thing makes its neighbours easier to reach (spreading activation, Collins and Loftus 1975). `memory_association` holds one row for each pair of memories that bring each other to mind. `remember` takes `associated_with`, and `recall` returns each memory's `associations`.
-
-- **An association has no direction and no audience.** It is not `derived_from`, which says what a memory was built from and stays inside one audience.
-- **It is made only to what the caller can recall in that channel.** Missing and forbidden both answer not found.
-- **It is shown only where both ends pass the check**, for these viewers, now. An idea kept in private can be tied to a shared memory, and the tie does not exist when the others are present.
-- **The other end's gist is handed over**, so its ID is in the recall log and its content is under the context hash.
-- **Forgetting either end erases the association.**
-
-`test/association.test.ts` covers these.
-
 ## Traces: more than text
 
 A person does not keep an event as one string. They keep its meaning, sometimes the exact words, and often only where to find the thing. Memory research calls these a gist trace and a verbatim trace of the same event (fuzzy-trace theory, Reyna and Brainerd 1995), and calls knowing where a thing is kept transactive memory (Wegner 1987; Sparrow, Liu and Wegner 2011).

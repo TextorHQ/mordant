@@ -46,6 +46,6 @@ To try it against a server on your own computer, run the server (`npm run dev` i
 | `App.kt` | Sign-in and the three places |
 | `RambleScreen.kt`, `MindScreen.kt`, `MemoryScreen.kt`, `SettingsScreen.kt` | The screens |
 
-The colours are not copied into the app. The build reads them from `design/android/res`, which `npm run design` writes from `design/tokens.json`.
+The colours are not copied into the app. The build reads them from `design/android/res`, which `npm run design` writes from Loom and `design/tokens.json`.
 
 Every dependency is pinned to an exact version. Dependabot proposes each bump.

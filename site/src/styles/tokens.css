@@ -1,30 +1,13 @@
-/* The palette and type of the Mordant dashboard, shared by the landing page and the docs. */
+/* The landing page and the docs take Loom's tokens, the same as the dashboard. Only the dyes are Mordant's. */
+@import "@textorhq/loom/tokens.css";
 @font-face { font-family: "Fraunces"; font-weight: 600; font-display: swap; src: url("/fonts/fraunces-600.woff2") format("woff2"); }
 @font-face { font-family: "Hanken Grotesk"; font-weight: 400; font-display: swap; src: url("/fonts/hanken-grotesk-400.woff2") format("woff2"); }
 @font-face { font-family: "Hanken Grotesk"; font-weight: 600; font-display: swap; src: url("/fonts/hanken-grotesk-600.woff2") format("woff2"); }
 :root {
-  color-scheme: light dark;
-  --paper: light-dark(#f5f4f2, #0b0a0a);
-  --ink: light-dark(#0b0a0a, #f5f4f2);
-  --muted: light-dark(#45413f, #a8a3a0);
-  --line: light-dark(#d6d2ce, #312e2c);
-  --raised: light-dark(#eceae7, #161414);
-  --accent: light-dark(#161414, #f5f4f2);
-  --accent-low: light-dark(#e2dfdb, #232120);
-  --accent-high: light-dark(#0b0a0a, #f5f4f2);
-  --on-accent: light-dark(#f5f4f2, #0b0a0a);
-  --ok: light-dark(#2a6a3c, #7cc48a);
-  --bad: light-dark(#a12a2a, #e58a8a);
   /* The five dyes, one for each family of memory. A dye is thread, never text. */
   --experience: light-dark(#a23b2a, #e0826f);
   --knowledge: light-dark(#2f4a7a, #8fa8dc);
   --capability: light-dark(#85741a, #d4c25a);
   --self: light-dark(#6d3b6e, #c493c6);
   --future: light-dark(#2f6f63, #7cc4b4);
-  --font-serif: ui-serif, "Iowan Old Style", "Palatino Linotype", Georgia, serif;
-  --font-sans: "Hanken Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-display: "Fraunces", ui-serif, Georgia, serif;
-  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
-:root[data-theme="light"] { color-scheme: light; }
-:root[data-theme="dark"] { color-scheme: dark; }

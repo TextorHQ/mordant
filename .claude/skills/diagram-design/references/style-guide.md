@@ -2,7 +2,7 @@
 
 **The single source of truth for colors, typography, and tokens.** Every diagram draws from this — not from hex values inlined in other reference files. If you want to change the visual skin of Diagram Design, change this file.
 
-**Skinned for Mordant (2026-12-08).** Paper, ink, the accent and the five dyes from `design/tokens.json`, as set out in `docs/design.md`. Titles are serif, labels are the system sans and codes are the system mono, as in the product. Draw in the light values. The canonical copy of this file is `docs/diagram-style-guide.md` in the Mordant repo; `scripts/update-skills.sh` copies it back over this one after an update. The first-run gate is satisfied: do not re-onboard.
+**Skinned for Mordant (2026-12-08).** Paper, ink and the accent from Loom, and the five dyes from `design/tokens.json`, as set out in `docs/design.md`. Titles are serif, labels are the system sans and codes are the system mono, as in the product. Draw in the light values. The canonical copy of this file is `docs/diagram-style-guide.md` in the Mordant repo; `scripts/update-skills.sh` copies it back over this one after an update. The first-run gate is satisfied: do not re-onboard.
 
 To generate your own from a website URL, see [`onboarding.md`](onboarding.md).
 
@@ -28,7 +28,7 @@ Every token is referred to by **semantic role**, not by its hex value. Type refe
 | `accent-tint` | Fill for accent-bordered boxes (solid, no opacity) | `#e2dfdb` | `#232120` |
 | `link` | HTTP/API calls, external arrows | `#161414` | `#f5f4f2` |
 
-> **Brand palette source:** Mordant's `design/tokens.json`. `accent` and `link` are Textor's ink. The brand has no accent hue. A focal box is told apart by its solid `accent-low` fill (`accent-tint`), never an `rgba()` fill. `muted` and `soft` share one value.
+> **Brand palette source:** Loom (`@textorhq/loom`) for the ground, ink and accent; Mordant's `design/tokens.json` for the dyes. `accent` and `link` are Textor's ink. The brand has no accent hue. A focal box is told apart by its solid `selected` fill (`accent-tint`), never an `rgba()` fill. `muted` and `soft` share one value.
 
 ### Contrast contract
 

@@ -9,5 +9,5 @@ Read CONTRIBUTING.md. The short version:
 - Missing and forbidden both throw `NotFound`.
 - Write every memory change and its `appendEvent` call in one transaction.
 - Schema changes go in a new file in `src/db/migrations/`.
-- Anything a person sees follows `docs/design.md`. Colours come from `design/tokens.json`; run `npm run design` after changing it. The design skills are in `.claude/skills/`.
+- Anything a person sees follows `docs/design.md`. Colours, faces and steps come from Loom (`@textorhq/loom`); only the dyes live in `design/tokens.json`. Run `npm run design` after changing either. The design skills are in `.claude/skills/`.
 - Commits: lowercase Conventional Commits.

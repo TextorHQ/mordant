@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Writes the logo, the favicons and the app icon sources from design/tokens.json.
+// Writes the logo, the favicons and the app icon sources from Loom's colours.
 // Run with --check to fail when they are stale. The rule is in ICONS.md.
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -7,14 +7,14 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (path) => JSON.parse(readFileSync(join(root, path), "utf8"));
-const { color } = read("design/tokens.json");
+const { color } = read("node_modules/@textorhq/loom/dist/tokens.json");
 const wordmark = read("design/logo/wordmark.json");
 const drop = read("design/logo/drop.json");
 const check = process.argv.includes("--check");
 
 // The mark is the drop: a drop of mordant between two pieces of cloth, drawn in the style of the Textor drop.
 // Its paths are in design/logo/drop.json. The mark is for 64 px and up. The compact drop is heavier, for small sizes.
-const ink = color.accent.light, paper = color.accent.dark;
+const ink = color.accent.light.toLowerCase(), paper = color.accent.dark.toLowerCase();
 const draw = (paths) => paths.map((d) => `<path d="${d}"/>`).join("");
 const svg = (width, height, body, extra = "") =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Mordant"${extra}>${body}</svg>\n`;

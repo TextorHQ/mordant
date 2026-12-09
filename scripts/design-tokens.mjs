@@ -1,21 +1,22 @@
 #!/usr/bin/env node
-// Writes the native colour files from design/tokens.json. Run with --check to fail when they are stale.
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+// Writes Mordant's design files. Run with --check to fail when they are stale.
+// - The dyes, from design/tokens.json, as native colour files.
+// - Loom's colours, fonts and tokens, copied from @textorhq/loom: native colour files beside the dyes,
+//   and tokens.css (as loom.css) with the fonts for the web app, which serves one flat folder.
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const { color } = JSON.parse(readFileSync(join(root, "design/tokens.json"), "utf8"));
 const check = process.argv.includes("--check");
+const loom = join(root, "node_modules/@textorhq/loom");
 
 const pascal = (name) => name.replace(/(^|-)(\w)/g, (_, __, c) => c.toUpperCase());
 const snake = (name) => name.replaceAll("-", "_");
-// iOS reads the app tint from the colour set named AccentColor. Dyes take a prefix so that
-// Xcode's generated symbol for the self family is not `Color.self`, which Swift already owns.
-function iosName(name) {
-  if (name === "accent") return "AccentColor";
-  return color[name].dye ? `Dye${pascal(name)}` : pascal(name);
-}
+// Dyes take a prefix so that Xcode's generated symbol for the self family is not `Color.self`,
+// which Swift already owns.
+const iosName = (name) => `Dye${pascal(name)}`;
 
 function components(hex) {
   const part = (i) => `0x${hex.slice(i, i + 2).toUpperCase()}`;
@@ -38,6 +39,14 @@ function androidXml(theme) {
 }
 
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
+// Every file under dir, as [path relative to dir, contents].
+function tree(dir, base = dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = join(dir, entry.name);
+    return entry.isDirectory() ? tree(full, base) : [[full.slice(base.length + 1), readFileSync(full)]];
+  });
+}
+
 const files = new Map([
   ["design/ios/Mordant.xcassets/Contents.json", json({ info: { author: "xcode", version: 1 } })],
   ["design/android/res/values/mordant_colors.xml", androidXml("light")],
@@ -46,12 +55,29 @@ const files = new Map([
 for (const [name, c] of Object.entries(color)) {
   files.set(`design/ios/Mordant.xcassets/${iosName(name)}.colorset/Contents.json`, json(colorset(c)));
 }
+// Loom's colour sets go in the same catalogue (LoomPaper, AccentColor and so on), and its colour
+// resources in the same res folder (loom_paper and so on), so the apps need no second source.
+for (const [path, bytes] of tree(join(loom, "dist/ios/Loom.xcassets"))) {
+  if (path !== "Contents.json") files.set(`design/ios/Mordant.xcassets/${path}`, bytes);
+}
+for (const [path, bytes] of tree(join(loom, "dist/android/res"))) files.set(`design/android/res/${path}`, bytes);
+files.set("src/http/public/loom.css", readFileSync(join(loom, "dist/tokens.css")));
+for (const [path, bytes] of tree(join(loom, "fonts"))) files.set(`src/http/public/${path}`, bytes);
 
 const stale = [];
+// A colour set that nothing writes any more is stale too.
+const catalogue = "design/ios/Mordant.xcassets";
+for (const entry of readdirSync(join(root, catalogue))) {
+  const path = `${catalogue}/${entry}/Contents.json`;
+  if (entry.endsWith(".colorset") && !files.has(path)) {
+    if (check) stale.push(path);
+    else rmSync(join(root, catalogue, entry), { recursive: true });
+  }
+}
 for (const [path, text] of files) {
   const full = join(root, path);
   if (check) {
-    if (!existsSync(full) || readFileSync(full, "utf8") !== text) stale.push(path);
+    if (!existsSync(full) || !readFileSync(full).equals(Buffer.from(text))) stale.push(path);
   } else {
     mkdirSync(dirname(full), { recursive: true });
     writeFileSync(full, text);

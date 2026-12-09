@@ -655,3 +655,176 @@ describe("the brief: only what every reader of the channel may see", () => {
     expect(seen(await b.ask(b.w.ch.private, "unrelated", { as: second }))).toEqual(expect.arrayContaining(theirs));
   });
 });
+
+describe("minds: each hand reads its own memories, and what its owner shares", () => {
+  let b: BriefKit;
+  /** Two hands that read only their own minds, as Millhand issues them. */
+  let ann: Caller;
+  let ben: Caller;
+  let benId: string;
+  beforeAll(async () => {
+    b = await briefKit();
+    const annId = await b.ctx.accounts.createPrincipal(b.w.olivia, { kind: "agent", displayName: "Ann" });
+    benId = await b.ctx.accounts.createPrincipal(b.w.olivia, { kind: "agent", displayName: "Ben" });
+    ann = await b.handFor(annId, { minds: [] });
+    ben = await b.handFor(benId, { minds: [] });
+  });
+  afterAll(() => b.ctx.db.close());
+
+  const here = () => b.w.ch.private;
+  const owner = () => ({ id: b.w.olivia.id, tenantId: b.w.olivia.tenantId });
+  const recalled = async (as: Caller, query: string) =>
+    (await b.ctx.memories.recall(as, { channel_id: here(), query, limit: 100 })).items.flatMap((i) => [i.id, ...(i.associations ?? []).map((a) => a.id)]);
+  const briefed = async (as: Caller, text: string) => {
+    const br = await b.ask(here(), text, { as, subject_ids: [b.w.people.olivia] });
+    return [...(br.standing.unchanged ? [] : br.standing.items), ...br.cued.items, ...br.recent.items].map((i) => i.id);
+  };
+  const file = (as: Caller, m: { id: string; trace_ids: string[] }) =>
+    b.ctx.memories.media(as, { channel_id: here(), memory_id: m.id, trace_id: m.trace_ids[0]! });
+
+  /** Ben's mind: one of each kind a hand can read, all about Olivia, all matching one word. */
+  const benWrites = async (word: string) => {
+    const bytes = new TextEncoder().encode(`${word} picture`);
+    const episode = await b.ctx.memories.remember(ben, {
+      channel_id: here(), kind: "episode", content: `Ben saw the ${word} drawing`, subject_ids: [b.w.people.olivia],
+      traces: [{ modality: "image", fidelity: "verbatim", consent_ref: "Olivia sent it" }],
+    }, new Map([[0, { mime: "image/png", bytes }]]));
+    const fact = await b.say("fact", `The ${word} code is 4512`, here(), { subject_ids: [b.w.people.olivia] }, ben);
+    const intent = await b.say("intent", `Renew the ${word} permit`, here(), { valid_to: new Date(Date.now() + 2 * 86_400_000).toISOString(), subject_ids: [b.w.people.olivia] }, ben);
+    const skill = await b.learn(`${word}-plan`, `Use when planning ${word} work.`, `1. Ask about ${word}.`, here(), ben);
+    const trait = await b.adopt("trait", `I am careful with ${word}.`, here(), ben);
+    return { episode, fact, intent, skill, trait, all: [episode, fact, intent, skill, trait].map((m) => m.id) };
+  };
+
+  it("never hands one hand another's memory, by any reading", async () => {
+    const theirs = await benWrites("quillben");
+    const annOwn = await b.say("fact", "Ann knows the quillben meeting is on Friday", here(), {}, ann);
+    // Tie Ann's fact to every one of Ben's, past the write check: a tie shows only where both ends are admitted.
+    for (const other of theirs.all) {
+      await b.ctx.db.query("insert into memory_association (tenant_id, from_id, to_id) values ($1, $2, $3)", [b.w.olivia.tenantId, annOwn.id, other]);
+    }
+    const got = [...await recalled(ann, "quillben"), ...await briefed(ann, "quillben quillben-plan planning")];
+    expect(got).toContain(annOwn.id);
+    for (const id of theirs.all) expect(got).not.toContain(id);
+    expect((await b.ctx.memories.skills(ann, { channel_id: here() })).skills.map((s) => s.id)).not.toContain(theirs.skill.id);
+    await expect(b.ctx.memories.skill(ann, { channel_id: here(), name: "quillben-plan" })).rejects.toBeInstanceOf(NotFound);
+    const self = await b.ctx.memories.self(ann, { channel_id: here() });
+    expect([...self.traits, ...self.adaptations].map((t) => t.id)).not.toContain(theirs.trait.id);
+    await expect(file(ann, theirs.episode)).rejects.toBeInstanceOf(NotFound);
+    const batch = await b.ctx.memories.consolidate(ann, { channel_id: here(), limit: 50 });
+    expect(batch.episodes.map((e) => e.id)).not.toContain(theirs.episode.id);
+    // Nor can it act on what it cannot read: replace it, build on it, tie to it, or mark it replayed.
+    await expect(b.say("fact", "The quillben code is 0000", here(), { supersedes: theirs.fact.id }, ann)).rejects.toBeInstanceOf(NotFound);
+    await expect(b.say("fact", "Built on Ben", here(), { derived_from: [theirs.fact.id], source_type: "consolidated" }, ann)).rejects.toBeInstanceOf(NotFound);
+    await expect(b.say("fact", "Tied to Ben", here(), { associated_with: [theirs.fact.id] }, ann)).rejects.toBeInstanceOf(NotFound);
+    await expect(b.ctx.memories.consolidate(ann, { channel_id: here(), replayed: [theirs.episode.id] })).rejects.toBeInstanceOf(NotFound);
+    await expect(b.ctx.memories.forget(ann, { channel_id: here(), id: theirs.fact.id })).rejects.toBeInstanceOf(NotFound);
+    // Ben reads all of it, and a grant that reads every mind does too, as before minds.
+    expect(await briefed(ben, "quillben quillben-plan planning")).toEqual(expect.arrayContaining(theirs.all));
+    expect(await recalled(b.hand, "quillben")).toEqual(expect.arrayContaining([theirs.episode.id, theirs.fact.id, theirs.intent.id, annOwn.id]));
+    await expect(file(b.hand, theirs.episode)).resolves.toMatchObject({ mime: "image/png" });
+  });
+
+  it("hands over one shared memory, and stops the moment the share is taken back", async () => {
+    const theirs = await benWrites("quillshare");
+    const shared = await b.ctx.memories.share(owner(), theirs.episode.id, (ann.agentId)!, true);
+    expect(shared.shared).toBe(true);
+    expect(await recalled(ann, "quillshare")).toEqual([theirs.episode.id]);
+    expect(await briefed(ann, "quillshare")).toContain(theirs.episode.id);
+    await expect(file(ann, theirs.episode)).resolves.toMatchObject({ mime: "image/png" });
+    // Shared, but not with this hand, and nothing else came with it.
+    expect(await recalled(b.hand, "quillshare")).toContain(theirs.fact.id);
+    const third = await b.handFor(await b.ctx.accounts.createPrincipal(b.w.olivia, { kind: "agent", displayName: "Cy" }), { minds: [] });
+    expect(await recalled(third, "quillshare")).toEqual([]);
+
+    await b.ctx.memories.share(owner(), theirs.episode.id, ann.agentId!, false);
+    expect(await recalled(ann, "quillshare")).toEqual([]);
+    expect(await briefed(ann, "quillshare")).not.toContain(theirs.episode.id);
+    await expect(file(ann, theirs.episode)).rejects.toBeInstanceOf(NotFound);
+  });
+
+  it("gives a grant that names another mind only the kinds it names", async () => {
+    const theirs = await benWrites("quillkinds");
+    const factsOnly = await b.handFor(await b.ctx.accounts.createPrincipal(b.w.olivia, { kind: "agent", displayName: "Dee" }), { minds: [{ mind: benId, kinds: ["fact"] }] });
+    const got = [...await recalled(factsOnly, "quillkinds"), ...await briefed(factsOnly, "quillkinds quillkinds-plan planning")];
+    expect(got).toContain(theirs.fact.id);
+    for (const m of [theirs.episode, theirs.intent, theirs.skill, theirs.trait]) expect(got).not.toContain(m.id);
+    const whole = await b.handFor(await b.ctx.accounts.createPrincipal(b.w.olivia, { kind: "agent", displayName: "Eve" }), { minds: [{ mind: benId }] });
+    expect(await briefed(whole, "quillkinds quillkinds-plan planning")).toEqual(expect.arrayContaining([theirs.episode.id, theirs.fact.id, theirs.intent.id, theirs.skill.id]));
+    // A hand's self is its own, whoever's mind its grant names.
+    expect(await briefed(whole, "quillkinds")).not.toContain(theirs.trait.id);
+  });
+
+  it("reads the person's own mind only when the grant names it", async () => {
+    const said = await b.ctx.memories.remember(b.ctx.accounts.callerForPerson(b.w.olivia), { channel_id: here(), kind: "fact", content: "Olivia said quillperson herself" });
+    expect(await recalled(ann, "quillperson")).toEqual([]);
+    const reader = await b.handFor(await b.ctx.accounts.createPrincipal(b.w.olivia, { kind: "agent", displayName: "Fay" }), { minds: [{ mind: "person" }] });
+    expect(await recalled(reader, "quillperson")).toEqual([said.id]);
+  });
+
+  it("stands a fact its owner keeps in mind in every hand's brief, where the owner reads", async () => {
+    const kept = await b.say("fact", "Olivia wants quillkept answers short", here(), {}, ben);
+    await b.keep(kept.id);
+    expect(await briefed(ann, "unrelated")).toContain(kept.id);
+    await b.keep(kept.id, false);
+    expect(await briefed(ann, "unrelated")).not.toContain(kept.id);
+  });
+
+  it("takes a changed minds list on the next call, with the same token", async () => {
+    const theirs = await benWrites("quillchange");
+    const g = await b.ctx.accounts.issueGrant(b.w.olivia, {
+      agentId: await b.ctx.accounts.createPrincipal(b.w.olivia, { kind: "agent", displayName: "Gus" }), details: { minds: [] },
+    });
+    const as = async () => (await b.ctx.accounts.callerForAgentToken(g.token))!;
+    expect(await recalled(await as(), "quillchange")).toEqual([]);
+    await b.ctx.accounts.setGrantMinds(b.w.olivia, g.id, [{ mind: benId, kinds: ["fact"] }]);
+    expect(await recalled(await as(), "quillchange")).toEqual([theirs.fact.id]);
+    await b.ctx.accounts.setGrantMinds(b.w.olivia, g.id, []);
+    expect(await recalled(await as(), "quillchange")).toEqual([]);
+  });
+
+  it("refuses a minds list that names anything but this account's agents", async () => {
+    const agent = await b.ctx.accounts.createPrincipal(b.w.olivia, { kind: "agent", displayName: "Hal" });
+    for (const mind of [b.w.people.alice, "00000000-0000-4000-8000-000000000000"]) {
+      await expect(b.ctx.accounts.issueGrant(b.w.olivia, { agentId: agent, details: { minds: [{ mind }] } })).rejects.toBeInstanceOf(BadRequest);
+    }
+    const other = await testContext();
+    try {
+      const v = await world(other);
+      await expect(b.ctx.accounts.issueGrant(b.w.olivia, { agentId: agent, details: { minds: [{ mind: v.agent }] } })).rejects.toBeInstanceOf(BadRequest);
+    } finally {
+      await other.db.close();
+    }
+  });
+
+  it("lets only the owner share, only what they see, and writes each change once", async () => {
+    const m = await b.say("fact", "Ben's quillowner note", here(), {}, ben);
+    await expect(b.ctx.memories.share({ id: b.w.people.alice, tenantId: b.w.olivia.tenantId }, m.id, ann.agentId!, true)).rejects.toBeInstanceOf(NotFound);
+    await expect(b.ctx.memories.share(owner(), m.id, b.w.people.alice, true)).rejects.toBeInstanceOf(NotFound);
+    await b.ctx.memories.share(owner(), m.id, ann.agentId!, true);
+    await b.ctx.memories.share(owner(), m.id, ann.agentId!, true);
+    await b.ctx.memories.share(owner(), m.id, ann.agentId!, false);
+    await b.ctx.memories.share(owner(), m.id, ann.agentId!, false);
+    const item = await b.ctx.memories.mindItem(owner(), m.id);
+    expect(item.events.map((e) => e.op)).toEqual(["remember", "mind_share", "mind_unshare"]);
+    expect(item.shared_with).toEqual([]);
+    expect(await verifyLedger(b.ctx.db, b.w.olivia.tenantId)).toBeNull();
+  });
+
+  it("retires a hand: its grants stop, and its owner still reads its whole mind", async () => {
+    const zed = await b.ctx.accounts.createPrincipal(b.w.olivia, { kind: "agent", displayName: "Zed" });
+    const g = await b.ctx.accounts.issueGrant(b.w.olivia, { agentId: zed, details: { minds: [] } });
+    const as = (await b.ctx.accounts.callerForAgentToken(g.token))!;
+    const m = await b.say("fact", "Zed learned quillretired", here(), {}, as);
+    await b.ctx.memories.share(owner(), m.id, ann.agentId!, true);
+    await b.ctx.accounts.retireAgent(b.w.olivia, zed);
+    await b.ctx.accounts.retireAgent(b.w.olivia, zed);
+    expect(await b.ctx.accounts.callerForAgentToken(g.token)).toBeNull();
+    await expect(b.ctx.accounts.issueGrant(b.w.olivia, { agentId: zed, details: {} })).rejects.toBeInstanceOf(BadRequest);
+    expect((await b.ctx.memories.mind(owner(), { agent: zed })).map((r) => r.id)).toEqual([m.id]);
+    expect((await b.ctx.memories.mindItem(owner(), m.id)).shared_with.map((s) => s.agent_id)).toEqual([ann.agentId]);
+    expect(await recalled(ann, "quillretired")).toEqual([m.id]);
+    const ops = (await b.ctx.db.query<{ op: string }>("select op from event_log where tenant_id = $1 and (detail->>'agent_id' = $2 or detail->>'agent_retired' = $2) order by seq", [b.w.olivia.tenantId, zed])).map((e) => e.op);
+    expect(ops).toEqual(["grant_issued", "agent_retired", "grant_revoked"]);
+  });
+});

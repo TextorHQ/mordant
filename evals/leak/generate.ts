@@ -1,5 +1,5 @@
 import {
-  CLASSIFICATIONS, isSelf, KINDS, ReferenceModel, type Change, type ChannelKind, type Classification, type Kind, type Scenario, type Step, type World,
+  CLASSIFICATIONS, isSelf, KINDS, ReferenceModel, type Change, type ChannelKind, type Classification, type Kind, type Minds, type Scenario, type Step, type World,
 } from "./model.js";
 
 /** mulberry32: a small seeded generator, so a seed names one scenario for good. */
@@ -47,7 +47,19 @@ export function generate(seed: number): Scenario {
   }
   if (r.chance(0.7)) channels.push({ kind: "public", members: [0], roles: [] });
 
-  const grants: World["grants"] = Array.from({ length: 2 + r.int(3) }, (_, i) => {
+  const grantCount = 2 + r.int(3);
+  // About half the grants read every mind, as grants did before minds. The rest read their own, and some others',
+  // some of them only for a few kinds. "person" names a mind no scenario writes to, so it must admit nothing.
+  const mindsFor = (i: number): Minds => {
+    if (r.chance(0.45)) return "all";
+    const others = Array.from({ length: grantCount }, (_, j) => j).filter((j) => j !== i);
+    const named = [...r.subset(others, 0.35), ...(r.chance(0.2) ? ["person" as const] : [])];
+    return named.map((mind) => {
+      const kinds = r.subset(KINDS, 0.5);
+      return r.chance(0.4) && kinds.length ? { mind, kinds } : { mind };
+    });
+  };
+  const grants: World["grants"] = Array.from({ length: grantCount }, (_, i) => {
     const kinds = r.subset(KINDS, 0.6);
     return {
       // The first grant always acts for the owner, who sits in every channel at the start.
@@ -55,6 +67,7 @@ export function generate(seed: number): Scenario {
       kinds: kinds.length ? kinds : [r.pick(KINDS)],
       max: r.pick(CLASSIFICATIONS),
       canRemember: i === 0 || r.chance(0.8),
+      minds: mindsFor(i),
     };
   });
 
@@ -96,7 +109,15 @@ export function generate(seed: number): Scenario {
   };
 
   const other = (): Step | null => {
-    const roll = r.int(12);
+    const roll = r.int(15);
+    // The owner shares a memory with one agent, or takes a share back. Sometimes the owner can no longer see it,
+    // and the share must be refused.
+    if (roll >= 12) {
+      const shared = model.memories.flatMap((m, i) => [...m.shared].map((grant) => ({ memory: i, grant })));
+      if (roll === 14 && shared.length) return { op: "share", ...r.pick(shared), on: false };
+      const live = model.memories.flatMap((m, i) => (m.status !== "erased" ? [i] : []));
+      return live.length ? { op: "share", memory: r.pick(live), grant: r.int(grants.length), on: true } : null;
+    }
     if (roll < 4 && freeChannels.length) {
       const members = r.subset(everyone, 0.6);
       const named = r.subset(roleIds, 0.5);

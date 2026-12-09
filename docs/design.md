@@ -45,7 +45,7 @@ Every colour has a light and a dark value. The app follows the system setting.
 | `line` | `#d0d8e4` | `#2a3447` | Hairlines and the thread |
 | `ink` | `#0a0f19` | `#e9eef7` | Text, and the fill of the main button |
 | `muted` | `#55617a` | `#9aa7bd` | Labels, times, research terms |
-| `accent` | `#0a0f19` | `#e9eef7` | Links, focus, the selected place and the logo. Indigo, the brand colour |
+| `accent` | `#2f4a7a` | `#a6bfe9` | Links, focus, the selected place and the logo. Indigo, the brand colour |
 | `accent-low` | `#dbe4f3` | `#1c2740` | The selected item's ground, one step past `raised` |
 | `accent-high` | `#1f3357` | `#cfdcf5` | Text on `accent-low` |
 | `on-accent` | `#f3f6fb` | `#0a0f19` | Text on an accent fill |

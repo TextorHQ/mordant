@@ -3,14 +3,22 @@
   "version": "0.1.0",
   "description": "Vendor-neutral memory for AI agents: every agent recalls only what every person who will see its answer may already see.",
   "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TextorHQ/mordant.git"
+  },
+  "homepage": "https://docs.mordant.app/",
   "type": "module",
-  "private": true,
   "engines": {
     "node": ">=22"
   },
   "bin": {
     "mordant": "dist/cli.js"
   },
+  "files": [
+    "dist",
+    "CHANGELOG.md"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json && node scripts/copy-assets.mjs",
     "dev": "tsx watch src/server.ts",

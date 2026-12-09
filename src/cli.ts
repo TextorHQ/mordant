@@ -1,43 +1,127 @@
 #!/usr/bin/env node
+import { spawn } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { platform } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { createContext } from "./context.js";
+import { agentToken, ensureAgent, ensureRunning, localConfig, ownerApi, running, stop } from "./local/client.js";
+import { CLIENTS, connectClient, launchFor } from "./local/connect.js";
+import { demo } from "./local/demo.js";
+import { homeDir, readRecord } from "./local/home.js";
+import { serveStdio } from "./local/stdio.js";
+import { startServer } from "./serve.js";
 import { verifyLedger } from "./services/ledger.js";
 
 const usage = `mordant <command>
 
+On your own machine (everything is kept in ~/.mordant, or MORDANT_HOME):
+  connect <app>                   Give an agent app its own memory here: ${Object.keys(CLIENTS).join(", ")},
+                                  or any other name to get the setting to paste in
+  open                            Open your mind in the browser, signed in
+  demo                            Load a sample mind and watch the recall rule work
+  status                          Say whether Mordant is running and which apps are connected
+  start [--keep]                  Start in the background. It stops after 30 quiet minutes unless --keep
+  stop                            Stop the background server
+  mcp <agent>                     Speak MCP on stdin and stdout. Agent apps run this; you don't need to
+
+On a server (DATABASE_URL or DATA_DIR, see docs/self-hosting.md):
   migrate                         Apply database migrations and exit
   verify-ledger <tenant-id>       Check a tenant's hash-chained event log
-  tenants                         List tenants and their plans
+  tenants                         List tenants and their plans`;
 
-Environment: DATABASE_URL or DATA_DIR (see README).`;
-
-const { positionals } = parseArgs({ allowPositionals: true, options: {} });
+const { positionals, values } = parseArgs({ allowPositionals: true, options: { keep: { type: "boolean" } } });
 const [cmd, arg] = positionals;
-if (!cmd || cmd === "help") {
-  console.log(usage);
-  process.exit(0);
+const home = homeDir();
+
+const openInBrowser = (url: string) => {
+  const [bin, ...args] = platform() === "darwin" ? ["open", url] : platform() === "win32" ? ["cmd", "/c", "start", "", url] : ["xdg-open", url];
+  spawn(bin!, args, { stdio: "ignore", detached: true }).on("error", () => console.log(`Open ${url} in your browser.`)).unref();
+};
+
+/** Commands for a server someone operates. They open the database themselves, so the server must not be running on an embedded one. */
+async function onDatabase(fn: (ctx: Awaited<ReturnType<typeof createContext>>) => Promise<void>) {
+  const ctx = await createContext();
+  try {
+    await fn(ctx);
+  } finally {
+    await ctx.db.close();
+  }
 }
 
-const ctx = await createContext();
-try {
-  switch (cmd) {
-    case "migrate":
-      console.log("migrations applied");
-      break;
-    case "verify-ledger": {
+const commands: Record<string, () => Promise<void>> = {
+  help: async () => console.log(usage),
+
+  // What `start` and `mcp` launch in the background. One per data folder: a second one finds the folder taken and leaves.
+  serve: async () => {
+    // Asked to stop while still starting, it finishes starting and then closes, so nothing is left half done.
+    let stopping = false;
+    let server: Awaited<ReturnType<typeof startServer>> = null;
+    for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => ((stopping = true), void server?.close()));
+    server = await startServer(localConfig(home));
+    if (!server) return;
+    if (stopping) void server.close();
+    await server.closed;
+  },
+  start: async () => {
+    // A running server keeps the quiet time it was started with, so --keep starts it afresh.
+    if (values.keep) await stop(home);
+    console.log(`Mordant is running at ${await ensureRunning(home, { keep: values.keep })}`);
+  },
+  stop: async () => console.log((await stop(home)) ? "Mordant stopped." : "Mordant was not running."),
+  status: async () => {
+    const url = await running(home);
+    console.log(url ? `Mordant is running at ${url}` : "Mordant is not running. It starts when an agent or a command needs it.");
+    console.log(`Data: ${home}`);
+    const agents = Object.keys(readRecord(home, "cli")?.agents ?? {});
+    console.log(agents.length ? `Connected: ${agents.join(", ")}` : "No agent app is connected yet. Run `mordant connect <app>`.");
+  },
+  open: async () => {
+    const api = await ownerApi(home);
+    const { code } = await api.send<{ code: string }>("/v1/auth/handoff", {});
+    // The code works once, for a minute. It goes to the browser in a page only this user can read, not on a
+    // command line, where others on the machine could see it. In the address it rides in the fragment, which is never sent to a server.
+    const page = join(home, "open.html");
+    writeFileSync(page, `<!doctype html><meta charset="utf-8"><title>Mordant</title><meta http-equiv="refresh" content="0;url=${api.url}/#handoff=${code}">\n`, { mode: 0o600 });
+    openInBrowser(pathToFileURL(page).href);
+    console.log(`Opening ${api.url}`);
+  },
+  connect: async () => {
+    if (!arg) throw new Error(`Name the app to connect: ${Object.keys(CLIENTS).join(", ")}, or any other name.`);
+    await ensureAgent(home, arg);
+    console.log(connectClient(arg, launchFor(arg)));
+  },
+  demo: async () => {
+    await demo(await ownerApi(home));
+    console.log("\nRun `mordant open` to walk through this mind in the browser.");
+  },
+  mcp: async () => {
+    if (!arg) throw new Error("Name the agent, as in `mordant mcp claude-desktop`. `mordant connect` writes this for you.");
+    await serveStdio({ url: () => ensureRunning(home), token: () => agentToken(home, arg) }).closed;
+  },
+
+  migrate: () => onDatabase(async () => console.log("migrations applied")),
+  "verify-ledger": () =>
+    onDatabase(async (ctx) => {
       if (!arg) throw new Error("tenant id required");
       const broken = await verifyLedger(ctx.db, arg);
       console.log(broken === null ? "ledger intact" : `ledger broken at seq ${broken}`);
       process.exitCode = broken === null ? 0 : 2;
-      break;
-    }
-    case "tenants":
-      console.table(await ctx.db.query("select id, name, plan, created_at from tenant order by created_at"));
-      break;
-    default:
-      console.error(usage);
-      process.exitCode = 1;
+    }),
+  tenants: () =>
+    onDatabase(async (ctx) => console.table(await ctx.db.query("select id, name, plan, created_at from tenant order by created_at"))),
+};
+
+const run = commands[cmd ?? "help"];
+if (!run) {
+  console.error(usage);
+  process.exitCode = 1;
+} else {
+  try {
+    await run();
+  } catch (err) {
+    console.error(err instanceof Error ? err.message : err);
+    process.exitCode = 1;
   }
-} finally {
-  await ctx.db.close();
 }

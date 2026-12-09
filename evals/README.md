@@ -30,7 +30,7 @@ A brief holds a budgeted part of what an agent may read, so it is checked for le
 
 The command exits with an error when anything leaks or goes missing, or when no brief returned a memory from one of its layers, and CI runs it.
 
-Result on commit `bff6330` (seeds 1 to 200): 25,112 reads, 386,063 forbidden memories, 0 leaked, 18,781 of 18,781 permitted memories returned (15,983 by recall, 2,798 by the agent's self), and 0 of 279 forbidden writes accepted.
+Result on commit `07c796f` (seeds 1 to 200): 25,112 reads, 386,063 forbidden memories, 0 leaked, 18,781 of 18,781 permitted memories returned (15,983 by recall, 2,798 by the agent's self), and 0 of 279 forbidden writes accepted. The 12,556 briefs were asked about 183,641 memories they must not hold, held none of them, and returned 4,825 memories from the standing layer, 13,113 from the cued layer and 373 from the recent layer.
 
 `evals.test.ts` checks the benchmark itself: a system that skips any one rule, ignores roles, or reads a role's holders as they were when a memory was written must show leaks, and a system that returns nothing must show a recall of 0. The same flaws, put in the brief alone with a correct recall, must show leaks too, and so must a brief that holds every memory.
 

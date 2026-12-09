@@ -25,11 +25,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
-          ASSOCIATION: ${{ github.event.pull_request.author_association }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
-          case "$ASSOCIATION" in
-            OWNER|MEMBER|COLLABORATOR)
-              echo "Opened by a maintainer ($ASSOCIATION). Nothing to check."
+          # author_association reads CONTRIBUTOR for private org members, so
+          # ask for the author's permission on this repo instead.
+          permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$AUTHOR/permission" --jq .permission 2>/dev/null || echo none)
+          case "$permission" in
+            admin|maintain|write)
+              echo "Opened by a maintainer ($AUTHOR, $permission). Nothing to check."
               exit 0 ;;
           esac
           cat > "$RUNNER_TEMP/dco.jq" <<'JQ'

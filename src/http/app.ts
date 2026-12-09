@@ -386,6 +386,9 @@ export function createApp(ctx: Ctx) {
   });
   app.get("/v1/mind/summary", authPerson, async (c) => c.json(await ctx.memories.mindSummary(me(c))));
   app.get("/v1/mind/:id", authPerson, async (c) => c.json(await ctx.memories.mindItem(me(c), idParam(c))));
+  // A person keeps one of their own facts in mind: it then stands in the brief agents read before each turn.
+  app.put("/v1/mind/:id/kept-in-mind", authPerson, async (c) => c.json(await ctx.memories.keepInMind(me(c), idParam(c), true)));
+  app.delete("/v1/mind/:id/kept-in-mind", authPerson, async (c) => c.json(await ctx.memories.keepInMind(me(c), idParam(c), false)));
   app.get("/v1/mind/:id/traces/:trace/file", authPerson, async (c) =>
     fileResponse(c, await ctx.memories.mindMedia(me(c), idParam(c), idParam(c, "trace"))));
 

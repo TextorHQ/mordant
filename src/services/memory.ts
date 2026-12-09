@@ -257,6 +257,8 @@ export type MindMemory = {
   salience: number;
   /** Set on a skill: the name of its file. */
   skill_name: string | null;
+  /** When the person asked to keep this fact in mind, if they did. */
+  kept_in_mind_at: string | null;
   owner_id: string;
   agent_id: string | null;
   writer_id: string;
@@ -274,7 +276,7 @@ export const RECALL_DAYS = 50;
 
 const MIND_COLUMNS = `m.id, m.kind, m.status, m.content_text as content, m.payload, m.classification,
   m.source_type, m.source_trust, m.source_refs, m.recorded_at, m.valid_from, m.valid_to, m.superseded_by,
-  m.derived_from, m.subject_ids, m.salience, m.skill_name, m.owner_id, m.agent_id, m.writer_id, m.confidence, m.recall_count, m.last_recalled_at,
+  m.derived_from, m.subject_ids, m.salience, m.skill_name, m.kept_in_mind_at, m.owner_id, m.agent_id, m.writer_id, m.confidence, m.recall_count, m.last_recalled_at,
   a.kind as audience_kind,
   (select array_agg(am.principal_id) from audience_member am where am.audience_id = m.audience_id) as audience_member_ids,
   (select coalesce(array_agg(to_char(d, 'YYYY-MM-DD') order by d), '{}') from (
@@ -909,15 +911,15 @@ export class Memories {
       const channel = await this.channelFor(q, caller, input.channel_id);
       const [hit] = await this.admitted(q, caller, channel, { query: "", ids: [input.id], limit: 1 });
       if (!hit) throw new NotFound();
-      await this.requireOwner(q, caller, input.id);
+      await this.requireOwner(q, caller.personId, input.id);
       return this.tombstone(q, caller.tenantId, caller.actorId, input.id, input.reason);
     });
   }
 
   /** Seeing a memory doesn't make it yours. Changing or deleting it does need that. */
-  private async requireOwner(q: Queryable, caller: Caller, id: string) {
+  private async requireOwner(q: Queryable, personId: string, id: string) {
     const [m] = await q.query<{ owner_id: string }>("select owner_id from memory_record where id = $1", [id]);
-    if (m?.owner_id !== caller.personId) throw new Forbidden("only the memory's owner can change or forget it");
+    if (m?.owner_id !== personId) throw new Forbidden("only the memory's owner can change or forget it");
   }
 
   private async tombstone(q: Queryable, tenantId: string, actorId: string, id: string, reason?: string) {
@@ -928,7 +930,7 @@ export class Memories {
         // Erase the content and everything that describes it. Follow lineage both ways:
         // memories derived from it, and older versions it superseded.
         `update memory_record set status = 'tombstoned', content_text = '', payload = '{}', content_hash = '',
-                source_refs = '[]', subject_ids = '{}', sensitive_tags = '{}', label = '{}', skill_name = null
+                source_refs = '[]', subject_ids = '{}', sensitive_tags = '{}', label = '{}', skill_name = null, kept_in_mind_at = null
          where tenant_id = $1 and status <> 'tombstoned'
            and (id = any($2::uuid[]) or derived_from && $2::uuid[] or superseded_by = any($2::uuid[]))
          returning id`,
@@ -1035,6 +1037,32 @@ export class Memories {
     return { memory, traces, cues: cues.map(({ dimension, value, origin }) => ({ dimension, value, origin })), versions, derived_from: derivedFrom, derived_into: derivedInto, associated: associated.filter((a) => a.status !== "tombstoned"), events };
   }
 
+  /**
+   * A person keeps one of their own facts in mind, or lets it go. A fact kept in mind stands in every brief an agent
+   * reads where the person's recall check admits it. The mark is not a way to show anything to anyone: only the
+   * person who owns the fact can set it, and only while they can see it themselves. Setting it twice changes nothing.
+   */
+  async keepInMind(person: Viewer, id: string, on: boolean) {
+    return this.db.tx(async (q) => {
+      const [m] = await q.query<{ owner_id: string; kind: string; status: string; kept_in_mind_at: string | null }>(
+        `select m.owner_id, m.kind, m.status, m.kept_in_mind_at from memory_record m join audience a on a.id = m.audience_id
+         where m.tenant_id = $1 and m.id = $3 and m.status <> 'tombstoned' and ${VISIBLE_TO_PERSON}`,
+        [person.tenantId, person.id, id],
+      );
+      if (!m) throw new NotFound();
+      await this.requireOwner(q, person.id, id);
+      // Letting go is always allowed, so a mark can never be stuck on a fact that is no longer current.
+      if (on && (m.kind !== "fact" || m.status !== "active")) throw new BadRequest("only an active fact can be kept in mind");
+      if ((m.kept_in_mind_at !== null) === on) return { id, kept_in_mind_at: m.kept_in_mind_at };
+      const [row] = await q.query<{ kept_in_mind_at: string | null }>(
+        `update memory_record set kept_in_mind_at = ${on ? "now()" : "null"} where id = $1 and tenant_id = $2 returning kept_in_mind_at`,
+        [id, person.tenantId],
+      );
+      await appendEvent(q, { tenantId: person.tenantId, actorId: person.id, op: on ? "keep_in_mind" : "release_from_mind", recordId: id });
+      return { id, kept_in_mind_at: row!.kept_in_mind_at };
+    });
+  }
+
   /** Owner review: every memory in the account, including candidates waiting for promotion. */
   async listForOwner(tenantId: string, opts: { status?: string; limit?: number; offset?: number }) {
     return this.db.query(
@@ -1118,7 +1146,7 @@ export class Memories {
     return this.db.query(
       `select m.id, m.kind, m.status, m.content_text as content, m.payload, m.owner_id, m.agent_id, m.writer_id,
               m.valid_from, m.valid_to, m.recorded_at, m.superseded_by, m.source_type, m.source_trust,
-              m.subject_ids, m.source_refs, m.classification, m.sensitive_tags, m.confidence, m.derived_from, m.skill_name,
+              m.subject_ids, m.source_refs, m.classification, m.sensitive_tags, m.confidence, m.derived_from, m.skill_name, m.kept_in_mind_at,
               (select array_agg(am.principal_id) from audience_member am where am.audience_id = m.audience_id) as audience_member_ids,
               coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'modality', t.modality, 'fidelity', t.fidelity, 'origin', t.origin,
                   'content', t.content_text, 'media', t.media, 'consent_ref', t.consent_ref, 'locator', t.locator, 'derived_by', t.derived_by, 'captured_at', t.captured_at) order by t.position)

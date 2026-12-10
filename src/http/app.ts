@@ -447,7 +447,7 @@ export function createApp(ctx: Ctx) {
   // ?agent=<id> is what that agent wrote, ?agent=person what the person wrote directly.
   app.get("/v1/mind/summary", authPerson, async (c) => c.json(await ctx.memories.mindSummary(me(c), MindOf.optional().parse(c.req.query("agent")))));
   app.get("/v1/mind/:id", authPerson, async (c) => c.json(await ctx.memories.mindItem(me(c), idParam(c))));
-  // A person keeps one of their own facts in mind: it then stands in the brief agents read before each turn.
+  // A person keeps one of their own facts in mind: it then stands in the priming agents read before each turn.
   app.put("/v1/mind/:id/kept-in-mind", authPerson, async (c) => c.json(await ctx.memories.keepInMind(me(c), idParam(c), true)));
   app.delete("/v1/mind/:id/kept-in-mind", authPerson, async (c) => c.json(await ctx.memories.keepInMind(me(c), idParam(c), false)));
   // The owner shares one memory with one agent, or takes it back. Anyone else is told it is not found.
@@ -497,7 +497,7 @@ export function createApp(ctx: Ctx) {
   app.post("/v1/reflect", authAny, async (c) => c.json(await ctx.reflection.reflect(c.get("caller"), await c.req.json())));
   app.post("/v1/recall", authAny, async (c) => c.json(await ctx.memories.recall(c.get("caller"), await c.req.json())));
   // What an agent reads before each model turn: standing, cued and recent memory for everyone who reads the channel.
-  app.post("/v1/brief", authAny, async (c) => c.json(await ctx.memories.brief(c.get("caller"), await c.req.json())));
+  app.post("/v1/prime", authAny, async (c) => c.json(await ctx.memories.prime(c.get("caller"), await c.req.json())));
   app.delete("/v1/memories/:id", authAny, async (c) =>
     c.json(await ctx.memories.forget(c.get("caller"), { id: idParam(c), ...ForgetInput.pick({ channel_id: true, reason: true }).parse(c.req.query()) })),
   );

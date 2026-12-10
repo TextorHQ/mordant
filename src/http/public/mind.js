@@ -33,11 +33,11 @@ export async function mindView(ctx, params) {
   const asked = params.get("view") ?? "";
   const view = ["river", "thread", "weave"].includes(asked) ? asked : q ? "thread" : "";
   const subject = params.get("subject") ?? "";
-  // Whose mind: every one (empty), the person's own ("mine"), or one hand's, by its id. The embed reads the same `hand`.
-  const hand = params.get("hand") ?? "";
-  const here = { kind, state, q, view: asked, subject, hand };
+  // Whose mind: every one (empty), the person's own ("person"), or one agent's, by its id. The embed reads the same `agent`.
+  const agent = params.get("agent") ?? "";
+  const here = { kind, state, q, view: asked, subject, agent };
   const query = new URLSearchParams({ limit: "200" });
-  const ofMind = hand ? new URLSearchParams({ agent: hand === "mine" ? "person" : hand }) : null;
+  const ofMind = agent ? new URLSearchParams({ agent }) : null;
   if (ofMind) query.set("agent", ofMind.get("agent"));
   if (kind) query.set("kinds", kind);
   if (state) query.set("statuses", state);
@@ -62,11 +62,11 @@ export async function mindView(ctx, params) {
   const states = h("div", { class: "filters", role: "group", "aria-label": "State" },
     STATE_FILTERS.map((s) => h("a", { class: state === s.id ? "on" : "", href: href({ ...here, state: s.id }), "aria-current": state === s.id ? "true" : false, title: STATES[s.id]?.says }, s.name)));
 
-  // Each hand has a mind of its own. The person reads all of them.
-  const hands = ctx.people.filter((p) => p.kind === "agent");
-  const minds = hands.length ? h("div", { class: "filters", role: "group", "aria-label": "Whose mind" },
-    [{ id: "", name: "Every mind" }, { id: "mine", name: "Yours" }, ...hands.map((a) => ({ id: a.id, name: a.active === false ? `${a.display_name} (retired)` : a.display_name }))].map((m) =>
-      h("a", { class: hand === m.id ? "on" : "", href: href({ ...here, hand: m.id }), "aria-current": hand === m.id ? "true" : false }, m.name))) : "";
+  // Each agent has a mind of its own. The person reads all of them.
+  const agents = ctx.people.filter((p) => p.kind === "agent");
+  const minds = agents.length ? h("div", { class: "filters", role: "group", "aria-label": "Whose mind" },
+    [{ id: "", name: "Every mind" }, { id: "person", name: "Yours" }, ...agents.map((a) => ({ id: a.id, name: a.active === false ? `${a.display_name} (retired)` : a.display_name }))].map((m) =>
+      h("a", { class: agent === m.id ? "on" : "", href: href({ ...here, agent: m.id }), "aria-current": agent === m.id ? "true" : false }, m.name))) : "";
 
   const views = h("div", { class: "filters", role: "group", "aria-label": "View" },
     [{ id: "", name: "Strata" }, { id: "river", name: "River" }, { id: "thread", name: "Thread" }, { id: "weave", name: "Weave" }].map((v) =>
@@ -214,7 +214,7 @@ export async function memoryView(ctx, id, params = new URLSearchParams()) {
     ...(versions.length > 1 ? versions.map((v, i) => tie(i === at ? "This one" : i < at ? "Earlier version" : "Later version", v, i === at)) : []),
   ];
 
-  // Each hand reads its own mind. The owner can share this one memory with another hand, and take it back.
+  // Each agent reads its own mind. The owner can share this one memory with another agent, and take it back.
   const shareWith = async (agent, on) => {
     await api(`/v1/mind/${m.id}/shares/${agent}`, { method: on ? "PUT" : "DELETE" });
     ctx.redraw();
@@ -222,9 +222,9 @@ export async function memoryView(ctx, id, params = new URLSearchParams()) {
   const others = ctx.people.filter((p) => p.kind === "agent" && p.active !== false && p.id !== m.agent_id && !shared_with.some((s) => s.agent_id === p.id));
   const sharing = shared_with.length || (mine && others.length) ? fact("Shared with", [
     shared_with.map((s, i) => [i ? ", " : "", ctx.name(s.agent_id), mine ? [" ", h("button", { type: "button", class: "plain", onclick: guard(err, () => shareWith(s.agent_id, false)) }, "Stop sharing")] : ""]),
-    shared_with.length ? "" : "Only the hand that wrote it. ",
+    shared_with.length ? "" : "Only the agent that wrote it. ",
     mine && others.length ? h("form", { class: "row", onsubmit: guard(err, (e) => shareWith(e.target.agent.value, true)) },
-      h("select", { name: "agent", "aria-label": "Hand to share with" }, others.map((a) => h("option", { value: a.id }, a.display_name))),
+      h("select", { name: "agent", "aria-label": "Agent to share with" }, others.map((a) => h("option", { value: a.id }, a.display_name))),
       h("button", { class: "plain" }, "Share")) : "",
   ]) : "";
 

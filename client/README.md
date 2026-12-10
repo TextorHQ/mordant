@@ -41,13 +41,13 @@ const url = await readyUrl(child.stdout);
 
 const owner = createMordant({ url, token: (await createMordant({ url }).auth.bootstrap(secret)).token });
 const channel = (await owner.channels.list()).find((c) => c.kind === "owner_only")!;
-const { id } = await owner.principals.create({ kind: "agent", display_name: "millhand" });
+const { id } = await owner.principals.create({ kind: "agent", display_name: "my-app" });
 const grant = await owner.grants.issue({ agent_id: id, default_channel_id: channel.id, authorization_details: { actions: ["recall", "remember"], minds: [] } });
 
 const agent = createMordant({ url, token: grant.token });
 await agent.memories.remember({ content: "Alice likes plum jam", kind: "fact" });
-const brief = await agent.memories.brief({ event: { text: "What should I bring Alice?" } });
-console.log(brief.cued.items.map((i) => i.content));
+const priming = await agent.memories.prime({ event: { text: "What should I bring Alice?" } });
+console.log(priming.cued.items.map((i) => i.content));
 child.kill();
 ```
 
@@ -62,7 +62,7 @@ child.kill();
 | `principals` | `create`, `retire` | session |
 | `grants` | `issue` (with `minds`), `setMinds`, `revoke` | session |
 | `channels` | `list`, `create` | agent or session (`create`: session) |
-| `memories` | `remember`, `recall`, `brief`, `forget` | agent or session |
+| `memories` | `remember`, `recall`, `prime`, `forget` | agent or session |
 | `self()` | the agent's traits, adaptations and narrative | agent |
 | `skills` | `list`, `read` | agent or session |
 | `mind` | `list`, `summary`, `item`, `keepInMind`, `letGo`, `share`, `unshare` | session |

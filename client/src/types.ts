@@ -81,7 +81,7 @@ export type RecallInput = {
   cue?: { dimension: CueDimension; value: string };
 };
 
-export type BriefInput = {
+export type PrimeInput = {
   channel_id?: string;
   event: { text: string; kind?: "message" | "routine" | "event"; subject_ids?: string[] };
   budget?: { standing?: number; cued?: number; recent?: number };
@@ -152,30 +152,30 @@ export type Remembered = {
   trace_ids: string[];
 };
 
-export type BriefWhy =
+export type PrimingWhy =
   | "trait" | "adaptation" | "narrative" | "skill" | "kept_in_mind"
   | "matches_event" | "about_these_people" | "open_promise" | "associated" | "skill_instructions" | "recent";
 
-export type BriefItem = {
+export type PrimingItem = {
   id: string;
-  /** What the model cites. Match it exactly: it is only unique inside one brief. */
+  /** What the model cites. Match it exactly: it is only unique inside one priming. */
   ref: string;
   kind: string;
   content: string;
-  why: BriefWhy;
-  source: { source_type: string; source_trust: string; recorded_at: string; written_by: "person" | "hand" };
+  why: PrimingWhy;
+  source: { source_type: string; source_trust: string; recorded_at: string; written_by: "person" | "agent" };
   valid_to: string | null;
   overdue: boolean;
   tokens: number;
 };
 
-type BriefLayer = { text: string; items: BriefItem[] };
+type PrimingLayer = { text: string; items: PrimingItem[] };
 
-export type Brief = {
+export type Priming = {
   /** `unchanged: true` means the text you hold under this hash is still current, and the reply leaves it out. */
-  standing: { hash: string } & ({ unchanged: true } | ({ unchanged: false } & BriefLayer));
-  cued: BriefLayer;
-  recent: BriefLayer;
+  standing: { hash: string } & ({ unchanged: true } | ({ unchanged: false } & PrimingLayer));
+  cued: PrimingLayer;
+  recent: PrimingLayer;
   left_out: Record<"standing" | "cued" | "recent", number>;
   token_estimate: "characters / 4, rounded up";
   decision_id: string;
@@ -265,7 +265,7 @@ export type GrantDetails = {
 /** The token is shown once. Keep it. */
 export type IssuedGrant = { id: string; token: string; authorization_details: GrantDetails };
 
-/** One recall or brief, as the audit log holds it. */
+/** One recall or priming, as the audit log holds it. */
 export type Decision = {
   id: string;
   at: string;

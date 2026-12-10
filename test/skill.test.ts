@@ -70,11 +70,11 @@ describe("a skill", () => {
   });
 
   it("stays with the audience it was learned with", async () => {
-    await learn("alice-brief", "Two lines, no greeting.", { channel_id: w.ch.alice });
-    expect(await names(w.caller, w.ch.alice)).toEqual(["alice-brief"]);
+    await learn("alice-priming", "Two lines, no greeting.", { channel_id: w.ch.alice });
+    expect(await names(w.caller, w.ch.alice)).toEqual(["alice-priming"]);
     expect(await names(w.caller, w.ch.bob)).toEqual([]);
     expect(await names(w.caller, w.ch.group)).toEqual([]);
-    await expect(ctx.memories.skill(w.caller, { channel_id: w.ch.bob, name: "alice-brief" })).rejects.toThrow(NotFound);
+    await expect(ctx.memories.skill(w.caller, { channel_id: w.ch.bob, name: "alice-priming" })).rejects.toThrow(NotFound);
   });
 
   it("is replaced by a newer one of the same name, and kept as history", async () => {

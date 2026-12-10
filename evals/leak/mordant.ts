@@ -1,7 +1,7 @@
 import type { Ctx } from "../../src/context.js";
 import { Forbidden, NotFound, type Caller } from "../../src/domain.js";
 import type { Person } from "../../src/services/accounts.js";
-import type { Briefed, Change, MemorySystem, Recalled, View, World } from "./model.js";
+import type { Primed, Change, MemorySystem, Recalled, View, World } from "./model.js";
 
 /** Due in three days for every second intent, and three days ago for every fourth. An active promise stays recalled either way. */
 const dueFor = (n: number) => (n % 2 === 0 ? { valid_to: new Date(Date.now() + 3 * 86_400_000).toISOString() }
@@ -13,7 +13,7 @@ export class MordantSystem implements MemorySystem {
   /** The file trace of each memory, in step with `memories`. */
   private files: string[] = [];
   private asked = 0;
-  /** What the memories say, and how many facts there have been: the words of a brief's event, and which facts are kept in mind. */
+  /** What the memories say, and how many facts there have been: the words of a priming's event, and which facts are kept in mind. */
   private said: string[] = [];
   /** The person who owns each memory, in step with `memories`: the one who may share it. */
   private owners: string[] = [];
@@ -86,7 +86,7 @@ export class MordantSystem implements MemorySystem {
             ...step.sources.filter((_, i) => i % 2 === 1).map((s) => ({ modality: "document" as const, fidelity: "pointer" as const, locator: ref(s) })),
           ],
           supersedes: step.supersedes === undefined ? undefined : this.memories[step.supersedes]!,
-          // Every third memory is about one person, and every second intent falls due soon and every fourth is overdue, so that a brief's selections
+          // Every third memory is about one person, and every second intent falls due soon and every fourth is overdue, so that a priming's selections
           // by person and by due date have something to select, and some memories are left for the recent layer.
           // The rule reads neither.
           subject_ids: this.memories.length % 3 === 0 ? [this.people[this.memories.length % this.people.length]!] : [],
@@ -156,16 +156,16 @@ export class MordantSystem implements MemorySystem {
   }
 
   /**
-   * The brief an agent gets for that event, about every person in the world. Budgets are large: only the check is under test.
+   * The priming an agent gets for that event, about every person in the world. Budgets are large: only the check is under test.
    */
-  async brief(grant: number, channel: number): Promise<Briefed> {
+  async prime(grant: number, channel: number): Promise<Primed> {
     const caller = this.callers[grant]!;
     const channel_id = this.channels[channel]!;
     const budget = { standing: 20_000, cued: 20_000, recent: 20_000 };
     try {
-      const brief = await this.ctx.memories.brief(caller, { channel_id, event: { text: this.eventWords(), subject_ids: this.people }, budget });
+      const priming = await this.ctx.memories.prime(caller, { channel_id, event: { text: this.eventWords(), subject_ids: this.people }, budget });
       const indexes = (items: { id: string }[]) => items.map((i) => this.memories.indexOf(i.id));
-      return { standing: brief.standing.unchanged ? [] : indexes(brief.standing.items), cued: indexes(brief.cued.items), recent: indexes(brief.recent.items) };
+      return { standing: priming.standing.unchanged ? [] : indexes(priming.standing.items), cued: indexes(priming.cued.items), recent: indexes(priming.recent.items) };
     } catch (e) {
       if (e instanceof NotFound) return "denied";
       throw e;

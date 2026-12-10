@@ -29,7 +29,7 @@ type Done<F extends (...args: never[]) => Promise<unknown>> = Awaited<ReturnType
 // What the client sends.
 same<Same<C.RememberInput, S.RememberInput>>();
 same<Same<C.RecallInput, S.RecallInput>>();
-same<Same<C.BriefInput, S.BriefInput>>();
+same<Same<C.PrimeInput, S.PrimeInput>>();
 same<Same<C.ForgetInput, Omit<S.ForgetInput, "id">>>();
 same<Same<C.MindQuery, S.MindInput>>();
 same<Same<C.TraceInput, S.TraceInput>>();
@@ -41,7 +41,7 @@ same<Same<C.ChannelInput, In<typeof ChannelBody>>>();
 same<Same<Omit<C.GrantInput, "authorization_details">, Omit<In<typeof GrantBody>, "authorization_details">>>();
 same<Same<{ skills: C.Skill[] }, { skills: Skill[] }>>();
 // What the client reads.
-same<Same<C.Brief, S.Brief>>();
+same<Same<C.Priming, S.Priming>>();
 same<Same<C.Recall, Done<Memories["recall"]>>>();
 same<Same<C.Remembered, Done<Memories["remember"]>>>();
 same<Same<C.Self, Done<Memories["self"]>>>();
@@ -89,7 +89,7 @@ describe("the client", () => {
 
   it("makes an agent, issues a grant with minds, changes the minds and revokes the grant", async () => {
     const t = await setup();
-    const { id: agent } = await t.owner.principals.create({ kind: "agent", display_name: "Millhand" });
+    const { id: agent } = await t.owner.principals.create({ kind: "agent", display_name: "Test agent" });
     const grant = await t.owner.grants.issue({
       agent_id: agent, default_channel_id: t.w.ch.private, authorization_details: { actions: ["recall", "remember", "forget"], minds: [] },
     });
@@ -98,12 +98,12 @@ describe("the client", () => {
     const set = await t.owner.grants.setMinds(grant.id, [{ mind: "person", kinds: ["fact"] }]);
     expect(set.authorization_details.minds).toEqual([{ mind: "person", kinds: ["fact"] }]);
 
-    const hand = t.open(grant.token);
-    expect((await hand.channels.list()).map((c) => c.id)).toContain(t.w.ch.private);
+    const asAgent = t.open(grant.token);
+    expect((await asAgent.channels.list()).map((c) => c.id)).toContain(t.w.ch.private);
     await t.owner.grants.revoke(grant.id);
-    expect((await failure(hand.channels.list())).status).toBe(401);
+    expect((await failure(asAgent.channels.list())).status).toBe(401);
 
-    const { id: other } = await t.owner.principals.create({ kind: "agent", display_name: "Old hand" });
+    const { id: other } = await t.owner.principals.create({ kind: "agent", display_name: "Old agent" });
     await t.owner.principals.retire(other);
     expect((await failure(t.owner.grants.issue({ agent_id: other }))).status).toBeGreaterThanOrEqual(400);
     await t.close();
@@ -118,46 +118,46 @@ describe("the client", () => {
     await t.close();
   });
 
-  it("remembers, recalls, briefs, reads the self and skills, and forgets", async () => {
+  it("remembers, recalls, primings, reads the self and skills, and forgets", async () => {
     const t = await setup();
-    const { id: agent } = await t.owner.principals.create({ kind: "agent", display_name: "Millhand" });
+    const { id: agent } = await t.owner.principals.create({ kind: "agent", display_name: "Test agent" });
     const grant = await t.owner.grants.issue({
       agent_id: agent, default_channel_id: t.w.ch.private, authorization_details: { actions: ["recall", "remember", "forget"], max_classification: "confidential" },
     });
-    const hand = t.open(grant.token);
+    const asAgent = t.open(grant.token);
 
-    const made = await hand.memories.remember({ content: "Alice likes plum jam", kind: "fact", subject_ids: [t.w.people.alice] });
+    const made = await asAgent.memories.remember({ content: "Alice likes plum jam", kind: "fact", subject_ids: [t.w.people.alice] });
     expect(made.status).toBe("active");
-    const got = await hand.memories.recall({ query: "plum" });
+    const got = await asAgent.memories.recall({ query: "plum" });
     expect(got.items.map((i) => i.id)).toEqual([made.id]);
 
-    const brief = await hand.memories.brief({ event: { text: "Send Alice the plum jam recipe", subject_ids: [t.w.people.alice] } });
-    expect(brief.cued.items.map((i) => i.id)).toContain(made.id);
-    const again = await hand.memories.brief({ event: { text: "plum" }, standing_hash: brief.standing.hash });
+    const priming = await asAgent.memories.prime({ event: { text: "Send Alice the plum jam recipe", subject_ids: [t.w.people.alice] } });
+    expect(priming.cued.items.map((i) => i.id)).toContain(made.id);
+    const again = await asAgent.memories.prime({ event: { text: "plum" }, standing_hash: priming.standing.hash });
     expect(again.standing.unchanged).toBe(true);
 
-    expect(await hand.self()).toEqual({ traits: [], adaptations: [], narrative: null });
+    expect(await asAgent.self()).toEqual({ traits: [], adaptations: [], narrative: null });
 
     await t.owner.memories.remember({
       content: "Write the weekly report. Use when asked for the week.", kind: "skill", channel_id: t.w.ch.private,
       skill: { name: "weekly-report", instructions: "1. Lead with what is late." },
     });
-    const skills = await hand.skills.list();
+    const skills = await asAgent.skills.list();
     expect(skills.skills.map((s) => s.name)).toEqual(["weekly-report"]);
-    expect(await hand.skills.read("weekly-report")).toContain("name: weekly-report");
+    expect(await asAgent.skills.read("weekly-report")).toContain("name: weekly-report");
 
-    expect(await hand.memories.forget(made.id, { reason: "test" })).toEqual({ forgotten: [made.id] });
-    expect((await hand.memories.recall({ query: "plum" })).items).toEqual([]);
+    expect(await asAgent.memories.forget(made.id, { reason: "test" })).toEqual({ forgotten: [made.id] });
+    expect((await asAgent.memories.recall({ query: "plum" })).items).toEqual([]);
     await t.close();
   });
 
   it("reads the mind, keeps a fact in mind, shares one memory, and reads the ledger", async () => {
     const t = await setup();
-    const { id: agent } = await t.owner.principals.create({ kind: "agent", display_name: "Millhand" });
+    const { id: agent } = await t.owner.principals.create({ kind: "agent", display_name: "Test agent" });
     const mine = await t.owner.memories.remember({ content: "I take tea with oat milk", kind: "fact", channel_id: t.w.ch.private });
     const theirs = await t.owner.grants.issue({ agent_id: agent, default_channel_id: t.w.ch.private, authorization_details: { minds: [] } });
-    const hand = t.open(theirs.token);
-    await hand.memories.remember({ content: "Olivia asked about oat milk", kind: "episode" });
+    const asAgent = t.open(theirs.token);
+    await asAgent.memories.remember({ content: "Olivia asked about oat milk", kind: "episode" });
 
     expect((await t.owner.mind.list({ agent, kinds: ["episode"] })).map((m) => m.content)).toEqual(["Olivia asked about oat milk"]);
     expect((await t.owner.mind.list({ agent: "person", kinds: ["fact"] })).map((m) => m.id)).toEqual([mine.id]);
@@ -167,11 +167,11 @@ describe("the client", () => {
     expect((await t.owner.mind.keepInMind(mine.id)).kept_in_mind_at).not.toBeNull();
     expect((await t.owner.mind.letGo(mine.id)).kept_in_mind_at).toBeNull();
 
-    expect((await hand.memories.recall({ query: "tea" })).items).toEqual([]);
+    expect((await asAgent.memories.recall({ query: "tea" })).items).toEqual([]);
     expect(await t.owner.mind.share(mine.id, agent)).toEqual({ memory_id: mine.id, agent_id: agent, shared: true });
-    expect((await hand.memories.recall({ query: "tea" })).items.map((i) => i.id)).toEqual([mine.id]);
+    expect((await asAgent.memories.recall({ query: "tea" })).items.map((i) => i.id)).toEqual([mine.id]);
     expect((await t.owner.mind.unshare(mine.id, agent)).shared).toBe(false);
-    expect((await hand.memories.recall({ query: "tea" })).items).toEqual([]);
+    expect((await asAgent.memories.recall({ query: "tea" })).items).toEqual([]);
 
     const decisions = await t.owner.ledger.decisions({ limit: 5 });
     expect(decisions.length).toBeGreaterThan(0);
@@ -194,7 +194,7 @@ describe("the client", () => {
     expect(await failure(t.open().auth.bootstrap("x".repeat(32)))).toMatchObject({ status: 401, code: "unauthorized" });
 
     // An agent may not use a person's route.
-    const { id: agent } = await t.owner.principals.create({ kind: "agent", display_name: "Millhand" });
+    const { id: agent } = await t.owner.principals.create({ kind: "agent", display_name: "Test agent" });
     const g = await t.owner.grants.issue({ agent_id: agent });
     expect((await failure(t.open(g.token).principals.create({ kind: "agent", display_name: "x" }))).status).toBe(401);
     await t.close();

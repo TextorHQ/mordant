@@ -33,29 +33,29 @@ export async function world(ctx: Ctx) {
 export type World = Awaited<ReturnType<typeof world>>;
 
 /**
- * A fresh account, and a hand (an agent) that may hold every kind of memory, with the small tools tests of the brief
- * need: write as the hand, approve what it proposes as its person, and ask for a brief with large budgets.
+ * A fresh account, and an agent (an agent) that may hold every kind of memory, with the small tools tests of the priming
+ * need: write as the agent, approve what it proposes as its person, and ask for a priming with large budgets.
  */
-export async function briefKit(details: Record<string, unknown> = {}) {
+export async function primingKit(details: Record<string, unknown> = {}) {
   const ctx = await testContext();
   const w = await world(ctx);
-  const handFor = async (agentId: string, over: Record<string, unknown> = {}) => {
+  const agentFor = async (agentId: string, over: Record<string, unknown> = {}) => {
     const g = await ctx.accounts.issueGrant(w.olivia, {
       agentId, details: { actions: ["recall", "remember", "forget"], max_classification: "confidential", ...details, ...over },
     });
     return (await ctx.accounts.callerForAgentToken(g.token))!;
   };
-  const hand = await handFor(w.agent);
+  const agent = await agentFor(w.agent);
   const approve = (id: string) => ctx.memories.promote(w.olivia.tenantId, w.olivia.id, id);
-  const say = (kind: "episode" | "fact" | "intent", content: string, channel_id: string, over: Record<string, unknown> = {}, as: Caller = hand) =>
+  const say = (kind: "episode" | "fact" | "intent", content: string, channel_id: string, over: Record<string, unknown> = {}, as: Caller = agent) =>
     ctx.memories.remember(as, { channel_id, kind, content, ...over });
-  /** A trait, adaptation, narrative or skill the hand proposes and its person approves. */
-  const adopt = async (kind: "trait" | "adaptation" | "narrative", content: string, channel_id: string, as: Caller = hand) => {
+  /** A trait, adaptation, narrative or skill the agent proposes and its person approves. */
+  const adopt = async (kind: "trait" | "adaptation" | "narrative", content: string, channel_id: string, as: Caller = agent) => {
     const m = await ctx.memories.remember(as, { channel_id, kind, content, source_type: "inferred" });
     await approve(m.id);
     return m;
   };
-  const learn = async (name: string, description: string, instructions: string, channel_id: string, as: Caller = hand) => {
+  const learn = async (name: string, description: string, instructions: string, channel_id: string, as: Caller = agent) => {
     const m = await ctx.memories.remember(as, { channel_id, kind: "skill", content: description, skill: { name, instructions }, source_type: "consolidated" });
     await approve(m.id);
     return m;
@@ -63,10 +63,10 @@ export async function briefKit(details: Record<string, unknown> = {}) {
   const keep = (id: string, on = true) => ctx.memories.keepInMind({ id: w.olivia.id, tenantId: w.olivia.tenantId }, id, on);
   const big = { standing: 20_000, cued: 20_000, recent: 20_000 };
   const ask = (channel_id: string, text: string, over: { subject_ids?: string[]; kind?: "message" | "routine" | "event"; budget?: Partial<typeof big>; standing_hash?: string; as?: Caller } = {}) =>
-    ctx.memories.brief(over.as ?? hand, {
+    ctx.memories.prime(over.as ?? agent, {
       channel_id, event: { text, subject_ids: over.subject_ids ?? [], ...(over.kind ? { kind: over.kind } : {}) },
       budget: { ...big, ...over.budget }, ...(over.standing_hash ? { standing_hash: over.standing_hash } : {}),
     });
-  return { ctx, w, hand, handFor, approve, say, adopt, learn, keep, ask };
+  return { ctx, w, agent, agentFor, approve, say, adopt, learn, keep, ask };
 }
-export type BriefKit = Awaited<ReturnType<typeof briefKit>>;
+export type PrimingKit = Awaited<ReturnType<typeof primingKit>>;

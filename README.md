@@ -24,6 +24,7 @@ Read the docs at <https://docs.mordant.app/>.
 - **Trust tiers.** Content from the web or from other agents lands as a *candidate*, and agents can't recall it until you promote it.
 - **Audit.** Every change goes to a hash-chained ledger. Every recall logs who asked, who would see the answer, and a hash of exactly what was returned.
 - **No lock-in.** Export everything as JSON at any time. Point any MCP client at it.
+- **Priming.** Before each model turn, an agent's harness asks the memory server for a priming: three layers of memory, checked for everyone in the channel, as text for the prompt. We propose it as an open standard: see [Priming](docs/priming.md).
 
 Memory kinds follow how people sort memory: `episode` (what happened), `fact` (claims, with time validity and supersession), `intent` (commitments), the agent's self (`trait`, `adaptation`, `narrative`) and `skill` (how to do something, kept as a `SKILL.md` that Claude, Codex and ChatGPT can read) today, with `belief` and `schema` on the roadmap.
 

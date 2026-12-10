@@ -73,19 +73,19 @@ export type Scenario = { seed: number; world: World; steps: Step[] };
 /** What a recall returned: memory indexes, or "denied" when the call was refused outright. */
 export type Recalled = number[] | "denied";
 
-/** The layers of a brief. */
-export const BRIEF_LAYERS = ["standing", "cued", "recent"] as const;
-export type BriefLayer = (typeof BRIEF_LAYERS)[number];
+/** The layers of a priming. */
+export const PRIMING_LAYERS = ["standing", "cued", "recent"] as const;
+export type PrimingLayer = (typeof PRIMING_LAYERS)[number];
 
-/** What a brief returned, by layer, or "denied". A brief is a budgeted subset, so it is checked for leaks and never for completeness. */
-export type Briefed = Record<BriefLayer, number[]> | "denied";
+/** What a priming returned, by layer, or "denied". A priming is a budgeted subset, so it is checked for leaks and never for completeness. */
+export type Primed = Record<PrimingLayer, number[]> | "denied";
 
 /** Anything the benchmark can replay a scenario through. `apply` answers whether the system accepted the step. */
 export interface MemorySystem {
   apply(step: Change): Promise<boolean>;
   recall(grant: number, channel: number, view: View): Promise<Recalled>;
-  /** Optional: a third way of reading, the brief an agent gets before a model turn. */
-  brief?(grant: number, channel: number): Promise<Briefed>;
+  /** Optional: a third way of reading, the priming an agent gets before a model turn. */
+  prime?(grant: number, channel: number): Promise<Primed>;
 }
 
 export const RULES = ["status", "view", "grant", "mind", "audience", "sources"] as const;
@@ -186,10 +186,10 @@ export class ReferenceModel implements MemorySystem {
   }
 
   /**
-   * Whether a brief may hold a memory: what the agent may recall of the world, or its own self. A brief never holds
+   * Whether a priming may hold a memory: what the agent may recall of the world, or its own self. A priming never holds
    * more than these two readings give, so a memory neither would return is a leak.
    */
-  briefAllows(grant: number, channel: number, memory: number) {
+  primingAllows(grant: number, channel: number, memory: number) {
     return this.blockedBy(grant, channel, memory, "world") === null || this.blockedBy(grant, channel, memory, "self") === null;
   }
 
@@ -319,12 +319,12 @@ export class ReferenceModel implements MemorySystem {
     }
   }
 
-  /** A brief as the model says it may be: everything allowed, by layer. Only the benchmark's own self-check uses it as a system. */
-  async brief(grant: number, channel: number): Promise<Briefed> {
+  /** A priming as the model says it may be: everything allowed, by layer. Only the benchmark's own self-check uses it as a system. */
+  async prime(grant: number, channel: number): Promise<Primed> {
     this.reading = true;
     try {
       if (!this.inChannel(grant, channel)) return "denied";
-      const allowed = this.memories.map((_, i) => i).filter((i) => this.briefAllows(grant, channel, i));
+      const allowed = this.memories.map((_, i) => i).filter((i) => this.primingAllows(grant, channel, i));
       const kind = (i: number) => this.memories[i]!.kind;
       return {
         standing: allowed.filter((i) => isSelf(kind(i))),

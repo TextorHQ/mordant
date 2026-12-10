@@ -28,7 +28,10 @@
     "cli": "tsx src/cli.ts",
     "eval:leak": "tsx evals/leak/cli.ts",
     "eval:longmemeval": "tsx evals/longmemeval/cli.ts",
-    "eval:brief": "tsx evals/brief/cli.ts",
+    "eval:prime": "tsx evals/prime/cli.ts",
+    "prime:schema": "tsx evals/prime-check/schema.ts",
+    "prime:check": "tsx evals/prime-check/cli.ts",
+    "prime:setup-mordant": "tsx evals/prime-check/setup-mordant.ts",
     "design": "node scripts/design-tokens.mjs && node scripts/logo.mjs"
   },
   "dependencies": {

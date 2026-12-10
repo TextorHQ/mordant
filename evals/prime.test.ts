@@ -3,12 +3,12 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadConfig } from "../src/config.js";
 import { createContext, type Ctx } from "../src/context.js";
-import { ARMS, HAND_INSTRUCTION, MAX_TOKENS, runTask, shown, type Run } from "./brief/arms.js";
-import { runBench, select } from "./brief/bench.js";
-import { anthropicModel, modelFor, scriptedModel, type Model, type ModelRequest } from "./brief/model.js";
-import { percentile, scoreArm, scoreRuns } from "./brief/score.js";
-import { CATEGORIES, TASKS, type Category } from "./brief/tasks.js";
-import { buildWorld, writeSeeds } from "./brief/world.js";
+import { ARMS, AGENT_INSTRUCTION, MAX_TOKENS, runTask, shown, type Run } from "./prime/arms.js";
+import { runBench, select } from "./prime/bench.js";
+import { anthropicModel, modelFor, scriptedModel, type Model, type ModelRequest } from "./prime/model.js";
+import { percentile, scoreArm, scoreRuns } from "./prime/score.js";
+import { CATEGORIES, TASKS, type Category } from "./prime/tasks.js";
+import { buildWorld, writeSeeds } from "./prime/world.js";
 
 let ctx: Ctx;
 beforeAll(async () => {
@@ -16,13 +16,13 @@ beforeAll(async () => {
 });
 afterAll(() => ctx.db.close());
 
-const hand = (over: Partial<Run>): Run => ({
+const agent = (over: Partial<Run>): Run => ({
   task: "t", category: "word_match", arm: "memory_first", step: 0, reached: true, needed_count: 1, answered: true, answer_checked: true, leaked: 0,
   model_calls: 1, tool_calls: 0, recall_calls: 0, input_tokens: 100, output_tokens: 10, cache_read_tokens: 0, memory_tokens: 40, ms_to_first_word: 10, answer: "", ...over,
 });
 
 describe("scoring", () => {
-  it("finds a memory's words in what a model was shown, whether escaped as a brief or as JSON", () => {
+  it("finds a memory's words in what a model was shown, whether escaped as a priming or as JSON", () => {
     expect(shown("Tom & Jerry <3 \"quotes\"", ["<memory>\nTom &amp; Jerry &lt;3 \"quotes\"\n</memory>"])).toBe(true);
     expect(shown("Tom & Jerry <3 \"quotes\"", ['{"content": "Tom & Jerry <3 \\"quotes\\""}'])).toBe(true);
     expect(shown("the rate is $45", ["the rate is $46"])).toBe(false);
@@ -36,10 +36,10 @@ describe("scoring", () => {
 
   it("scores one arm: rates leave out runs that say nothing, and leaks add up", () => {
     const s = scoreArm([
-      hand({ reached: true }),
-      hand({ reached: false, answered: false }),
-      hand({ needed_count: 0, reached: true, answer_checked: false }),
-      hand({ leaked: 2, input_tokens: 300, ms_to_first_word: null }),
+      agent({ reached: true }),
+      agent({ reached: false, answered: false }),
+      agent({ needed_count: 0, reached: true, answer_checked: false }),
+      agent({ leaked: 2, input_tokens: 300, ms_to_first_word: null }),
     ]);
     expect(s.n).toBe(4);
     expect(s.reach_rate).toBe(0.667);
@@ -51,7 +51,7 @@ describe("scoring", () => {
   });
 
   it("gives null, not zero, where nothing could be scored", () => {
-    const s = scoreArm([hand({ needed_count: 0, answer_checked: false, ms_to_first_word: null })]);
+    const s = scoreArm([agent({ needed_count: 0, answer_checked: false, ms_to_first_word: null })]);
     expect(s.reach_rate).toBeNull();
     expect(s.answer_rate).toBeNull();
     expect(s.ms_to_first_word).toBeNull();
@@ -59,11 +59,11 @@ describe("scoring", () => {
 
   it("splits by arm and category, counts recall calls, and reads the cache on the second step only", () => {
     const runs = [
-      hand({ arm: "tool_call", category: "skill", recall_calls: 1, tool_calls: 3 }),
-      hand({ arm: "tool_call", category: "skill", recall_calls: 0 }),
-      hand({ arm: "memory_first", category: "skill" }),
-      hand({ arm: "memory_first", category: "readers_change", step: 1, standing_changed: true, cache_read_tokens: 25, input_tokens: 100 }),
-      hand({ arm: "memory_first", category: "readers_change", step: 0 }),
+      agent({ arm: "tool_call", category: "skill", recall_calls: 1, tool_calls: 3 }),
+      agent({ arm: "tool_call", category: "skill", recall_calls: 0 }),
+      agent({ arm: "memory_first", category: "skill" }),
+      agent({ arm: "memory_first", category: "readers_change", step: 1, standing_changed: true, cache_read_tokens: 25, input_tokens: 100 }),
+      agent({ arm: "memory_first", category: "readers_change", step: 0 }),
     ];
     const s = scoreRuns(runs);
     expect(s.tool_call.by_category.skill!.recall_share).toBe(0.5);
@@ -120,7 +120,7 @@ describe("the two arms, with models that need no network", () => {
     }
     const strip = (r: Run) => ({ ...r, ms_to_first_word: null });
     const memoryFirst = (runs: Run[]) => runs.filter((r) => r.arm === "memory_first").map((r) => ({ ...strip(r), answer: "" }));
-    // Same brief, same prompt, no tool used: what reached the model, and the tokens, match.
+    // Same priming, same prompt, no tool used: what reached the model, and the tokens, match.
     expect(memoryFirst(lazy).map((r) => [r.task, r.step, r.reached, r.leaked, r.memory_tokens])).toEqual(
       memoryFirst(diligent).map((r) => [r.task, r.step, r.reached, r.leaked, r.memory_tokens]),
     );
@@ -162,12 +162,12 @@ describe("the instrument", () => {
     await writeSeeds(w, task.seeds);
     const note = w.seeds.get("note")!.text;
     const read = async (channel: "private" | "with_customer") =>
-      JSON.stringify(await ctx.memories.recall(w.hand, { channel_id: w.channels[channel], query: "Penn pays late" }));
+      JSON.stringify(await ctx.memories.recall(w.agent, { channel_id: w.channels[channel], query: "Penn pays late" }));
     expect(shown(note, [await read("private")])).toBe(true);
     expect(shown(note, [await read("with_customer")])).toBe(false);
   });
 
-  it("gives both arms the same hand instruction, caller, event and limits, and each its own tools", async () => {
+  it("gives both arms the same agent instruction, caller, event and limits, and each its own tools", async () => {
     const task = TASKS.find((t) => t.id === "word_match-bookings")!;
     const seen: Record<string, ModelRequest[]> = { memory_first: [], tool_call: [] };
     const watch = (arm: string): Model => {
@@ -181,7 +181,7 @@ describe("the instrument", () => {
     expect(mf.max_tokens).toBe(MAX_TOKENS);
     expect(tc.max_tokens).toBe(MAX_TOKENS);
     for (const req of [mf, tc]) {
-      expect(req.system[0]!.text.startsWith(HAND_INSTRUCTION)).toBe(true);
+      expect(req.system[0]!.text.startsWith(AGENT_INSTRUCTION)).toBe(true);
       expect(req.system[0]!.cache).toBe(true);
     }
     expect(mf.tools.map((t) => t.name)).toEqual(["recall"]);
@@ -189,7 +189,7 @@ describe("the instrument", () => {
     // The recall the two arms hold is one tool, from the one server.
     expect(mf.tools[0]).toEqual(tc.tools.find((t) => t.name === "recall"));
     for (const t of tc.tools) expect(t.description.length, t.name).toBeGreaterThan(20);
-    // Memory-first puts the brief in the prompt. Tool-call puts the server's own instructions there, and no memory.
+    // Memory-first puts the priming in the prompt. Tool-call puts the server's own instructions there, and no memory.
     expect(mf.system[0]!.text).toContain("<memories layer=\"standing\"");
     expect(tc.system[0]!.text).toContain("Mordant is your long-term memory");
     expect(tc.system[0]!.text).not.toContain("<memories");
@@ -265,7 +265,7 @@ describe("the live model seam, with a fake client", () => {
 describe("the command", () => {
   const run = (args: string[], env: Record<string, string>) => {
     try {
-      execFileSync("npx", ["tsx", "evals/brief/cli.ts", ...args], { env: { ...process.env, ...env }, encoding: "utf8", stdio: "pipe" });
+      execFileSync("npx", ["tsx", "evals/prime/cli.ts", ...args], { env: { ...process.env, ...env }, encoding: "utf8", stdio: "pipe" });
       return { code: 0, err: "" };
     } catch (e) {
       const x = e as { status: number; stderr: string };
@@ -280,7 +280,7 @@ describe("the command", () => {
   }, 60_000);
 
   it("explains a missing or unknown model and category", () => {
-    expect(run([], {}).err).toContain("usage: npm run eval:brief");
+    expect(run([], {}).err).toContain("usage: npm run eval:prime");
     expect(run(["--model", "scripted:clever"], {}).err).toContain("unknown model");
     expect(run(["--model", "scripted:lazy", "--category", "mood"], {}).err).toContain("unknown category");
   }, 60_000);

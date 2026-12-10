@@ -66,9 +66,9 @@ describe("who may frame what", () => {
   });
 
   it("lets the named origins frame /embed, and nothing else", async () => {
-    const s = await setup({ MORDANT_EMBED_ORIGINS: `${FRAME}, https://millhand.example` });
+    const s = await setup({ MORDANT_EMBED_ORIGINS: `${FRAME}, https://app.example` });
     const res = await s.app.request("/embed");
-    expect(ancestors(res)).toBe(`${FRAME} https://millhand.example`);
+    expect(ancestors(res)).toBe(`${FRAME} https://app.example`);
     expect(res.headers.get("content-security-policy")).toContain("script-src 'self'");
     expect(res.headers.get("x-frame-options")).toBe(null);
     expect(await res.text()).not.toContain("<header");
@@ -76,7 +76,7 @@ describe("who may frame what", () => {
       const other = await s.app.request(path);
       expect(ancestors(other), path).toBe("'none'");
     }
-    await expect((await s.app.request("/v1/meta")).json()).resolves.toMatchObject({ embed_origins: [FRAME, "https://millhand.example"] });
+    await expect((await s.app.request("/v1/meta")).json()).resolves.toMatchObject({ embed_origins: [FRAME, "https://app.example"] });
     await s.ctx.db.close();
   });
 

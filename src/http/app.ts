@@ -26,6 +26,17 @@ import { RateLimiter } from "./rate-limit.js";
 
 type Env = { Variables: { person: Person | null; caller: Caller } };
 
+/** What the client package (client/) sends for these three calls. Its types are checked against them in test/client.test.ts. */
+export const PrincipalBody = z.object({ kind: z.enum(["person", "agent", "role"]), display_name: z.string().min(1).max(100) });
+export const ChannelBody = z.object({ name: z.string().min(1).max(100), kind: z.enum(CHANNEL_KINDS), member_ids: z.array(z.string().uuid()).default([]) });
+export const GrantBody = z.object({
+  agent_id: z.string().uuid(),
+  person_id: z.string().uuid().optional(),
+  default_channel_id: z.string().uuid().optional(),
+  authorization_details: z.unknown().optional(),
+  expires_in_days: z.number().int().min(1).max(3650).optional(),
+});
+
 /** Path IDs are UUIDs. Anything else is simply not found. */
 function idParam(c: Context, name = "id"): string {
   const id = c.req.param(name);
@@ -332,7 +343,7 @@ export function createApp(ctx: Ctx) {
   // ---- management (people only) ----
   app.get("/v1/principals", authPerson, async (c) => c.json(await ctx.accounts.listPrincipals(me(c))));
   app.post("/v1/principals", authPerson, async (c) => {
-    const b = z.object({ kind: z.enum(["person", "agent", "role"]), display_name: z.string().min(1).max(100) }).parse(await c.req.json());
+    const b = PrincipalBody.parse(await c.req.json());
     return c.json({ id: await ctx.accounts.createPrincipal(me(c), { kind: b.kind, displayName: b.display_name }) }, 201);
   });
 
@@ -344,9 +355,7 @@ export function createApp(ctx: Ctx) {
 
   app.get("/v1/channels", authAny, async (c) => c.json(await ctx.accounts.channelsFor(c.get("caller"))));
   app.post("/v1/channels", authPerson, async (c) => {
-    const b = z
-      .object({ name: z.string().min(1).max(100), kind: z.enum(CHANNEL_KINDS), member_ids: z.array(z.string().uuid()).default([]) })
-      .parse(await c.req.json());
+    const b = ChannelBody.parse(await c.req.json());
     return c.json({ id: await ctx.accounts.createChannel(me(c), { name: b.name, kind: b.kind, memberIds: b.member_ids }) }, 201);
   });
   app.put("/v1/channels/:id/members", authPerson, async (c) => {
@@ -371,15 +380,7 @@ export function createApp(ctx: Ctx) {
 
   app.get("/v1/grants", authPerson, async (c) => c.json(await ctx.accounts.listGrants(me(c))));
   app.post("/v1/grants", authPerson, async (c) => {
-    const b = z
-      .object({
-        agent_id: z.string().uuid(),
-        person_id: z.string().uuid().optional(),
-        default_channel_id: z.string().uuid().optional(),
-        authorization_details: z.unknown().optional(),
-        expires_in_days: z.number().int().min(1).max(3650).optional(),
-      })
-      .parse(await c.req.json());
+    const b = GrantBody.parse(await c.req.json());
     const g = await ctx.accounts.issueGrant(me(c), {
       agentId: b.agent_id, personId: b.person_id, defaultChannelId: b.default_channel_id,
       details: b.authorization_details, expiresInDays: b.expires_in_days,

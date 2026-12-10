@@ -31,6 +31,7 @@ npm run dev
 - **Every change to memory goes through the ledger** (`appendEvent`) inside the same transaction.
 - Add a migration for any schema change. Never edit a released one.
 - Keep dependencies few.
+- **The client follows the server.** A change to what an API route accepts or returns needs the same change in `client/src/types.ts`. `npm run typecheck` fails until it matches.
 
 ## Dependencies
 
@@ -60,4 +61,4 @@ That adds a `Signed-off-by: Your Name <you@example.com>` line. The email must ma
 
 The `dco` check fails a pull request that has a commit without a sign-off. Fix it with `git rebase --signoff origin/main`, then push with `--force-with-lease`.
 
-Your work stays under the license of the folder it lands in: [AGPL-3.0](LICENSE) for the server and web app, [Apache 2.0](ios/LICENSE) for `ios/` and `android/`. Textor can't relicense it without your consent.
+Your work stays under the license of the folder it lands in: [AGPL-3.0](LICENSE) for the server and web app, [Apache 2.0](ios/LICENSE) for `ios/`, `android/` and `client/`. Textor can't relicense it without your consent.

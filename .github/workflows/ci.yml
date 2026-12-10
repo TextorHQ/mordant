@@ -19,6 +19,8 @@ jobs:
       - run: npm test
       - run: npm run eval:leak
       - run: npm run build
+      - run: npm run build --prefix client
+      - run: scripts/check-client-install.sh
   android:
     runs-on: ubuntu-latest
     defaults:

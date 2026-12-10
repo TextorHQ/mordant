@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Ctx } from "../src/context.js";
 import { BadRequest, Forbidden, NotFound, type Caller } from "../src/domain.js";
+import { createApp } from "../src/http/app.js";
 import { verifyLedger } from "../src/services/ledger.js";
+import { MEMORY_FORMAT, renderMemoryFile } from "../src/services/memory-files.js";
 import { primingKit, testContext, world, type PrimingKit } from "./helpers.js";
 
 let ctx: Ctx;
@@ -1044,5 +1046,185 @@ describe("shared minds: a project's and the organization's, read only by their r
     await expect(b.ctx.minds.create(b.w.olivia, { kind: "organization", name: "Repo", repo_url: "https://example.com" })).rejects.toThrow();
     const ops = (await b.ctx.db.query<{ op: string }>("select op from event_log where tenant_id = $1 and op like 'mind_%' order by seq", [b.w.olivia.tenantId])).map((e) => e.op);
     expect(ops.slice(0, 2)).toEqual(["mind_created", "mind_created"]);
+  });
+});
+
+describe("memory files: what leaves for a repository, and what comes back from one", () => {
+  let b: PrimingKit;
+  let crew: string;
+  let project: string;
+  let olive: Caller;
+  let ally: Caller;
+  let alicePrivate: string;
+  beforeAll(async () => {
+    b = await primingKit();
+    const { olivia } = b.w;
+    crew = await b.ctx.accounts.createPrincipal(olivia, { kind: "role", displayName: "Orchard crew" });
+    await b.ctx.accounts.setRoleHolders(olivia, crew, [olivia.id, b.w.people.bob]);
+    project = (await b.ctx.minds.create(olivia, { kind: "project", name: "Orchard", role_id: crew, repo_url: "https://example.com/orchard" })).id;
+    olive = b.agent;
+    alicePrivate = await b.ctx.accounts.createChannel(olivia, { name: "Alice alone", kind: "owner_only", memberIds: [] });
+    await b.ctx.accounts.setChannelMembers(olivia, alicePrivate, [b.w.people.alice]);
+    const allyId = await b.ctx.accounts.createPrincipal(olivia, { kind: "agent", displayName: "Ally" });
+    const g = await b.ctx.accounts.issueGrant(olivia, { agentId: allyId, personId: b.w.people.alice, details: { actions: ["recall", "remember"] } });
+    ally = (await b.ctx.accounts.callerForAgentToken(g.token))!;
+  });
+  afterAll(() => b.ctx.db.close());
+
+  const mine = () => b.w.ch.private;
+  const place = (content: string, over: Record<string, unknown> = {}) =>
+    b.ctx.memories.remember(olive, { channel_id: mine(), kind: "fact", content, mind: project, ...over });
+  const publish = (have: string[] = []) => b.ctx.memories.publishFiles(b.w.olivia, project, { have });
+  const recalled = async (as: Caller, channel_id: string, query: string) =>
+    (await b.ctx.memories.recall(as, { channel_id, query, limit: 100 })).items.map((i) => i.id);
+
+  describe("publish never writes a memory that may not leave", () => {
+    /** Places a fit memory, bends one thing the way an older write or a direct change could, and publishes. */
+    const leftOut = async (word: string, reason: string, bend: (id: string) => Promise<unknown> = async () => {}, over: Record<string, unknown> = {}) => {
+      const m = await place(`The ${word} note`, over);
+      await bend(m.id);
+      const out = await publish();
+      expect(out.files.map((f) => f.id)).not.toContain(m.id);
+      expect(out.files.some((f) => f.text.includes(word))).toBe(false);
+      expect(out.refused).toContainEqual(expect.objectContaining({ id: m.id, reason }));
+      expect(await verifyLedger(b.ctx.db, b.w.olivia.tenantId)).toBeNull();
+    };
+    const set = (sql: string, ...params: unknown[]) => (id: string) => b.ctx.db.query(`update memory_record set ${sql} where id = $1`, [id, ...params]);
+
+    it("when it is about a person", () => leftOut("quillp1", "about_people", set("subject_ids = $2::uuid[]", [b.w.people.bob])));
+    it("when it is part of an agent's self", () => leftOut("quillp2", "self", set("kind = 'trait'")));
+    it("when its kind is not a fact, an episode or an intent", () => leftOut("quillp3", "kind", set("kind = 'skill', skill_name = 'quillp3'")));
+    it("when it holds something shaped like a key, token or password", () =>
+      leftOut("quillp4", "secret", set("content_text = 'The quillp4 key is AKIAIOSFODNN7EXAMPLE'")));
+    it("when it holds an email address", () => leftOut("quillp5 ana@example.com", "email"));
+    it("when it follows a document's permissions", async () => {
+      await b.ctx.accounts.setResourceAccess(b.w.olivia, { resourceServer: "drive", resourceId: "plan", principalIds: [b.w.olivia.id] });
+      await leftOut("quillp6", "sources", set(`source_refs = '[{"resource_server":"drive","resource_id":"plan"}]'`));
+    });
+    it("when it is labelled confidential", () => leftOut("quillp7", "classification", undefined, { classification: "confidential" }));
+    it("when its writer's name is an email address", async () => {
+      await b.ctx.db.query("update principal set display_name = 'olivia@example.com' where id = $1", [b.w.olivia.id]);
+      try {
+        await leftOut("quillp8", "writer");
+      } finally {
+        await b.ctx.db.query("update principal set display_name = 'Olivia' where id = $1", [b.w.olivia.id]);
+      }
+    });
+    it("and a refusal stops nothing else", async () => {
+      const fit = await place("The quillp9 hose is green");
+      const unfit = await place("The quillp9 key is in ana@example.com");
+      const out = await publish();
+      expect(out.files.map((f) => f.id)).toContain(fit.id);
+      expect(out.refused.map((r) => r.id)).toContain(unfit.id);
+    });
+  });
+
+  it("publishes only for a person who reads the mind, never for an agent", async () => {
+    await expect(b.ctx.memories.publishFiles({ ...b.w.olivia, id: b.w.people.alice, role: "member" }, project, {})).rejects.toBeInstanceOf(NotFound);
+    const app = createApp(b.ctx);
+    const res = await app.request(`/v1/shared-minds/${project}/publish`, {
+      method: "POST", headers: { authorization: `Bearer ${b.w.grant.token}`, "content-type": "application/json" }, body: "{}",
+    });
+    expect(res.status).toBe(401);
+  });
+
+  it("writes each memory once, names the newest older version in the folder, and leaves out what is not active", async () => {
+    const first = await place("The quillv1 gate is red");
+    const second = await place("The quillv1 gate is blue", { supersedes: first.id });
+    const third = await place("The quillv1 gate is green", { supersedes: second.id });
+    const all = (await publish()).files.map((f) => f.id);
+    expect(all).toContain(third.id);
+    expect(all).not.toContain(first.id);
+    const once = await publish([first.id]);
+    expect(once.files.find((f) => f.id === third.id)!.text).toContain(`supersedes: ${first.id}`);
+    expect((await publish([first.id, third.id])).files.map((f) => f.id)).not.toContain(third.id);
+  });
+
+  describe("a mind read from a repository", () => {
+    let repo: string;
+    const file = (id: string, content: string, over: Record<string, string> = {}) => ({
+      name: `${id}.md`,
+      text: renderMemoryFile({ format: MEMORY_FORMAT, id, kind: "fact", written_by: "Ana", recorded: "2026-12-01", content, ...over }),
+    });
+    const A = "00000000-0000-4000-8000-00000000000a";
+    beforeAll(async () => {
+      repo = (await b.ctx.minds.create(b.w.olivia, { kind: "project", name: "acme/orchard", role_id: crew, repo_url: "https://example.com/acme/orchard", read_only: true })).id;
+      await b.ctx.memories.readFiles(b.w.olivia, repo, { files: [file(A, "The quillread press runs on Tuesdays")] });
+    });
+
+    it("takes no write but a reading: not from an agent, not from its person, and an agent forgets nothing in it", async () => {
+      const refusals = async () => (await b.ctx.db.query<{ n: number }>("select count(*)::int as n from event_log where tenant_id = $1 and op = 'remember_refused' and detail->>'reason' = 'read_only'", [b.w.olivia.tenantId]))[0]!.n;
+      const before = await refusals();
+      await expect(b.ctx.memories.remember(olive, { channel_id: mine(), kind: "fact", content: "quillro1", mind: repo })).rejects.toBeInstanceOf(Forbidden);
+      await expect(b.ctx.memories.remember(b.ctx.accounts.callerForPerson(b.w.olivia), { channel_id: mine(), kind: "fact", content: "quillro2", mind: repo })).rejects.toBeInstanceOf(Forbidden);
+      expect(await refusals()).toBe(before + 2);
+      const [read] = await b.ctx.memories.mind({ id: b.w.olivia.id, tenantId: b.w.olivia.tenantId }, { agent: repo });
+      await expect(b.ctx.memories.remember(olive, { channel_id: mine(), kind: "fact", content: "quillro3", supersedes: read!.id })).rejects.toBeInstanceOf(Forbidden);
+      const forgetter = await b.agentFor(olive.agentId!, { actions: ["recall", "remember", "forget"] });
+      await expect(b.ctx.memories.forget(forgetter, { id: read!.id, channel_id: mine() })).rejects.toBeInstanceOf(Forbidden);
+      expect(await recalled(olive, mine(), "quillread")).toEqual([read!.id]);
+      expect((await b.ctx.db.query<{ n: number }>("select count(*)::int as n from memory_record where content_text like 'quillro%'"))[0]!.n).toBe(0);
+    });
+
+    it("is read only by an admin who reads the mind, and only into a read-only mind", async () => {
+      await expect(b.ctx.memories.readFiles({ ...b.w.olivia, id: b.w.people.bob, role: "member" }, repo, { files: [] })).rejects.toBeInstanceOf(Forbidden);
+      await expect(b.ctx.memories.readFiles(b.w.olivia, project, { files: [] })).rejects.toBeInstanceOf(BadRequest);
+    });
+
+    it("gives what it read only to the mind's readers, marked as from outside", async () => {
+      expect(await recalled(ally, alicePrivate, "quillread")).toEqual([]);
+      expect(await recalled(olive, b.w.ch.group, "quillread")).toEqual([]);
+      expect(await recalled(olive, b.w.ch.public, "quillread")).toEqual([]);
+      expect((await b.ctx.memories.mind({ id: b.w.people.alice, tenantId: b.w.olivia.tenantId }, { query: "quillread" }))).toEqual([]);
+      const p = await b.ask(b.w.ch.bob, "quillread");
+      const item = p.cued.items.find((i) => i.content.includes("quillread"))!;
+      expect(item.source).toMatchObject({ source_type: "imported", source_trust: "t4_untrusted", mind: { kind: "project", id: repo, name: "acme/orchard" } });
+      const [r] = (await b.ctx.memories.recall(olive, { channel_id: mine(), query: "quillread" })).items;
+      expect(r!.payload).toMatchObject({ memory_file: { id: A, written_by: "Ana" } });
+    });
+
+    it("changes nothing when read twice, and replaces, never deletes, when a file supersedes another", async () => {
+      const B = "00000000-0000-4000-8000-00000000000b";
+      const C = "00000000-0000-4000-8000-00000000000c";
+      const files = [file(A, "The quillread press runs on Tuesdays"), file(B, "The quillread press runs on Fridays", { supersedes: A })];
+      const once = await b.ctx.memories.readFiles(b.w.olivia, repo, { files });
+      expect(once).toMatchObject({ unchanged: 1, superseded: 1, refused: [], contested: [] });
+      const events = async () => (await b.ctx.db.query<{ n: number }>("select count(*)::int as n from event_log where tenant_id = $1", [b.w.olivia.tenantId]))[0]!.n;
+      const before = await events();
+      expect(await b.ctx.memories.readFiles(b.w.olivia, repo, { files })).toMatchObject({ added: [], unchanged: 2, superseded: 0 });
+      expect(await events()).toBe(before);
+      const [now] = (await b.ctx.memories.recall(olive, { channel_id: mine(), query: "quillread" })).items;
+      expect(now!.content).toContain("Fridays");
+      const view = await b.ctx.memories.mind({ id: b.w.olivia.id, tenantId: b.w.olivia.tenantId }, { agent: repo, query: "quillread" });
+      expect(view.map((m) => m.status).sort()).toEqual(["active", "archived"]);
+      const rival = await b.ctx.memories.readFiles(b.w.olivia, repo, { files: [...files, file(C, "The quillread press runs on Mondays", { supersedes: A, written_by: "Ben" })] });
+      expect(rival.contested).toEqual([{ supersedes: A, files: [{ file: `${B}.md`, written_by: "Ana" }, { file: `${C}.md`, written_by: "Ben" }] }]);
+      const both = (await b.ctx.memories.recall(olive, { channel_id: mine(), query: "quillread" })).items;
+      expect(both.map((i) => i.payload)).toEqual([
+        expect.objectContaining({ memory_file: expect.objectContaining({ contested: true }) }),
+        expect.objectContaining({ memory_file: expect.objectContaining({ contested: true }) }),
+      ]);
+      expect(await verifyLedger(b.ctx.db, b.w.olivia.tenantId)).toBeNull();
+    });
+
+    it("refuses a file that fails the check and reads the rest", async () => {
+      const D = "00000000-0000-4000-8000-00000000000d";
+      const E = "00000000-0000-4000-8000-00000000000e";
+      const out = await b.ctx.memories.readFiles(b.w.olivia, repo, {
+        files: [file(D, "The quillbad deploy key is AKIAIOSFODNN7EXAMPLE"), file(E, "The quillgood ladder is in the barn")],
+      });
+      expect(out.refused.map((r) => r.file)).toEqual([`${D}.md`]);
+      expect(out.added.map((a) => a.file)).toEqual([`${E}.md`]);
+      expect((await b.ctx.db.query<{ n: number }>("select count(*)::int as n from memory_record where content_text like '%quillbad%'"))[0]!.n).toBe(0);
+    });
+
+    it("keeps a memory its person forgot forgotten when the files are read again", async () => {
+      const F = "00000000-0000-4000-8000-00000000000f";
+      const files = [file(F, "The quillforgot shed is unlocked")];
+      const { id } = (await b.ctx.memories.readFiles(b.w.olivia, repo, { files })).added[0]!;
+      await b.ctx.memories.forget(b.ctx.accounts.callerForPerson(b.w.olivia), { id, channel_id: mine() });
+      expect(await b.ctx.memories.readFiles(b.w.olivia, repo, { files })).toMatchObject({ added: [], unchanged: 1 });
+      expect(await recalled(olive, mine(), "quillforgot")).toEqual([]);
+    });
   });
 });

@@ -127,10 +127,12 @@ export function createApp(ctx: Ctx) {
       },
     }),
   );
-  // A memory sent with its files may be as large as one file plus its words. Everything else is small.
+  // A memory sent with its files may be as large as one file plus its words, and a repository's memory files come all
+  // at once. Everything else is small.
   const small = bodyLimit({ maxSize: 1024 * 1024 });
   const withFiles = bodyLimit({ maxSize: ctx.config.mediaMaxBytes + 1024 * 1024 });
-  app.use("/v1/*", (c, next) => (c.req.path === "/v1/memories" && c.req.method === "POST" && isMultipart(c) ? withFiles : small)(c, next));
+  const large = (c: Context) => c.req.method === "POST" && ((c.req.path === "/v1/memories" && isMultipart(c)) || /^\/v1\/shared-minds\/[^/]+\/read$/.test(c.req.path));
+  app.use("/v1/*", (c, next) => (large(c) ? withFiles : small)(c, next));
   app.use("/mcp", bodyLimit({ maxSize: 1024 * 1024 }));
   app.use("/v1/*", async (c, next) => {
     if (!ipLimiter.take(clientIp(c))) return c.json({ error: "rate_limited" }, 429);
@@ -385,6 +387,9 @@ export function createApp(ctx: Ctx) {
   });
   app.post("/v1/shared-minds", authPerson, async (c) => c.json(await ctx.minds.create(me(c), await c.req.json()), 201));
   app.post("/v1/shared-minds/:id/archive", authPerson, async (c) => c.json(await ctx.minds.archive(me(c), idParam(c))));
+  // A project's memory files (docs/memory-files.md). Both are a person's act: an agent never publishes or reads them.
+  app.post("/v1/shared-minds/:id/publish", authPerson, async (c) => c.json(await ctx.memories.publishFiles(me(c), idParam(c), await c.req.json())));
+  app.post("/v1/shared-minds/:id/read", authPerson, async (c) => c.json(await ctx.memories.readFiles(me(c), idParam(c), await c.req.json())));
 
   app.get("/v1/grants", authPerson, async (c) => c.json(await ctx.accounts.listGrants(me(c))));
   app.post("/v1/grants", authPerson, async (c) => {

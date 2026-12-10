@@ -10,7 +10,7 @@ export const MEMORY_FOLDER = ".memory";
 /** Goes up when the format changes in a way an older reader would get wrong. */
 export const MEMORY_FORMAT = "1";
 
-const looksLikeEmail = (s: string) => /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/.test(s);
+export const looksLikeEmail = (s: string) => /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/.test(s);
 const Uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, "must be a memory id in lower case");
 const RepoPath = z.string().min(1).max(500)
   .refine((p) => !p.startsWith("/") && !/^[A-Za-z]:/.test(p) && !p.split(/[\\/]/).includes(".."), "must be a path inside the repository");

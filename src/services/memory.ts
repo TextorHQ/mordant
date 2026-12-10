@@ -9,7 +9,7 @@ import { canonicalJson, sha256 } from "./crypto.js";
 import { opened } from "./dreaming.js";
 import { appendEvent } from "./ledger.js";
 import {
-  checkFolder, contestedGroups, fileName, MEMORY_FORMAT, PublishFilesInput, ReadFilesInput, refusalWords, renderMemoryFile, whyNotPublish,
+  checkFolder, contestedGroups, fileName, looksLikeEmail, MEMORY_FORMAT, PublishFilesInput, ReadFilesInput, refusalWords, renderMemoryFile, whyNotPublish,
   type FileKind, type PublishRefusal,
 } from "./memory-files.js";
 import { memoryMediaStore, plainMime, plainName, takes, type MediaFile, type MediaInfo, type MediaStore } from "./media.js";
@@ -288,6 +288,8 @@ export const PrimingItem = z.object({
     source_trust: z.string(),
     recorded_at: z.string().datetime(),
     written_by: z.enum(["person", "agent"]),
+    author: z.string().min(1).optional()
+      .describe("The name of the person who wrote the memory, or whose agent did, when that is not the person the agent works for. Mordant sends it for every memory read from a repository's files, and for one another person in the account wrote. Never an email address."),
     mind: MindLabel.optional().describe("The mind the memory is in. Mordant always sends it."),
   }),
   valid_to: z.string().datetime().nullable(),
@@ -335,8 +337,9 @@ export function renderPrimingItem(i: PrimingItem): string {
   const shared = m && "name" in m ? ` mind="${m.kind}" mind_name="${escapeAttr(m.name)}"` : "";
   const due = i.kind === "intent" && i.valid_to ? ` due="${dayOf(i.valid_to)}"` : "";
   const late = i.overdue ? ` overdue="true"` : "";
+  const author = i.source.author === undefined ? "" : ` author="${escapeAttr(i.source.author)}"`;
   return `<memory ref="${i.ref}" kind="${escapeAttr(i.kind)}" why="${i.why}" source="${escapeAttr(i.source.source_type)}" ` +
-    `trust="${escapeAttr(i.source.source_trust)}" by="${i.source.written_by}" recorded="${dayOf(i.source.recorded_at)}"${shared}${due}${late}>\n${escapeText(i.content)}\n</memory>`;
+    `trust="${escapeAttr(i.source.source_trust)}" by="${i.source.written_by}"${author} recorded="${dayOf(i.source.recorded_at)}"${shared}${due}${late}>\n${escapeText(i.content)}\n</memory>`;
 }
 
 /** One layer of a priming as text. Every harness builds the same prompt from it. An empty layer is the empty string. */
@@ -363,11 +366,14 @@ export function primingRefs(ids: readonly string[], among: readonly string[] = i
 /** What a priming layer is built from: a memory that passed admitted(), why it is there, and what the model is shown of it. */
 type Candidate = { memory: RecalledMemory; why: PrimingItem["why"]; kind: string; content: string };
 
-const itemOf = (c: Candidate, ref: string, now: number): PrimingItem => {
+const itemOf = (c: Candidate, ref: string, now: number, author: string | undefined): PrimingItem => {
   const m = c.memory;
   const item: PrimingItem = {
     id: m.id, ref, kind: c.kind, content: c.content, why: c.why,
-    source: { source_type: m.source_type, source_trust: m.source_trust, recorded_at: isoOf(m.recorded_at), written_by: m.agent_id ? "agent" : "person", mind: m.mind },
+    source: {
+      source_type: m.source_type, source_trust: m.source_trust, recorded_at: isoOf(m.recorded_at), written_by: m.agent_id ? "agent" : "person",
+      ...(author === undefined ? {} : { author }), mind: m.mind,
+    },
     valid_to: m.valid_to ? isoOf(m.valid_to) : null,
     overdue: c.kind === "intent" && !!m.valid_to && new Date(m.valid_to).getTime() < now, tokens: 0,
   };
@@ -1119,7 +1125,10 @@ export class Memories {
       const name = (ids: string[], among: string[]) => {
         for (const [id, ref] of primingRefs(ids, [...ids, ...among])) if (!refs.has(id)) refs.set(id, ref);
       };
-      const itemsOf = (cs: Candidate[]) => cs.map((c) => itemOf(c, refs.get(c.memory.id)!, now));
+      const itemsOf = async (cs: Candidate[]) => {
+        const authors = await this.authorsOf(q, caller, channel, cs.map((c) => c.memory.id));
+        return cs.map((c) => itemOf(c, refs.get(c.memory.id)!, now, authors.get(c.memory.id)));
+      };
 
       // Standing: the same for every event, so a harness can cache it. Nothing here depends on the event text.
       const self = await read({ query: "", kinds: SELF_KINDS, limit: 100, agentId });
@@ -1133,7 +1142,7 @@ export class Memories {
         ...kept.map((i) => cand(i, "kept_in_mind")),
       ].sort((a, b) => STANDING_ORDER.indexOf(a.kind) - STANDING_ORDER.indexOf(b.kind) || byTime(a.memory, b.memory));
       name(standingCandidates.map((c) => c.memory.id), []);
-      const standingItems = fillBudget(itemsOf(standingCandidates), input.budget.standing, true);
+      const standingItems = fillBudget(await itemsOf(standingCandidates), input.budget.standing, true);
       const standingText = renderPrimingLayer("standing", standingItems);
       const standingIds = new Set(standingItems.map((i) => i.id));
 
@@ -1159,7 +1168,7 @@ export class Memories {
       const byReason = CUED_ORDER.map((whys) => ranked.filter((c) => whys.includes(c.why)));
       const cuedCandidates = [...byReason.flatMap((l) => l.slice(0, 1)), ...byReason.flatMap((l) => l.slice(1))];
       name(cuedCandidates.map((c) => c.memory.id), standingCandidates.map((c) => c.memory.id));
-      const cuedItems = fillBudget(itemsOf(cuedCandidates), input.budget.cued, false);
+      const cuedItems = fillBudget(await itemsOf(cuedCandidates), input.budget.cued, false);
       const cuedIds = new Set(cuedItems.map((i) => i.id));
 
       // Recent: this agent's latest episodes, and promises that fall due soon.
@@ -1173,7 +1182,7 @@ export class Memories {
       const days = [...new Set(newest.map(daysAgo))];
       const recentCandidates = takeTurns(days.map((d) => newest.filter((m) => daysAgo(m) === d))).map((m) => cand(m, "recent"));
       name(recentCandidates.map((c) => c.memory.id), [...standingCandidates, ...cuedCandidates, ...recentCandidates].map((c) => c.memory.id));
-      const recentItems = fillBudget(itemsOf(recentCandidates), input.budget.recent, false);
+      const recentItems = fillBudget(await itemsOf(recentCandidates), input.budget.recent, false);
 
       const text = { standing: standingText, cued: renderPrimingLayer("cued", cuedItems), recent: renderPrimingLayer("recent", recentItems) };
       const contextHash = sha256(canonicalJson(text));
@@ -1195,6 +1204,27 @@ export class Memories {
         decision_id: decisionId, context_hash: contextHash, policy_version: POLICY_VERSION,
       };
     });
+  }
+
+  /**
+   * Who wrote each memory, by name, for memories that have already passed admitted(). A memory read from a repository's
+   * files names the file's author. Any other names the person whose memory it is, when that is not the caller's person.
+   * The readers of any channel but a public one are people in the account, who may already see these names. A public
+   * channel's readers are unknown, so it gets none. A name that looks like an email address is left out.
+   */
+  private async authorsOf(q: Queryable, caller: Caller, channel: Channel, memoryIds: string[]): Promise<Map<string, string>> {
+    if (!memoryIds.length || channel.kind === "public") return new Map();
+    const rows = await q.query<{ id: string; author: string | null }>(
+      `select m.id, case when m.file_id is not null then m.payload->'memory_file'->>'written_by'
+                         when m.owner_id <> $3 then p.display_name end as author
+       from memory_record m join principal p on p.id = m.owner_id
+       where m.tenant_id = $1 and m.id = any($2::uuid[])`,
+      [caller.tenantId, memoryIds, caller.personId],
+    );
+    return new Map(rows.flatMap((r) => {
+      const name = r.author?.trim();
+      return name && !looksLikeEmail(name) ? [[r.id, name] as const] : [];
+    }));
   }
 
   /**

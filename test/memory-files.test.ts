@@ -145,6 +145,9 @@ describe("mordant project, end to end, between two Mordants", () => {
     expect(git("status", "--porcelain")).toContain("?? .memory/");
     expect((await mordant("ana", "project", "publish", "Orchard")).out).toContain("Nothing new to write");
 
+    // Both Mordants here belong to one login, so give the file a writer that Ben's account does not share.
+    const pressFile = join(repo, ".memory", `${press.id}.md`);
+    writeFileSync(pressFile, readFileSync(pressFile, "utf8").replace(/^written_by: .*$/m, "written_by: Ana Ruiz"));
     expect(await mordant("ana", "project", "check")).toMatchObject({ code: 0 });
     git("add", "-A");
     git("commit", "-qm", "docs: add the orchard's memory");
@@ -162,6 +165,8 @@ describe("mordant project, end to end, between two Mordants", () => {
     const p = await prime("Who lifts the quillcider press?");
     expect(p.cued.text).toContain('source="imported" trust="t4_untrusted"');
     expect(p.cued.text).toContain('mind="project" mind_name="acme/orchard"');
+    expect(p.cued.text).toContain('by="person" author="Ana Ruiz" recorded=');
+    expect(p.cued.items.find((i) => i.content.includes("quillcider"))!.source.author).toBe("Ana Ruiz");
     expect(p.cued.text).toContain("The quillcider press needs two people to lift.");
     expect(p.cued.text).not.toContain("ana@example.com");
 

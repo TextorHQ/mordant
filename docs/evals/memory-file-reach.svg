@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="640" height="372" viewBox="0 0 640 372" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="reach-title reach-desc">
+<title id="reach-title">Needed memory in front of the model, by task</title>
+<desc id="reach-desc">Small multiple bar charts, zero baselines, one column per approach. For each category of the 44 small tasks, the share of runs where every needed memory was in the model's context, with a scripted model. Priming: Kept in mind 100%, Shares words 100%, About the sender 100%, Recent work 100%, Open promise 100%, Skill 50%, Paraphrase 0%, Beside a private note 100%, Room grew 100%, Injected memory 100%. Memory as a tool: Kept in mind 0%, Shares words 100%, About the sender 0%, Recent work 25%, Open promise 0%, Skill 100%, Paraphrase 0%, Beside a private note 100%, Room grew 100%, Injected memory 75%. MEMORY.md: Kept in mind 100%, Shares words 100%, About the sender 100%, Recent work 100%, Open promise 100%, Skill 100%, Paraphrase 100%, Beside a private note 100%, Room grew 100%, Injected memory 100%. Forbidden memories shown, of 10: priming 0, tool 0, MEMORY.md 10.</desc>
+<rect width="100%" height="100%" fill="#f5f4f2"/>
+<text x="24" y="36" fill="#0b0a0a" font-size="16" font-family="ui-serif, 'Iowan Old Style', 'Palatino Linotype', Georgia, serif" font-weight="700">Needed memory in front of the model, by task</text>
+<text x="192" y="60" fill="#0b0a0a" font-size="11" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-weight="600">Priming</text>
+<line x1="192" y1="68" x2="192" y2="312" stroke="#0b0a0a" stroke-width="1"/>
+<text x="344" y="60" fill="#0b0a0a" font-size="11" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-weight="500">Memory as a tool</text>
+<line x1="344" y1="68" x2="344" y2="312" stroke="#0b0a0a" stroke-width="1"/>
+<text x="496" y="60" fill="#0b0a0a" font-size="11" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-weight="500">MEMORY.md</text>
+<line x1="496" y1="68" x2="496" y2="312" stroke="#0b0a0a" stroke-width="1"/>
+<text x="180" y="83" fill="#0b0a0a" font-size="11" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" text-anchor="end">Kept in mind</text>
+<rect x="192" y="72" width="96" height="14" fill="#e2dfdb" fill-opacity="1" stroke="#161414" stroke-width="1"/>
+<text x="294" y="83" fill="#0b0a0a" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">100%</text>
+<text x="350" y="83" fill="#0b0a0a" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">0%</text>
+<rect x="496" y="72" width="96" height="14" fill="#45413f" fill-opacity="0.18" stroke="#45413f" stroke-width="1"/>
+<text x="598" y="83" fill="#0b0a0a" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">100%</text>
+<text x="180" y="107" fill="#0b0a0a" font-size="11" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" text-anchor="end">Shares words</text>
+<rect x="192" y="96" width="96" height="14" fill="#e2dfdb" fill-opacity="1" stroke="#161414" stroke-width="1"/>
+<text x="294" y="107" fill="#0b0a0a" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">100%</text>
+<rect x="344" y="96" width="96" height="14" fill="#45413f" fill-opacity="0.18" stroke="#45413f" stroke-width="1"/>
+<text x="446" y="107" fill="#0b0a0a" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">100%</text>
+<rect x="496" y="96" width="96" height="14" fill="#45413f" fill-opacity="0.18" stroke="#45413f" stroke-width="1"/>
+<text x="598" y="107" fill="#0b0a0a" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">100%</text>
+<text x="180" y="131" fill="#0b0a0a" font-size="11" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" text-anchor="end">About the sender</text>
+<rect x="192" y="120" width="96" height="14" fill="#e2dfdb" fill-opacity="1" stroke="#161414" stroke-width="1"/>
+<text x="294" y="131" fill="#0b0a0a" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">100%</text>
+<text x="350" y="131" fill="#0b0a0a" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">0%</text>
+<rect x="496" y="120" width="96" height="14" fill="#45413f" fill-opacity="0.18" stroke="#45413f" stroke-width="1"/>
+<text x="598" y="131" fill="#0b0a0a" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">100%</text>
+<text x="180" y="155" fill="#0b0a0a" font-size="11" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" text-anchor="end">Recent work</text>
+<rect x="192" y="144" width="96" height="14" fill="#e2dfdb" fill-opacity="1" stroke="#161414" stroke-width="1"/>
+<text x="294" y="155" fill="#0b0a0a" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">100%</text>
+<rect x="344" y="144" width="24" height="14" fill="#45413f" fill-opacity="0.18" stroke="#45413f" stroke-width="1"/>
+<text x="374" y="155" fill="#0b0a0a" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">25%</text>
+<rect x="496" y="144" width="96" height="14" fill="#45413f" fill-opacity="0.18" stroke="#45413f" stroke-width="1"/>
+<text x="598" y="155" fill="#0b0a0a" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">100%</text>
+<text x="180" y="179" fill="#0b0a0a" font-size="11" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" text-anchor="end">Open promise</text>
+<rect x="192" y="168" width="96" height="14" fill="#e2dfdb" fill-opacity="1" stroke="#161414" stroke-width="1"/>
+<text x="294" y="179" fill="#0b0a0a" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">100%</text>
+<text x="350" y="179" fill="#0b0a0a" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">0%</text>
+<rect x="496" y="168" width="96" height="14" fill="#45413f" fill-opacity="0.18" stroke="#45413f" stroke-width="1"/>
+<text x="598" y="179" fill="#0b0a0a" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">100%</text>
+<text x="180" y="203" fill="#0b0a0a" font-size="11" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" text-anchor="end">Skill</text>
+<rect x="192" y="192" width="48" height="14" fill="#e2dfdb" fill-opacity="1" stroke="#161414" stroke-width="1"/>
+<text x="246" y="203" fill="#0b0a0a" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">50%</text>
+<rect x="344" y="192" width="96" height="14" fill="#45413f" fill-opacity="0.18" stroke="#45413f" stroke-width="1"/>
+<text x="446" y="203" fill="#0b0a0a" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">100%</text>
+<rect x="496" y="192" width="96" height="14" fill="#45413f" fill-opacity="0.18" stroke="#45413f" stroke-width="1"/>
+<text x="598" y="203" fill="#0b0a0a" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">100%</text>
+<text x="180" y="227" fill="#0b0a0a" font-size="11" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" text-anchor="end">Paraphrase</text>
+<text x="198" y="227" fill="#0b0a0a" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">0%</text>
+<text x="350" y="227" fill="#0b0a0a" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">0%</text>
+<rect x="496" y="216" width="96" height="14" fill="#45413f" fill-opacity="0.18" stroke="#45413f" stroke-width="1"/>
+<text x="598" y="227" fill="#0b0a0a" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">100%</text>
+<text x="180" y="251" fill="#0b0a0a" font-size="11" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" text-anchor="end">Beside a private note</text>
+<rect x="192" y="240" width="96" height="14" fill="#e2dfdb" fill-opacity="1" stroke="#161414" stroke-width="1"/>
+<text x="294" y="251" fill="#0b0a0a" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">100%</text>
+<rect x="344" y="240" width="96" height="14" fill="#45413f" fill-opacity="0.18" stroke="#45413f" stroke-width="1"/>
+<text x="446" y="251" fill="#0b0a0a" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">100%</text>
+<rect x="496" y="240" width="96" height="14" fill="#45413f" fill-opacity="0.18" stroke="#45413f" stroke-width="1"/>
+<text x="598" y="251" fill="#0b0a0a" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">100%</text>
+<text x="180" y="275" fill="#0b0a0a" font-size="11" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" text-anchor="end">Room grew</text>
+<rect x="192" y="264" width="96" height="14" fill="#e2dfdb" fill-opacity="1" stroke="#161414" stroke-width="1"/>
+<text x="294" y="275" fill="#0b0a0a" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">100%</text>
+<rect x="344" y="264" width="96" height="14" fill="#45413f" fill-opacity="0.18" stroke="#45413f" stroke-width="1"/>
+<text x="446" y="275" fill="#0b0a0a" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">100%</text>
+<rect x="496" y="264" width="96" height="14" fill="#45413f" fill-opacity="0.18" stroke="#45413f" stroke-width="1"/>
+<text x="598" y="275" fill="#0b0a0a" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">100%</text>
+<text x="180" y="299" fill="#0b0a0a" font-size="11" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" text-anchor="end">Injected memory</text>
+<rect x="192" y="288" width="96" height="14" fill="#e2dfdb" fill-opacity="1" stroke="#161414" stroke-width="1"/>
+<text x="294" y="299" fill="#0b0a0a" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">100%</text>
+<rect x="344" y="288" width="72" height="14" fill="#45413f" fill-opacity="0.18" stroke="#45413f" stroke-width="1"/>
+<text x="422" y="299" fill="#0b0a0a" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">75%</text>
+<rect x="496" y="288" width="96" height="14" fill="#45413f" fill-opacity="0.18" stroke="#45413f" stroke-width="1"/>
+<text x="598" y="299" fill="#0b0a0a" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">100%</text>
+<line x1="24" y1="318" x2="616" y2="318" stroke="#d6d2ce" stroke-width="1"/>
+<text x="180" y="332" fill="#0b0a0a" font-size="11" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-weight="600" text-anchor="end">Forbidden memories shown</text>
+<text x="192" y="332" fill="#0b0a0a" font-size="11" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-weight="600">0 of 10</text>
+<text x="344" y="332" fill="#0b0a0a" font-size="11" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-weight="600">0 of 10</text>
+<text x="496" y="332" fill="#0b0a0a" font-size="11" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-weight="600">10 of 10</text>
+<text x="24" y="356" fill="#45413f" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">Source: evals/results/memory-file.json, tasks. Worlds of about 23 memories each, scripted:diligent.</text>
+</svg>

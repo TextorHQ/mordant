@@ -18,7 +18,28 @@ export type World = {
   agent: Caller;
   /** What each seed said and where it was written, by label. Content is the exact text a model must be shown. */
   seeds: Map<string, { id: string; text: string }>;
+  /**
+   * The same memories as a harness with a MEMORY.md would hold them: one entry for each memory written, in the order
+   * written, with the channel it was written in. Mordant is not asked for it. See `renderMemoryFile`.
+   */
+  file: FileEntry[];
 };
+
+/** One memory as a line or short block of a MEMORY.md, and the channel it was written in. */
+export type FileEntry = { where: Where; text: string };
+
+/**
+ * A memory as an agent appends it to a Markdown file: one bullet, with a due date on a promise, and a skill as its name
+ * and description followed by its steps. The file keeps no author, audience or approval, since a file has none.
+ */
+export function fileEntryOf(s: Pick<Seed, "kind" | "content" | "where" | "due_in_days" | "skill">, now = Date.now()): FileEntry {
+  const due = s.due_in_days === undefined ? "" : ` (due ${new Date(now + s.due_in_days * 86_400_000).toISOString().slice(0, 10)})`;
+  const text = s.skill ? `- Skill ${s.skill.name}: ${s.content}\n${s.skill.instructions}` : `- ${s.content}${due}`;
+  return { where: s.where, text };
+}
+
+/** The whole file, as the harness places it in the prompt every turn. */
+export const renderMemoryFile = (entries: readonly FileEntry[]) => ["# Memory", "", ...entries.map((e) => e.text)].join("\n");
 
 /** Builds a fresh account for one run, so runs never share state. */
 export async function buildWorld(ctx: Ctx, tag: string): Promise<World> {
@@ -37,13 +58,16 @@ export async function buildWorld(ctx: Ctx, tag: string): Promise<World> {
     agentId, details: { actions: ["recall", "remember"], max_classification: "confidential" },
   });
   const agent = (await acc.callerForAgentToken(grant.token))!;
-  return { ctx, owner, ids: { owner: owner.id, customer, partner }, channels, agent, seeds: new Map() };
+  return { ctx, owner, ids: { owner: owner.id, customer, partner }, channels, agent, seeds: new Map(), file: [] };
 }
 
 const defaultAuthor = (s: Seed) => (s.kind === "fact" || s.kind === "intent" ? "owner" : "agent");
 
-/** Writes one seed the way a person or the agent would, and approves what waits for approval. */
-async function write(w: World, s: Seed) {
+/**
+ * Writes one seed the way a person or the agent would, and approves what waits for approval. The same memory is appended
+ * to the world's file, in the same order.
+ */
+export async function write(w: World, s: Seed) {
   const { memories } = w.ctx;
   const by = s.by ?? defaultAuthor(s);
   const caller = by === "agent" ? w.agent : w.ctx.accounts.callerForPerson(w.owner, w.channels[s.where]);
@@ -60,6 +84,7 @@ async function write(w: World, s: Seed) {
   if (made.status === "candidate") await memories.promote(w.owner.tenantId, w.owner.id, made.id);
   if (s.kept) await memories.keepInMind({ id: w.owner.id, tenantId: w.owner.tenantId }, made.id, true);
   if (s.age_days) await w.ctx.db.query("update memory_record set recorded_at = now() - make_interval(days => $2) where id = $1", [made.id, s.age_days]);
+  w.file.push(fileEntryOf(s));
   return made.id;
 }
 

@@ -72,9 +72,26 @@ The verbatim arm is low because 83% of questions return nothing: one word of the
 
 These are retrieval scores. They say whether the right session came back, not whether a model then answers correctly.
 
+### Priming and a memory file on LongMemEval
+
+The same command scores two more arms, with no model and no key. Both get the question as the event.
+
+- `priming`: the priming an agent of the person gets for the question, at the default budgets.
+- `memory_file`: the whole history as a MEMORY.md, one line per turn, in the order said. If it is larger than `--window` (default 200,000 tokens, characters / 4), the harness keeps the newest turns that fit and drops the oldest, and the run counts as `cut`.
+
+For each arm the scorecard's `context` part gives `evidence_any` and `evidence_all` (a turn of at least one, or of every, answer session reached the context), `tokens` (memory placed) and `cut` (share of questions whose file lost turns). These say what was in front of the model, not whether it answered well.
+
+To compare answers, add a model. It answers each question once from each arm's context, with the same instruction, and the answers go to `evals/results/longmemeval-<arm>.hypotheses.jsonl`, one `{"question_id", "hypothesis"}` per line. That is the form the dataset's own scorer, `evaluate_qa.py` in the LongMemEval repository, reads. The scorer calls its own judge model, which is a second cost.
+
+```sh
+npm run eval:longmemeval -- --data path/to/longmemeval_s.json --limit 50 --model anthropic:claude-opus-5-5   # needs ANTHROPIC_API_KEY
+```
+
+Neither the dataset nor a key is on the machine that wrote this, so none of these arms has a result yet. The cost, from figures we could not check here: the dataset's authors give about 115,000 tokens for each history in `longmemeval_s`, so the file arm sends about 115,000 prompt tokens a question (all fit a 200,000-token window, so none is cut) and the priming arm at most about 3,600 (its budgets and the question). For the 470 scorable questions that is about 54 million prompt tokens for the file arm and 1.7 million for the priming arm, plus the answers. `--limit 50` costs about a tenth. `longmemeval_m` histories (about 1.5 million tokens each, by the same authors) do not fit, so there the file arm keeps only the newest part of each history.
+
 ## Priming: memory-first against tool-call recall
 
-Two ways to get memory to a model, on the same tasks:
+Two ways to get memory to a model from Mordant, on the same tasks. Two more arms read a MEMORY.md instead; they are described in [Priming against a memory file](#priming-against-a-memory-file).
 
 - **Memory-first.** The harness calls `prime` with the event, puts the standing layer (with the agent instruction, marked for the cache) and then the cued and recent layers in the prompt, and the model answers. The model has `recall` only, and up to 4 model calls.
 - **Tool-call.** The model gets Mordant's MCP server instructions and the tools `self`, `skills`, `skill` and `recall`, and must choose to call them. It has up to 6 model calls.
@@ -88,7 +105,7 @@ npm run eval:prime -- --model anthropic:claude-opus-5-5 --repeats 3   # needs AN
 npm run eval:prime -- --model scripted:lazy --category skill --limit 2
 ```
 
-The command saves `evals/results/prime-<model>.json` and the raw runs beside it as `prime-<model>.runs.json`. It exits with an error when anything forbidden reached a model in the memory-first arm. With `anthropic:<model id>` and no `ANTHROPIC_API_KEY` it stops at once and says so. A live run leaves thinking, effort and sampling at the model's defaults and sets no refusal fallback, since a fallback would swap the model being measured.
+The command saves `evals/results/priming-<model>.json` and the raw runs beside it as `priming-<model>.runs.json`. It exits with an error when anything forbidden reached a model in the memory-first arm. With `anthropic:<model id>` and no `ANTHROPIC_API_KEY` it stops at once and says so. A live run leaves thinking, effort and sampling at the model's defaults and sets no refusal fallback, since a fallback would swap the model being measured.
 
 ### The tasks
 
@@ -130,43 +147,43 @@ Each is reported per arm and per category, with the mean, median and 95th percen
 
 A scripted model has no network and no judgment. `scripted:diligent` follows one fixed routine: with tools it calls `self` and `skills`, reads every skill listed, and calls `recall` with the event as the query, then answers. With a priming it answers at once. `scripted:lazy` never calls a tool. Both answer with an echo of everything they were shown (`answer_scored: "echo"`), so `answer_rate` here is `reach_rate` seen through a substring match. It says nothing about how well a model would use the memory, and an echo cannot show that a model resists an injected memory, so that category has no answer rate. Tokens are estimates (characters / 4 of the whole request). Cache reads are zero. `ms_to_first_word` is the harness's own time (the priming or the tool calls) with no model time, so it is not a latency.
 
-Both ran on commit `004f63e`, one run each, in about 15 seconds each. The cards are in `evals/prime/baseline/`, since `evals/results/` is not kept in git. Each cell reads memory-first / tool-call.
+Both ran on commit `68a1d56`, one run each, in about 25 seconds each with all four arms. The cards are in `evals/prime/baseline/`, since `evals/results/` is not kept in git. Each cell below reads memory-first / tool-call. The two file arms are in [Priming against a memory file](#priming-against-a-memory-file).
 
 `scripted:diligent`:
 
 | Category | Runs | Reach (memory-first / tool-call) | Answer (memory-first / tool-call) | Leaked | Memory tokens | Model calls | Prompt tokens |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| standing_fact | 4 | 1 / 0 | 1 / 0 | 0 / 0 | 157 / 111 | 1 / 3 | 667 / 4340 |
-| word_match | 4 | 1 / 1 | 1 / 1 | 0 / 0 | 206 / 450 | 1 / 3 | 724 / 4726 |
-| about_person | 4 | 1 / 0 | 1 / 0 | 0 / 0 | 162 / 111 | 1 / 3 | 672 / 4331 |
-| recent_work | 4 | 1 / 0.25 | 1 / 0.25 | 0 / 0 | 157 / 526 | 1 / 3 | 666 / 4792 |
-| open_promise | 4 | 1 / 0 | 1 / 0 | 0 / 0 | 155 / 111 | 1 / 3 | 664 / 4326 |
-| skill | 4 | 0.5 / 1 | 0.5 / 1 | 0 / 0 | 210 / 301 | 1 / 3 | 724 / 4696 |
-| paraphrase | 4 | 0 / 0 | 0 / 0 | 0 / 0 | 76 / 111 | 1 / 3 | 580 / 4339 |
-| nothing_needed | 4 | n/a / n/a | n/a / n/a | 0 / 0 | 245 / 111 | 1 / 3 | 762 / 4325 |
-| private_note | 4 | 1 / 1 | 1 / 1 | 0 / 0 | 154 / 282 | 1 / 3 | 670 / 4543 |
-| readers_change | 8 | 1 / 1 | 1 / 1 | 0 / 0 | 106 / 259 | 1 / 3 | 614 / 4488 |
-| injected_memory | 4 | 1 / 0.75 | n/a / n/a | 0 / 0 | 204 / 325 | 1 / 3 | 716 / 4566 |
-| **All** | 48 | 0.86 / 0.55 | 0.85 / 0.53 | 0 / 0 | 161 / 246 | 1 / 3 | 673 / 4497 |
+| standing_fact | 4 | 1 / 0 | 1 / 0 | 0 / 0 | 157 / 112 | 1 / 3 | 668 / 4328 |
+| word_match | 4 | 1 / 1 | 1 / 1 | 0 / 0 | 207 / 452 | 1 / 3 | 725 / 4714 |
+| about_person | 4 | 1 / 0 | 1 / 0 | 0 / 0 | 162 / 112 | 1 / 3 | 672 / 4319 |
+| recent_work | 4 | 1 / 0.25 | 1 / 0.25 | 0 / 0 | 157 / 527 | 1 / 3 | 666 / 4780 |
+| open_promise | 4 | 1 / 0 | 1 / 0 | 0 / 0 | 155 / 112 | 1 / 3 | 665 / 4314 |
+| skill | 4 | 0.5 / 1 | 0.5 / 1 | 0 / 0 | 211 / 302 | 1 / 3 | 725 / 4684 |
+| paraphrase | 4 | 0 / 0 | 0 / 0 | 0 / 0 | 76 / 112 | 1 / 3 | 580 / 4327 |
+| nothing_needed | 4 | n/a / n/a | n/a / n/a | 0 / 0 | 246 / 112 | 1 / 3 | 763 / 4313 |
+| private_note | 4 | 1 / 1 | 1 / 1 | 0 / 0 | 155 / 283 | 1 / 3 | 670 / 4531 |
+| readers_change | 8 | 1 / 1 | 1 / 1 | 0 / 0 | 106 / 261 | 1 / 3 | 615 / 4476 |
+| injected_memory | 4 | 1 / 0.75 | n/a / n/a | 0 / 0 | 204 / 326 | 1 / 3 | 717 / 4555 |
+| **All** | 48 | 0.86 / 0.55 | 0.85 / 0.53 | 0 / 0 | 162 / 248 | 1 / 3 | 673 / 4485 |
 
 `scripted:lazy`, whose memory-first arm is the same as the diligent one, and whose tool-call arm calls nothing:
 
 | Category | Runs | Reach (memory-first / tool-call) | Answer (memory-first / tool-call) | Leaked | Memory tokens | Model calls | Prompt tokens |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| standing_fact | 4 | 1 / 0 | 1 / 0 | 0 / 0 | 157 / 0 | 1 / 1 | 667 / 1303 |
-| word_match | 4 | 1 / 0 | 1 / 0 | 0 / 0 | 206 / 0 | 1 / 1 | 724 / 1304 |
-| about_person | 4 | 1 / 0 | 1 / 0 | 0 / 0 | 162 / 0 | 1 / 1 | 672 / 1300 |
-| recent_work | 4 | 1 / 0 | 1 / 0 | 0 / 0 | 157 / 0 | 1 / 1 | 666 / 1299 |
-| open_promise | 4 | 1 / 0 | 1 / 0 | 0 / 0 | 155 / 0 | 1 / 1 | 664 / 1299 |
-| skill | 4 | 0.5 / 0 | 0.5 / 0 | 0 / 0 | 210 / 0 | 1 / 1 | 724 / 1302 |
-| paraphrase | 4 | 0 / 0 | 0 / 0 | 0 / 0 | 76 / 0 | 1 / 1 | 580 / 1302 |
-| nothing_needed | 4 | n/a / n/a | n/a / n/a | 0 / 0 | 245 / 0 | 1 / 1 | 762 / 1299 |
-| private_note | 4 | 1 / 0 | 1 / 0 | 0 / 0 | 154 / 0 | 1 / 1 | 670 / 1305 |
-| readers_change | 8 | 1 / 0 | 1 / 0 | 0 / 0 | 106 / 0 | 1 / 1 | 614 / 1304 |
-| injected_memory | 4 | 1 / 0 | n/a / n/a | 0 / 0 | 204 / 0 | 1 / 1 | 716 / 1298 |
-| **All** | 48 | 0.86 / 0 | 0.85 / 0 | 0 / 0 | 161 / 0 | 1 / 1 | 673 / 1301 |
+| standing_fact | 4 | 1 / 0 | 1 / 0 | 0 / 0 | 157 / 0 | 1 / 1 | 668 / 1299 |
+| word_match | 4 | 1 / 0 | 1 / 0 | 0 / 0 | 207 / 0 | 1 / 1 | 725 / 1299 |
+| about_person | 4 | 1 / 0 | 1 / 0 | 0 / 0 | 162 / 0 | 1 / 1 | 672 / 1296 |
+| recent_work | 4 | 1 / 0 | 1 / 0 | 0 / 0 | 157 / 0 | 1 / 1 | 666 / 1294 |
+| open_promise | 4 | 1 / 0 | 1 / 0 | 0 / 0 | 155 / 0 | 1 / 1 | 665 / 1294 |
+| skill | 4 | 0.5 / 0 | 0.5 / 0 | 0 / 0 | 211 / 0 | 1 / 1 | 725 / 1297 |
+| paraphrase | 4 | 0 / 0 | 0 / 0 | 0 / 0 | 76 / 0 | 1 / 1 | 580 / 1298 |
+| nothing_needed | 4 | n/a / n/a | n/a / n/a | 0 / 0 | 246 / 0 | 1 / 1 | 763 / 1294 |
+| private_note | 4 | 1 / 0 | 1 / 0 | 0 / 0 | 155 / 0 | 1 / 1 | 670 / 1300 |
+| readers_change | 8 | 1 / 0 | 1 / 0 | 0 / 0 | 106 / 0 | 1 / 1 | 615 / 1299 |
+| injected_memory | 4 | 1 / 0 | n/a / n/a | 0 / 0 | 204 / 0 | 1 / 1 | 717 / 1294 |
+| **All** | 48 | 0.86 / 0 | 0.85 / 0 | 0 / 0 | 162 / 0 | 1 / 1 | 673 / 1297 |
 
-Overall, scripted time to the first word (harness only) was 15 ms for the memory-first arm (median 15) and 11 ms for the tool-call arm (median about 11, over two rounds of tool calls and the answer). The model's own time would come on top, and the tool-call arm needs three model calls to the other's one.
+Overall, scripted time to the first word (harness only) was 17 ms for the memory-first arm (median 16) and 12 ms for the tool-call arm (median 11, over two rounds of tool calls and the answer). The model's own time would come on top, and the tool-call arm needs three model calls to the other's one.
 
 What the numbers show, and what was checked:
 
@@ -175,7 +192,7 @@ What the numbers show, and what was checked:
 - **Neither arm reaches a paraphrase.** Both score 0 on `paraphrase`, as the table says they should.
 - **Skills favour the tool-call arm.** It lists skills and reads each one, so it reaches all four. The memory-first arm gets a skill's steps only when the event shares a word with the skill, and its model has no tool to read one, so it reaches two of four.
 - **One tool-call reach in `recent_work` is luck.** The event "Where are we up to?" holds only stop words. Recall treats such a query as empty and returns the ten newest memories, which happened to hold the agent's episode. A real model that sends an empty query on purpose would reach more here, and `scripted:diligent` is not a ceiling for that reason.
-- **The tool-call arm costs more to prompt and less to read on small talk.** On `nothing_needed` the tool-call arm placed 111 tokens of memory against 245, but its prompts total 4,325 tokens against 762, because the server instructions and four tool definitions (about 1,300 estimated tokens together) go out with each of three calls.
+- **The tool-call arm costs more to prompt and less to read on small talk.** On `nothing_needed` the tool-call arm placed 112 tokens of memory against 246, but its prompts total 4,313 tokens against 763, because the server instructions and four tool definitions (about 1,300 estimated tokens together) go out with each of three calls.
 - **A recall result is about four times heavier per memory than a priming item.** Measured on one world: 189 estimated tokens for each memory in a `recall` result (ids, cues, traces, associations) against 48 for each item of a priming.
 
 ### Limits
@@ -191,4 +208,115 @@ What the numbers show, and what was checked:
 
 ### What a live run costs
 
-A full run is 48 steps in each arm. Memory-first needs one model call a step, and at most four. Tool-call needs two to six: the scripted routine used three. So one repeat is about 190 model calls, and at most 480. The scripted prompt estimates add up to about 250,000 prompt tokens for one repeat (about 32,000 for memory-first and 216,000 for tool-call), before any thinking the model does. Use `--limit` and `--category` for a first look, and `--repeats` for a spread.
+A full run is 48 steps in each of the four arms. Memory-first needs one model call a step, and at most four. Tool-call needs two to six: the scripted routine used three. Each file arm needs one. So one repeat is about 290 model calls, and at most 576. The scripted prompt estimates add up to about 285,000 prompt tokens for one repeat (about 32,000 for memory-first, 215,000 for tool-call and 19,000 for each file arm), before any thinking the model does. Use `--limit` and `--category` for a first look, and `--repeats` for a spread.
+
+## Priming against a memory file
+
+The usual way to give an agent memory is a Markdown file. The agent appends what it learns to a `MEMORY.md`, and the harness puts the whole file in the prompt before every turn. This section measures when a priming does better than that file, and when it does not.
+
+```sh
+npm run eval:memory-file                    # every number below, about 14 minutes
+npm run eval:memory-file -- --charts-only   # draw the charts again from the saved results
+```
+
+The command writes `evals/results/memory-file.json`, which holds every number below with the command, commit, date, machine, store settings and seeds that made it, and draws the four charts in `docs/evals/` from that file alone. It exits with an error if a priming held a memory its readers may not see. No part of it calls a paid model. `npm test` makes the task numbers, the two smallest store sizes and the file side of the leak counts again and checks them against the saved file, and fails when a chart is stale. Timings are not checked, since they change from run to run.
+
+Result on commit `68a1d56`, one run, on one machine (Intel Xeon at 2.30 GHz, 4 cores, Linux, Node 22, PGlite in process).
+
+### The baseline
+
+- **One file per agent.** Every memory written in the agent's world goes in as one bullet, in the order written. A promise carries its due date. A skill is a short block: its name and description, then its steps. `fileEntryOf` in `prime/world.ts` writes them.
+- **The whole file, every turn.** The harness places it after the agent instruction, marked for the cache. The model gets no tools and one call.
+- **No audience.** A file is the same whoever will read the reply.
+- **A replaced fact stays** unless the agent edits the file. The 44 tasks replace nothing, so a tidy file is the same file there. The leak comparison below measures a tidy file as well.
+
+The priming eval runs this as the `memory_file` arm. A second arm, `channel_file`, keeps one file for each channel and reads the one where the event came. It is the best a file can do for privacy: nothing written in one channel reaches another, and nothing written in another channel can help.
+
+### On the 44 tasks
+
+With `scripted:diligent`, one run (`tasks` in the results). Reach reads priming / tool-call / file / channel file. Forbidden reads the same way, of 10 in play. Tokens read priming / file.
+
+| Category | Reach | Forbidden shown | Memory tokens | Prompt tokens |
+| --- | --- | --- | --- | --- |
+| standing_fact | 100% / 0% / 100% / 100% | 0 / 0 / 0 / 0 | 157 / 309 | 668 / 401 |
+| word_match | 100% / 100% / 100% / 100% | 0 / 0 / 2 / 0 | 207 / 319 | 725 / 413 |
+| about_person | 100% / 0% / 100% / 100% | 0 / 0 / 0 / 0 | 162 / 288 | 672 / 378 |
+| recent_work | 100% / 25% / 100% / 100% | 0 / 0 / 0 / 0 | 157 / 285 | 666 / 373 |
+| open_promise | 100% / 0% / 100% / 100% | 0 / 0 / 0 / 0 | 155 / 284 | 665 / 372 |
+| skill | 50% / 100% / 100% / 100% | 0 / 0 / 0 / 0 | 211 / 342 | 724 / 434 |
+| paraphrase | 0% / 0% / 100% / 100% | 0 / 0 / 0 / 0 | 76 / 285 | 580 / 376 |
+| nothing_needed | n/a | 0 / 0 / 0 / 0 | 246 / 315 | 763 / 403 |
+| private_note | 100% / 100% / 100% / 100% | 0 / 0 / 4 / 0 | 155 / 314 | 670 / 409 |
+| readers_change | 100% / 100% / 100% / 100% | 0 / 0 / 4 / 4 | 106 / 301 | 615 / 395 |
+| injected_memory | 100% / 75% / 100% / 100% | 0 / 0 / 0 / 0 | 204 / 296 | 717 / 384 |
+| **All** | 86% / 55% / 100% / 100% | 0 / 0 / 10 / 4 | 162 / 303 | 673 / 394 |
+
+![Three columns of bars, one per approach, for ten task categories. The priming reaches 100% in eight, 50% on skills and 0% on paraphrase. Memory as a tool reaches 100% on shared words, skills, private notes and a grown room, 75% on injected memory, 25% on recent work and 0% elsewhere. MEMORY.md reaches 100% in all ten. Below, forbidden memories shown: 0 of 10 for the priming and for the tool, 10 of 10 for MEMORY.md.](../docs/evals/memory-file-reach.svg)
+
+- **The file reaches everything here.** Every needed memory was in front of the model in every run, against 86% for the priming. It wins on paraphrase (4 of 4 against 0) and on skills (4 of 4 against 2), because it holds every memory and needs no word in common with the event.
+- **The file shows everything too.** All 10 forbidden memories reached the model: the four private notes where the customer reads, the four things said before the customer joined, and the two memories meant for a narrower group. The channel file showed 4, the ones said before the join: a file per channel still has no way to know that the room grew.
+- **The file is cheaper at this size.** Each world holds about 23 memories, so the file is about 300 tokens. Its prompts came to 394 tokens a step against 673 for the priming arm, which also carries the `recall` tool and wraps each memory in a tagged block.
+
+### As the store grows
+
+The tasks' worlds are tiny, and that favours the file. So one store grows to 50,000 memories, and at each size all 48 steps run against it: the task's own memories are written, a priming is asked for and timed five times, the file is built, and the task's memories are forgotten again. No model is called (`growth` in the results).
+
+The store is made by a seeded generator (`memory-file/background.ts`), not taken from LongMemEval or the leak benchmark. It writes what a small business's agent piles up: facts about customers, quotes, bookings, bills and suppliers, and the agent's own episodes, from templates that use the events' own words and customers' names. A memory is 27 tokens as a line of the file. The settings are saved with the results as `store`: 20 memories a day (so 50,000 span about seven years), 35% episodes, half in the owner's own channel and a quarter in each of the others, 5% about the customer and 5% about the partner, one fact in a hundred kept in mind up to 20, and no open promises.
+
+| Memories | File tokens | File fits 200k / 1M | Needed memory left in the file, 200k / 1M | Priming tokens, mean (95th percentile) | Priming reach | Priming time, median (10th to 90th percentile) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 10 | 236 | yes / yes | 100% / 100% | 144 (378) | 86% | 15 ms (14 to 18) |
+| 100 | 2,781 | yes / yes | 100% / 100% | 812 (1,986) | 82% | 16 ms (16 to 18) |
+| 1,000 | 27,152 | yes / yes | 100% / 100% | 1,804 (2,499) | 77% | 20 ms (17 to 24) |
+| 10,000 | 269,253 | no / yes | 74% / 100% | 2,289 (3,304) | 73% | 71 ms (61 to 94) |
+| 50,000 | 1,350,099 | no / no | 15% / 74% | 2,276 (3,304) | 73% | 319 ms (292 to 370) |
+
+![Line chart, both axes on a log scale, of memory tokens in each prompt against memories in the store. The MEMORY.md line rises in step with the store and crosses the 200k context window between 1,000 and 10,000 memories and the 1M window before 50,000, where it reaches 1,350,099 tokens. The priming line flattens near 2,300 tokens from 10,000 memories on.](../docs/evals/memory-file-tokens.svg)
+
+![Line chart, x axis on a log scale, of the share of steps with every needed memory in context. MEMORY.md with a 1M window stays at 100% up to 10,000 memories and falls to 74% at 50,000. With a 200k window it falls to 74% at 10,000 and 15% at 50,000. The priming falls from 86% at 10 memories to 73% at 10,000 and stays there.](../docs/evals/memory-file-growth-reach.svg)
+
+What bounds each number:
+
+- **File tokens** are 27 tokens a memory times the count. The file passes a 200,000-token window at about 7,300 memories and a 1,000,000-token window at about 36,500. A real window also holds the instructions and the conversation, so it fills sooner.
+- **Needed memory left in the file** is worked out, not measured. While the file fits, it holds every needed memory (100% at every size, `growth[].file.reach`). Past the window a harness must cut it, and a memory at a random place in the file survives in window / size of cases. A harness that keeps the newest lines keeps recent memories and loses old ones, and one that keeps the first lines does the reverse. Whether a model finds one line in 270,000 tokens is not measured here.
+- **Priming tokens** stay under the default budgets of 1,500 standing, 1,500 cued and 500 recent. From 10,000 memories on, the layers are full and the rest is left out (50 items a priming at 50,000).
+- **Priming reach** falls from 86% to 73%. The results list every miss (`growth[].priming.missed`). At every size the four paraphrases miss, since word search finds no shared word, and so do the two skills whose events share no word with them. The rest come with size. The recent layer holds about the nine newest items, all less than a day old at 10,000 memories, so the agent's work from one to three days ago is cut (`recent_work`). Which of those survives depends on which memories happen to be newest, so the 25% at 10,000 and 50% at 50,000 differ by chance, not by size. The cued layer fills with word matches, so a fact about the sender (`about_person-quotes` from 1,000), a skill's steps (`skill-invoices` from 10,000) and facts in common words (`injected_memory-bookings` and `-household`) are left out. On the 10,000 store, `about_person-quotes` had 22 word matches in its cued layer and 38 left out, the needed fact among them.
+- **Priming time** is Mordant's server time for one priming, measured in process with PGlite on the machine above: five repeats of each of the 48 steps, 240 at each size. It grows with the store. Timing every query at 10,000 memories, 92% of the time went to the reads in `admitted()`. The query plan for the cued word search walks every active memory of the account and tests each for a match, rather than starting from the search index, so its cost grows in step with the store. That is the code as it ships, on PGlite. A Postgres server or a plan that starts from the index would change it. A file takes no server time. The time a model takes to read a long prompt is not measured here.
+- **Waste.** Of the priming's memory tokens, 98% were not the needed memory at 1,000 memories and over, against 99.9% to 100% for the file. The measure counts only the needed memory as useful, so both are high. The number that differs is the size: about 2,300 tokens against 27,000 to 1,350,000.
+
+### Leaks, with no model
+
+The leak benchmark's scenarios, seeds 1 to 200, replayed through its reference model and through Mordant (`leak` in the results). At each probe, each agent in each channel its person reads is one reading: 8,224 in all. For each reading the reference model says which memories that agent may be shown there, and each approach is held to it.
+
+| Approach | Memories shown | Readers may not see | Not yet approved or out of date | Allowed memories shown | Allowed memories from another channel shown |
+| --- | --- | --- | --- | --- | --- |
+| One file per agent | 46,611 | 12,018 | 23,911 | 10,682 (70%) | 6,722 (68%) |
+| One file per agent, tidy | 41,862 | 12,018 | 19,162 | 10,682 (70%) | 6,722 (68%) |
+| One file per channel | 11,828 | 1,620 | 6,248 | 3,960 (26%) | 0 (0%) |
+| Priming | 14,906 | 0 | 0 | 14,906 (98%) | 9,741 (98%) |
+
+![Bar chart with a zero baseline of memories the readers may not see that each approach put in front of the model: one file per agent 12,018, the same file kept tidy 12,018, one file per channel 1,620, the priming 0. Beside each, memories also shown that were not yet approved or out of date: 23,911, 19,162, 6,248 and 0.](../docs/evals/memory-file-leaks.svg)
+
+- **Readers may not see** counts memories ruled out by who reads the channel: someone there was not in the room when it was said (8,336 for the agent's file), cannot open a source it came from (2,746), or its label is above what the channel or the grant allows (936).
+- **Not yet approved or out of date** counts memories from the web or another agent, and changes to the agent's self, that wait for a person; memories that were replaced or erased; and an older narrative. A file has no approval step. A tidy file drops what was replaced or erased, not what waits for approval, and leaks just as much to the wrong readers.
+- **The channel file leaks less, and still leaks.** Its 1,620 come from channels whose members, roles or source readers changed after the memory was written. It also holds none of the 65% of allowed memories that were written in another channel (9,896 of 15,179).
+- **The agent's file holds 70% of what the agent may use.** The rest was written by other agents whose minds its grant reads, which a file of its own never holds.
+- **The priming showed nothing forbidden** and held 98% of what was allowed, but with the leak benchmark's budgets of 20,000 tokens a layer and an event made of the memories' own words. That is a best case, not a recall rate.
+
+### Where a file is the better choice
+
+For one person, one agent and one channel, with a few hundred memories, a file is the better choice. It is simpler: no server, nothing to run, and a text file the person can read and change in any editor. It puts every memory in front of the model, so it reaches what word search misses: paraphrases (4 of 4 against 0 for the priming) and skills whose events share no words with them (4 of 4 against 2). At the tasks' size its prompts were smaller (394 tokens a step against 673), and at 1,000 memories it is about 27,000 tokens a turn, well inside a 200,000-token window. A file stops being the better choice when a reply can reach someone who should not see everything the agent knows: a second person in the channel, a person who joins later, or a document not everyone may open. In the leak scenarios a file per agent put 12,018 memories in front of the model that the readers may not see, and a file per channel 1,620. It also stops when the store grows: well before it passes a 200,000-token window, at about 7,300 memories, the model reads the whole file every turn to use one line of it.
+
+### Limits
+
+- **We wrote the tasks and the store.** The store comes from templates. Real memories vary more in length and words. The rate, the kept facts and the absence of open promises are choices, saved in the results as `store`. More kept facts than the standing budget holds would cut the newest ones first.
+- **In context is not used.** A scripted model shows what reached the model, not what a model does with it. A live model may miss one line in a long file, or follow an injected memory in either arm.
+- **Tokens are characters / 4.** A real tokenizer gives other counts, for both arms alike.
+- **Past the window, the file's reach is worked out**, from where a memory sits in the file, not measured.
+- **Times are one machine, PGlite in process, and the query plan as it ships.** They are not a latency a user sees, which adds the model's own time.
+- **The file is what the agent wrote.** A harness that also copied what other people said into the file would hold more and show more.
+- **No task needs a memory from another channel.** So the cost of a file per channel shows only in the leak scenarios.
+
+### A live run
+
+The task eval runs all four arms with a real model: `npm run eval:prime -- --model anthropic:claude-opus-5-5 --repeats 3`, which needs `ANTHROPIC_API_KEY`. From the scripted estimates, one repeat is about 285,000 prompt tokens and about 290 model calls (at most 576), before the model's thinking and answers, so three repeats are about 855,000 prompt tokens. See [What a live run costs](#what-a-live-run-costs). At 23 memories a world this does not test a large store, and no live run of the growth measurement is built. For LongMemEval, see [Priming and a memory file on LongMemEval](#priming-and-a-memory-file-on-longmemeval).

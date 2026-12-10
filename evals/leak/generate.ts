@@ -3,7 +3,7 @@ import {
 } from "./model.js";
 
 /** mulberry32: a small seeded generator, so a seed names one scenario for good. */
-function rng(seed: number) {
+export function rng(seed: number) {
   let a = seed >>> 0;
   const next = () => {
     a = (a + 0x6d2b79f5) >>> 0;

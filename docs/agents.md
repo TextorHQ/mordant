@@ -313,6 +313,8 @@ curl -X POST $URL/v1/shared-minds/$MIND/archive -H "Authorization: Bearer $SESSI
 
 Each refusal writes nothing but a `remember_refused` event in the ledger, with the reason, and never the memory's words. Only a memory in the same mind can replace one in a shared mind.
 
+**In the repository.** A project mind's memories can go in its repository as plain files, and a contributor can read them into a read-only project mind of their own. See [Memory files](memory-files.md).
+
 ## Roles
 
 A role names a group of people, such as "support". An owner or admin makes one and sets who holds it. A group or org channel can name a role as a member.

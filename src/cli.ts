@@ -11,6 +11,7 @@ import { CLIENTS, connectClient, launchFor, serverName } from "./local/connect.j
 import { demo } from "./local/demo.js";
 import { addMemory, memories, memory, readRecord, useMemory } from "./local/home.js";
 import { claudeDirs, ingestClaude } from "./local/ingest.js";
+import { check, publish, read, repoRoot } from "./local/project.js";
 import { serveStdio } from "./local/stdio.js";
 import { startServer } from "./serve.js";
 import { verifyLedger } from "./services/ledger.js";
@@ -29,6 +30,11 @@ On your own machine:
   stop                            Stop the background server
   serve                           Run in the foreground, for an app that starts Mordant as its child (docs/child-process.md)
   mcp <agent>                     Speak MCP on stdin and stdout. Agent apps run this; you don't need to
+
+A project's memory in its repository (docs/memory-files.md), run inside the repository:
+  project publish <mind>          Write the project mind's memories that are not in .memory/ yet. Commits nothing
+  project read                    Read .memory/ into a read-only mind of its own here. Only for a repository you trust
+  project check                   Check .memory/ with no server, for CI. Fails on a broken file, passes with warnings
 
 More than one memory (each has its own data, server and agents):
   memories                        List them
@@ -144,6 +150,17 @@ const commands: Record<string, () => Promise<void>> = {
   demo: async () => {
     await demo(await ownerApi(mem()));
     console.log("\nRun `mordant open` to walk through this mind in the browser.");
+  },
+  project: async () => {
+    const say = (line: string) => console.log(line);
+    if (arg === "check") {
+      if (!check(repoRoot(), say)) process.exitCode = 1;
+    } else if (arg === "publish") {
+      if (!rest[0]) throw new Error("Name the project mind, as in `mordant project publish Orchard`.");
+      await publish(await ownerApi(mem()), repoRoot(), rest[0], say);
+    } else if (arg === "read") {
+      await read(await ownerApi(mem()), repoRoot(), say);
+    } else throw new Error("Say what to do: `mordant project publish <mind>`, `mordant project read` or `mordant project check`.");
   },
   mcp: async () => {
     if (!arg) throw new Error("Name the agent, as in `mordant mcp claude-desktop`. `mordant connect` writes this for you.");

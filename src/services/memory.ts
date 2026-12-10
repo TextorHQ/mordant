@@ -371,6 +371,15 @@ function fillBudget(items: PrimingItem[], budget: number, stopAtFirstMiss: boole
 const DAY = 86_400_000;
 const STANDING_ORDER = ["trait", "adaptation", "narrative", "skill", "fact"];
 const byTime = (a: RecalledMemory, b: RecalledMemory) => new Date(a.recorded_at).getTime() - new Date(b.recorded_at).getTime() || (a.id < b.id ? -1 : 1);
+/** The cued layer's reasons, in order. The first of each comes before the rest of any, so no one reason fills the layer. */
+const CUED_ORDER: PrimingItem["why"][][] = [["matches_event"], ["skill_instructions"], ["about_these_people", "open_promise"], ["associated"]];
+
+/** The first of each list, then the second of each, and so on. */
+function takeTurns<T>(lists: T[][]): T[] {
+  const out: T[] = [];
+  for (let i = 0; i < Math.max(0, ...lists.map((l) => l.length)); i++) for (const l of lists) if (i < l.length) out.push(l[i]!);
+  return out;
+}
 
 /** A ramble cut into passages short enough to search with: whole sentences, at most twelve. */
 export function passages(text: string): string[] {
@@ -775,15 +784,25 @@ export class Memories {
     const kinds = (opts.kinds ?? allowed).filter((k) => allowed.includes(k));
     const publicOnly = channel.kind === "public";
     const maxRank = publicOnly ? 0 : classificationRank(caller.details.max_classification);
+    const search = opts.query.trim() !== "";
     return q.query<RecalledMemory>(
       `with viewers as (select unnest($3::uuid[]) as pid),
-            tsq as (${anyWord(4)})
+            tsq as (${anyWord(4)})${search ? `,
+            -- What the words match, found from the search indexes: each memory once, with the best rank of its gist, traces and cues.
+            found as (
+              select id, max(rank)::float8 as score from (
+                select m.id, ts_rank(m.search, tsq.q) as rank from tsq join memory_record m on m.search @@ tsq.q where m.tenant_id = $1
+                union all
+                select t.memory_id, ts_rank(t.search, tsq.q) from tsq join memory_trace t on t.search @@ tsq.q where t.tenant_id = $1
+                union all
+                select c.memory_id, ts_rank(c.search, tsq.q) from tsq join memory_cue c on c.search @@ tsq.q where c.tenant_id = $1 and c.origin <> 'observed'
+                union all
+                -- Text with no words worth searching for matches every memory, ranked by nothing.
+                select m.id, 0 from tsq join memory_record m on m.tenant_id = $1 where tsq.q is null
+              ) r group by id)` : ""}
        select m.id, m.kind, m.content_text as content, m.classification, m.source_type, m.source_trust, m.agent_id,
-              m.recorded_at, m.valid_from, m.valid_to, m.confidence, m.payload,
-              greatest(coalesce(ts_rank(m.search, tsq.q), 0),
-                coalesce((select max(ts_rank(t.search, tsq.q)) from memory_trace t where t.memory_id = m.id), 0),
-                coalesce((select max(ts_rank(c.search, tsq.q)) from memory_cue c where c.memory_id = m.id and c.origin <> 'observed'), 0))::float8 as score
-       from memory_record m cross join tsq
+              m.recorded_at, m.valid_from, m.valid_to, m.confidence, m.payload, ${search ? "found.score" : "0::float8 as score"}
+       from ${search ? "found join memory_record m on m.id = found.id" : "memory_record m"}
        join audience a on a.id = m.audience_id
        where m.tenant_id = $1
          and m.status = 'active'
@@ -791,9 +810,6 @@ export class Memories {
          and classification_rank(m.classification) <= $5
          -- An active promise stays until it is kept or let go, so one past its due date is still recalled. Nothing else outlives its end.
          and (m.valid_to is null or m.valid_to > now() or m.kind = 'intent')
-         and (tsq.q is null or m.search @@ tsq.q
-           or exists (select 1 from memory_trace t where t.memory_id = m.id and t.search @@ tsq.q)
-           or exists (select 1 from memory_cue c where c.memory_id = m.id and c.origin <> 'observed' and c.search @@ tsq.q))
          and ($13::text is null or exists (
            select 1 from memory_cue c where c.memory_id = m.id and c.dimension = $13 and lower(c.value) = lower($14)))
          and ($7::uuid[] is null or m.id = any($7::uuid[]))
@@ -802,7 +818,7 @@ export class Memories {
          and (not $11 or m.consolidated_at is null)
          and ($12::uuid is null or m.audience_id = $12)
          and ($15::text is null or m.skill_name = $15)
-         and (not $16 or tsq.q is not null)
+         and (not $16 or (select q from tsq) is not null)
          and ($17::uuid[] is null or m.subject_ids && $17::uuid[])
          and ($18::timestamptz is null or m.recorded_at > $18)
          and ($19::timestamptz is null or m.valid_to <= $19)
@@ -1049,7 +1065,9 @@ export class Memories {
       for (const m of tied) add(cand(m, "associated"));
       // The skill's instructions may stand beside its name in the standing layer.
       if (best && file) cued.set(best.id, cand(best, "skill_instructions", file.file));
-      const cuedCandidates = [...cued.values()].sort((a, b) => b.memory.score - a.memory.score || byTime(b.memory, a.memory) || (a.memory.id < b.memory.id ? -1 : 1));
+      const ranked = [...cued.values()].sort((a, b) => b.memory.score - a.memory.score || byTime(b.memory, a.memory));
+      const byReason = CUED_ORDER.map((whys) => ranked.filter((c) => whys.includes(c.why)));
+      const cuedCandidates = [...byReason.flatMap((l) => l.slice(0, 1)), ...byReason.flatMap((l) => l.slice(1))];
       name(cuedCandidates.map((c) => c.memory.id), standingCandidates.map((c) => c.memory.id));
       const cuedItems = fillBudget(itemsOf(cuedCandidates), input.budget.cued, false);
       const cuedIds = new Set(cuedItems.map((i) => i.id));
@@ -1057,10 +1075,13 @@ export class Memories {
       // Recent: this agent's latest episodes, and promises that fall due soon.
       const episodes = await read({ query: "", kinds: ["episode"], agentId, recordedAfter: new Date(now - 14 * DAY), limit: PRIMING_FETCH });
       const due = await read({ query: "", kinds: ["intent"], dueBefore: new Date(now + 7 * DAY), limit: PRIMING_FETCH });
-      const recentCandidates = [...new Map([...episodes, ...due].map((m) => [m.id, m])).values()]
+      // The newest of each day, newest day first, then the second newest of each, so work of the days before still shows.
+      const daysAgo = (m: RecalledMemory) => Math.floor((now - new Date(m.recorded_at).getTime()) / DAY);
+      const newest = [...new Map([...episodes, ...due].map((m) => [m.id, m])).values()]
         .filter((m) => !standingIds.has(m.id) && !cuedIds.has(m.id))
-        .sort((a, b) => byTime(b, a))
-        .map((m) => cand(m, "recent"));
+        .sort((a, b) => byTime(b, a));
+      const days = [...new Set(newest.map(daysAgo))];
+      const recentCandidates = takeTurns(days.map((d) => newest.filter((m) => daysAgo(m) === d))).map((m) => cand(m, "recent"));
       name(recentCandidates.map((c) => c.memory.id), [...standingCandidates, ...cuedCandidates, ...recentCandidates].map((c) => c.memory.id));
       const recentItems = fillBudget(itemsOf(recentCandidates), input.budget.recent, false);
 

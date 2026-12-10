@@ -306,6 +306,22 @@ describe("the cued layer", () => {
     expect(ids(priming.cued.items)).not.toContain(late.id);
   }));
 
+  it("keeps the best match and what is about the people when weaker matches would fill it", using(async (b) => {
+    const { bob } = b.w.people;
+    const ch = b.w.ch.private;
+    const bestMatch = await b.say("fact", "The quince orchard is pruned in March", ch);
+    await ago(b, bestMatch.id, 30);
+    const aboutBob = await b.say("fact", "Bob is allergic to wasps", ch, { subject_ids: [bob] });
+    await ago(b, aboutBob.id, 30);
+    for (let i = 0; i < 12; i++) await b.say("fact", `Orchard row ${i} was walked`, ch);
+    const full = await b.ask(ch, "quince orchard", { subject_ids: [bob] });
+    const three = full.cued.items.slice(0, 3).reduce((n, i) => n + i.tokens, 0);
+    const priming = await b.ask(ch, "quince orchard", { subject_ids: [bob], budget: { cued: three } });
+    expect(priming.cued.items[0]!.id).toBe(bestMatch.id);
+    expect(ids(priming.cued.items)).toContain(aboutBob.id);
+    expect(priming.left_out.cued).toBeGreaterThan(0);
+  }));
+
   it("leaves out what already stands, and counts what a small budget drops", using(async (b) => {
     const ch = b.w.ch.private;
     const kept = await b.say("fact", "The orchard gate sticks", ch);
@@ -321,7 +337,7 @@ describe("the cued layer", () => {
 });
 
 describe("the recent layer", () => {
-  it("holds this agent's episodes of the last two weeks and promises due within a week, newest first", using(async (b) => {
+  it("holds this agent's episodes of the last two weeks and promises due within a week, the newest of each day first", using(async (b) => {
     const ch = b.w.ch.private;
     const old = await b.say("episode", "A long ago pruning session", ch);
     await ago(b, old.id, 20);
@@ -336,13 +352,26 @@ describe("the recent layer", () => {
     const theirs = await b.say("episode", "Another agent's note", ch, {}, await b.agentFor(other));
     const priming = await b.ask(ch, "zzz");
     expect(priming.recent.items.map((i) => i.why)).toEqual(["recent", "recent", "recent"]);
-    // Newest first: the intent and the episode written a moment ago, then the one from three days ago.
-    expect(new Set(ids(priming.recent.items.slice(0, 2)))).toEqual(new Set([second.id, soon.id]));
-    expect(priming.recent.items[2]!.id).toBe(first.id);
+    // The newest of each day first: one of the two written a moment ago, then the one from three days ago, then the other.
+    expect(new Set([priming.recent.items[0]!.id, priming.recent.items[2]!.id])).toEqual(new Set([second.id, soon.id]));
+    expect(priming.recent.items[1]!.id).toBe(first.id);
     const seen = ids(priming.recent.items);
     for (const gone of [old.id, byPerson.id, later.id, open.id, theirs.id]) expect(seen).not.toContain(gone);
     expect(priming.recent.items.find((i) => i.id === soon.id)!.valid_to).not.toBeNull();
     expect(priming.recent.text).toMatch(/due="\d{4}-\d{2}-\d{2}"/);
+  }));
+
+  it("still shows the work of two days ago when today's would fill it", using(async (b) => {
+    const ch = b.w.ch.private;
+    const before = await b.say("episode", "Sent invoice 112 to the nursery", ch);
+    await ago(b, before.id, 2);
+    for (let i = 0; i < 10; i++) await b.say("episode", `Watered bed ${i}`, ch);
+    const full = await b.ask(ch, "zzz");
+    const two = full.recent.items.slice(0, 2).reduce((n, i) => n + i.tokens, 0);
+    const priming = await b.ask(ch, "zzz", { budget: { recent: two } });
+    expect(priming.recent.items).toHaveLength(2);
+    expect(priming.recent.items[0]!.content).toBe("Watered bed 9");
+    expect(priming.recent.items[1]!.id).toBe(before.id);
   }));
 
   it("keeps an overdue promise and says it is overdue, by date only", using(async (b) => {

@@ -1,5 +1,5 @@
-// Runs the brief's checks against a server.
-//   npm run brief:check -- --config brief-check.json
+// Runs the priming's checks against a server.
+//   npm run prime:check -- --config prime-check.json
 // See README.md for what the config holds and how to make one.
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
@@ -8,7 +8,7 @@ import { mcpConnect } from "./mcp.js";
 
 const { values } = parseArgs({ options: { config: { type: "string" }, json: { type: "boolean", default: false } } });
 if (!values.config) {
-  console.error("usage: npm run brief:check -- --config <file.json> [--json]");
+  console.error("usage: npm run prime:check -- --config <file.json> [--json]");
   process.exit(2);
 }
 const config = CheckConfig.parse(JSON.parse(await readFile(values.config, "utf8")));

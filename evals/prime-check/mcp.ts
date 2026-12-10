@@ -6,7 +6,7 @@ type Fetch = (url: string | URL, init?: RequestInit) => Promise<Response>;
 
 /** Signs in to an MCP server with a bearer token. A tool's answer is the JSON in its first text block. */
 export const mcpConnect = (url: string, fetch?: Fetch): Connect => async (token) => {
-  const client = new Client({ name: "brief-check", version: "0.1" });
+  const client = new Client({ name: "prime-check", version: "0.1" });
   await client.connect(new StreamableHTTPClientTransport(new URL(url), {
     requestInit: { headers: { authorization: `Bearer ${token}` } },
     ...(fetch ? { fetch } : {}),

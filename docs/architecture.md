@@ -33,12 +33,12 @@ Viewers come from channel membership on the server: the channel's people, and ev
 
 ## Minds
 
-A mind is the memories one writer wrote: `memory_record.agent_id` for an agent, and `agent_id is null` for a person writing directly. Each agent (a "hand" in Millhand) reads its own mind, and the minds its grant names. The grant holds the list in `authorization_details.minds`:
+A mind is the memories one writer wrote: `memory_record.agent_id` for an agent, and `agent_id is null` for a person writing directly. Each agent reads its own mind, and the minds its grant names. The grant holds the list in `authorization_details.minds`:
 
 - `"all"` reads every mind. It is the default, so every grant made before minds, and a person's own session, reads as before.
 - A list reads the agent's own mind, always and whole, and the minds it names. An entry is `{ mind, kinds? }`. `mind` is an agent id of the same account, or `"person"`: what the grant's person wrote directly. What other people wrote directly is read only under `"all"`. `kinds` reads only those kinds from that mind. `[]` is the agent's own mind alone.
 
-The rule is one more clause in `admitted()`. It only narrows: a memory passes when the list is `"all"`, when the calling agent wrote it, when the list names its mind (and its kind), when a `mind_share` row shares it with the calling agent, or when it is a fact its owner keeps in mind and the owner reads the channel. Every reading goes through it: recall, the brief's three layers and associations, `self`, `skills` and `skill`, consolidation, replay and files. So do the checks before a write that names other memories (`supersedes`, `derived_from`, `associated_with`) and `forget`, so an agent cannot change what it cannot read. `self` and the brief's recent episodes still read only the calling agent's own, as before.
+The rule is one more clause in `admitted()`. It only narrows: a memory passes when the list is `"all"`, when the calling agent wrote it, when the list names its mind (and its kind), when a `mind_share` row shares it with the calling agent, or when it is a fact its owner keeps in mind and the owner reads the channel. Every reading goes through it: recall, the priming's three layers and associations, `self`, `skills` and `skill`, consolidation, replay and files. So do the checks before a write that names other memories (`supersedes`, `derived_from`, `associated_with`) and `forget`, so an agent cannot change what it cannot read. `self` and the priming's recent episodes still read only the calling agent's own, as before.
 
 Sharing is the owner's act, and each share is in the ledger:
 
@@ -50,7 +50,7 @@ Sharing is the owner's act, and each share is in the ledger:
 
 A share widens which minds an agent reads, and nothing else. The audience, source and grant checks still apply. `GET /v1/mind/:id` lists `shared_with`.
 
-The owner reads every mind. `GET /v1/mind` and `GET /v1/mind/summary` take `agent=<agent id>` for what that agent wrote, and `agent=person` for what the signed-in person wrote directly. The web app's Mind has a row to pick one, read from `hand` in its address (`#/mind?hand=<agent id>`, or `hand=mine`), so a page that frames Mind can open one hand's mind.
+The owner reads every mind. `GET /v1/mind` and `GET /v1/mind/summary` take `agent=<agent id>` for what that agent wrote, and `agent=person` for what the signed-in person wrote directly. The web app's Mind has a row to pick one, read from `agent` in its address (`#/mind?agent=<agent id>`, or `agent=person`), so a page that frames Mind can open one agent's mind.
 
 Retiring an agent (`POST /v1/principals/:id/retire`, an owner or admin) sets it inactive and revokes its grants in one transaction, with an `agent_retired` event and a `grant_revoked` event for each grant. A retired agent's token stops at once, and it gets no new grant, by API or by OAuth. Its memories, the shares made to it and the ledger stay, and its mind stays in the mind view. Retiring it again changes nothing.
 
@@ -233,17 +233,17 @@ A `skill` is procedural memory, kept as an Agent Skills file. It is an ordinary 
 
 `test/skill.test.ts` covers these.
 
-## Brief
+## Priming
 
-`Memories.brief()` is the one read a harness makes before each model turn. It gives an agent three layers of memory for one channel, as text ready for the prompt. Its request, its answer, its text and its promises are written down as a proposed open standard in [The brief](brief.md); this section is how Mordant meets them. Everything in a brief is something every reader of the channel may already see: each selection is a filter inside `admitted()`, so the recall check decides, and the budget only trims what has passed. What each layer holds, and in what order, is in [What each layer holds](brief.md#what-each-layer-holds).
+`Memories.prime()` is the one read a harness makes before each model turn. It gives an agent three layers of memory for one channel, as text ready for the prompt. Its request, its answer, its text and its promises are written down as a proposed open standard in [Priming](priming.md); this section is how Mordant meets them. Everything in a priming is something every reader of the channel may already see: each selection is a filter inside `admitted()`, so the recall check decides, and the budget only trims what has passed. What each layer holds, and in what order, is in [What each layer holds](priming.md#what-each-layer-holds).
 
-A person keeps a fact in mind with `PUT /v1/mind/:id/kept-in-mind`, and lets it go with `DELETE`. Only the fact's owner can, only for an active fact they can see, and only a person, never an agent. The mark chooses what stands in the brief. It cannot show a fact to anyone the recall check does not already allow, and it stands only where its owner is one of the channel's readers. Forgetting the fact clears it. When a fact is replaced by a new active fact from the same owner, the mark moves to the new one, and the ledger records a `release_from_mind` and a `keep_in_mind` event for the move.
+A person keeps a fact in mind with `PUT /v1/mind/:id/kept-in-mind`, and lets it go with `DELETE`. Only the fact's owner can, only for an active fact they can see, and only a person, never an agent. The mark chooses what stands in the priming. It cannot show a fact to anyone the recall check does not already allow, and it stands only where its owner is one of the channel's readers. Forgetting the fact clears it. When a fact is replaced by a new active fact from the same owner, the mark moves to the new one, and the ledger records a `release_from_mind` and a `keep_in_mind` event for the move.
 
-`renderBriefLayer()` and `renderBriefItem()` write the text exactly as [the memory block](brief.md#the-memory-block) says, and `fillBudget()` fits each layer to its budget as [Budgets](brief.md#budgets) says. `test/brief-spec.test.ts` checks the renderer against a second one written from that page, and checks the JSON Schemas in `docs/brief/` against the zod schemas `BriefInput` and `Brief`. The standing text stays the same bytes until what it holds changes, so a harness can cache it under its hash (promise M6).
+`renderPrimingLayer()` and `renderPrimingItem()` write the text exactly as [the memory block](priming.md#the-memory-block) says, and `fillBudget()` fits each layer to its budget as [Budgets](priming.md#budgets) says. `test/priming-spec.test.ts` checks the renderer against a second one written from that page, and checks the JSON Schemas in `docs/priming/` against the zod schemas `PrimeInput` and `Priming`. The standing text stays the same bytes until what it holds changes, so a harness can cache it under its hash (promise M6).
 
-Each brief writes one row to `access_decision`: the query text is `(brief <event kind>)`, the admitted IDs are every item of the three layers (the standing ones too, when the text is left out), and the context hash covers the three texts. The event's words are not stored. Cued and recent items count as recalled. Standing items do not, as they would be on every turn.
+Each priming writes one row to `access_decision`: the query text is `(prime <event kind>)`, the admitted IDs are every item of the three layers (the standing ones too, when the text is left out), and the context hash covers the three texts. The event's words are not stored. Cued and recent items count as recalled. Standing items do not, as they would be on every turn.
 
-Only an agent has a brief. A person's session gets a bad request, as for `self`. `test/brief.test.ts` covers the layers, and `test/leak.test.ts` holds the leak cases: a memory recorded for fewer people never appears in any layer of a wider channel, whichever option selects it. The leak benchmark reads through the brief as a third way, for leaks only, as a brief is a budgeted subset. `evals/brief-check/` runs the standard's own check against Mordant, through its MCP tools alone, in `npm test`.
+Only an agent has a priming. A person's session gets a bad request, as for `self`. `test/prime.test.ts` covers the layers, and `test/leak.test.ts` holds the leak cases: a memory recorded for fewer people never appears in any layer of a wider channel, whichever option selects it. The leak benchmark reads through the priming as a third way, for leaks only, as a priming is a budgeted subset. `evals/prime-check/` runs the standard's own check against Mordant, through its MCP tools alone, in `npm test`.
 
 ## Data model
 

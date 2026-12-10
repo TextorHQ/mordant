@@ -13,7 +13,7 @@ const blob = "https://github.com/TextorHQ/mordant/blob/main";
 // Sidebar order follows this list.
 const pages = [
   { src: "docs/local.md", slug: "local", title: "Try it on your machine", description: "Run Mordant on your own computer with one command, no Docker." },
-  { src: "docs/brief.md", slug: "brief", title: "The brief", description: "A proposed open standard for the memory an agent reads before every model turn." },
+  { src: "docs/priming.md", slug: "priming", title: "Priming", description: "A proposed open standard for the memory an agent reads before every model turn." },
   { src: "docs/self-hosting.md", slug: "self-hosting", title: "Run it yourself", description: "Run Mordant with Docker on a laptop, server or NAS." },
   { src: "docs/identity.md", slug: "identity", title: "Sign-in and roles", description: "Sign people in with OpenID Connect and learn who holds which role over SCIM." },
   { src: "docs/agents.md", slug: "agents", title: "Connect agents", description: "Point any MCP client or HTTP script at Mordant." },

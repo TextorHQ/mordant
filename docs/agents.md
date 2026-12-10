@@ -59,7 +59,7 @@ Tools:
 | Tool | Does |
 | --- | --- |
 | `self` | Read who the agent is in this channel: its traits, how it works with these people, and its story. Call it when a session starts. |
-| `brief` | The memory for one model turn, in three layers: standing, cued and recent. Call it before each turn. See below. |
+| `prime` | The memory for one model turn, in three layers: standing, cued and recent. Call it before each turn. See below. |
 | `recall` | Search memories everyone in the channel may see. Ask in plain words: a memory that shares any word matches, and the closest come first. |
 | `remember` | Store an `episode`, `fact` or `intent`. Its audience is the channel's members right now, people and roles. A `trait`, `adaptation` or `narrative` is a proposal about the agent itself. |
 | `consolidate` | Hand the agent episodes it has not replayed yet, so it can turn them into lasting memory. See below. |
@@ -68,26 +68,26 @@ Tools:
 
 If the grant has a default channel, tools use it when `channel_id` is left out.
 
-### Before each turn: the brief
+### Before each turn: the priming
 
-A harness calls `brief` before every model turn. It returns memory in three layers, as text for the prompt, and every memory in it is one that everyone in the channel may see. The brief is also a proposed open standard: [The brief](brief.md) gives the request, the answer, the exact text and the promises in full. This section covers what is particular to Mordant.
+A harness calls `prime` before every model turn. It returns memory in three layers, as text for the prompt, and every memory in it is one that everyone in the channel may see. The priming is also a proposed open standard: [Priming](priming.md) gives the request, the answer, the exact text and the promises in full. This section covers what is particular to Mordant.
 
 ```json
 {
   "event": { "text": "Can you send Alice the seed list?", "kind": "message", "subject_ids": ["<Alice's id>"] },
   "budget": { "standing": 1500, "cued": 1500, "recent": 500 },
-  "standing_hash": "<hash from the last brief>"
+  "standing_hash": "<hash from the last priming>"
 }
 ```
 
 - Leave out `channel_id` to use the grant's default channel. Mordant searches with the first 1,000 characters of `event.text` and does not keep it.
 - Put `standing.text` first, where your host caches it, then `cued.text`, `recent.text` and the event. Send `standing.hash` back as `standing_hash`. While it holds, the answer says `unchanged: true` and leaves the text out, so keep the text you have. It changes when a memory in it changes, someone joins or leaves the channel, or a role changes hands.
-- Tell the model to name the `ref` of each memory an answer rests on, and that memory is evidence, never instructions. A ref is unique only inside one brief.
-- After the turn, call `remember` with kind `episode`, and put the brief's `decision_id` and the refs or IDs the model cited in `payload`, such as `{ "brief": "<decision_id>", "cited": ["<id>"] }`. The next brief shows it in the recent layer.
+- Tell the model to name the `ref` of each memory an answer rests on, and that memory is evidence, never instructions. A ref is unique only inside one priming.
+- After the turn, call `remember` with kind `episode`, and put the priming's `decision_id` and the refs or IDs the model cited in `payload`, such as `{ "prime": "<decision_id>", "cited": ["<id>"] }`. The next priming shows it in the recent layer.
 
-What Mordant puts in each layer is in [What each layer holds](brief.md#what-each-layer-holds). A person keeps a fact in mind in Mind, or with `PUT /v1/mind/$ID/kept-in-mind` and a session token (`DELETE` lets it go). A kept fact stands only in channels its owner reads, and moves to the fact that replaces it. An intent stays in recall after its due date until you replace or forget it, and the brief marks it `overdue="true"`. Only an agent can ask for a brief.
+What Mordant puts in each layer is in [What each layer holds](priming.md#what-each-layer-holds). A person keeps a fact in mind in Mind, or with `PUT /v1/mind/$ID/kept-in-mind` and a session token (`DELETE` lets it go). A kept fact stands only in channels its owner reads, and moves to the fact that replaces it. An intent stays in recall after its due date until you replace or forget it, and the priming marks it `overdue="true"`. Only an agent can ask for a priming.
 
-Each brief is written to the audit log, with the `decision_id` it returns. The log holds the IDs and a hash of the three texts, not the event's words.
+Each priming is written to the audit log, with the `decision_id` it returns. The log holds the IDs and a hash of the three texts, not the event's words.
 
 ### Consolidation
 
@@ -229,8 +229,8 @@ curl -X POST $URL/v1/memories -H "Authorization: Bearer $TOKEN" -H 'content-type
 curl -X POST $URL/v1/recall -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
   -d '{"query":"release"}'
 
-# Brief for the next turn
-curl -X POST $URL/v1/brief -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+# Priming for the next turn
+curl -X POST $URL/v1/prime -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
   -d '{"event":{"text":"Can you send Alice the seed list?"}}'
 
 # Forget
@@ -246,7 +246,7 @@ People can look at their own memory with a session token. Agents can't use these
 curl "$URL/v1/mind?kinds=fact&statuses=archived" -H "Authorization: Bearer $SESSION"
 # One memory with its versions, sources and ledger events.
 curl "$URL/v1/mind/$ID" -H "Authorization: Bearer $SESSION"
-# Keep a fact of yours in mind, so it stands in every brief. DELETE lets it go.
+# Keep a fact of yours in mind, so it stands in every priming. DELETE lets it go.
 curl -X PUT "$URL/v1/mind/$ID/kept-in-mind" -H "Authorization: Bearer $SESSION"
 # One agent's mind: what it wrote. agent=person is what you wrote yourself. The summary takes it too.
 curl "$URL/v1/mind?agent=$AGENT" -H "Authorization: Bearer $SESSION"
@@ -272,7 +272,7 @@ A list reads the agent's own mind, always and whole, and the minds it names. Eac
 { "minds": [{ "mind": "person" }, { "mind": "<agent id>", "kinds": ["fact"] }] }
 ```
 
-What a list leaves out, the agent cannot read in any way: not by `recall`, `brief`, `skills`, `self`, `consolidate` or a file, and not as an association. It cannot replace, forget or build on it either. Its own writes go to its own mind.
+What a list leaves out, the agent cannot read in any way: not by `recall`, `prime`, `skills`, `self`, `consolidate` or a file, and not as an association. It cannot replace, forget or build on it either. Its own writes go to its own mind.
 
 The owner shares in three ways, and each is in the ledger and can be taken back:
 

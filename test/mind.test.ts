@@ -126,24 +126,24 @@ describe("mind over HTTP", () => {
     expect((await get("/v1/mind?kinds=nonsense", session)).status).toBe(400);
   });
 
-  it("reads one mind at a time, shares one memory, sets a grant's minds and retires a hand", async () => {
+  it("reads one mind at a time, shares one memory, sets a grant's minds and retires an agent", async () => {
     const app = createApp(ctx);
     const session = await ctx.accounts.login("olivia@example.com", "correct horse battery");
     const send = async (method: string, path: string, token = session, body?: unknown) => {
       const res = await app.request(path, { method, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
       return { status: res.status, body: res.status === 204 ? null : await res.json() };
     };
-    const hand = await ctx.accounts.createPrincipal(w.olivia, { kind: "agent", displayName: "Ivy" });
+    const agent = await ctx.accounts.createPrincipal(w.olivia, { kind: "agent", displayName: "Ivy" });
     const reader = await ctx.accounts.createPrincipal(w.olivia, { kind: "agent", displayName: "Jo" });
-    const issued = await send("POST", "/v1/grants", session, { agent_id: hand, default_channel_id: w.ch.private, authorization_details: { minds: [] } });
+    const issued = await send("POST", "/v1/grants", session, { agent_id: agent, default_channel_id: w.ch.private, authorization_details: { minds: [] } });
     expect(issued.body.authorization_details.minds).toEqual([]);
     const written = await send("POST", "/v1/memories", issued.body.token, { content: "Ivy heard the larkspur plan", kind: "fact" });
     const mine = await ctx.memories.remember(ctx.accounts.callerForPerson(w.olivia, w.ch.private), { content: "Olivia wrote the larkspur list", kind: "fact" });
 
     const of = async (agent: string) => ((await send("GET", `/v1/mind?query=larkspur&agent=${agent}`)).body as { id: string }[]).map((r) => r.id);
-    expect(await of(hand)).toEqual([written.body.id]);
+    expect(await of(agent)).toEqual([written.body.id]);
     expect(await of("person")).toEqual([mine.id]);
-    expect((await send("GET", `/v1/mind/summary?agent=${hand}`)).body).toEqual([{ kind: "fact", status: "active", n: 1 }]);
+    expect((await send("GET", `/v1/mind/summary?agent=${agent}`)).body).toEqual([{ kind: "fact", status: "active", n: 1 }]);
     expect((await send("GET", "/v1/mind?agent=nobody")).status).toBe(400);
 
     const path = `/v1/mind/${written.body.id}/shares/${reader}`;
@@ -157,9 +157,9 @@ describe("mind over HTTP", () => {
     expect(set.body.authorization_details.minds).toEqual([{ mind: reader, kinds: ["fact"] }]);
     expect((await send("PUT", `/v1/grants/${issued.body.id}/minds`, session, { minds: [{ mind: w.people.alice }] })).status).toBe(400);
 
-    expect((await send("POST", `/v1/principals/${hand}/retire`)).status).toBe(204);
+    expect((await send("POST", `/v1/principals/${agent}/retire`)).status).toBe(204);
     expect((await send("POST", "/v1/recall", issued.body.token, { query: "larkspur" })).status).toBe(401);
-    expect(await of(hand)).toEqual([written.body.id]);
+    expect(await of(agent)).toEqual([written.body.id]);
     expect((await send("POST", `/v1/principals/${w.people.alice}/retire`)).status).toBe(404);
   });
 

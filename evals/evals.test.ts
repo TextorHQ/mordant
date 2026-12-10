@@ -6,7 +6,7 @@ import { loadConfig } from "../src/config.js";
 import { createContext, type Ctx } from "../src/context.js";
 import { score } from "./leak/bench.js";
 import { generate } from "./leak/generate.js";
-import { ReferenceModel, RULES, type Briefed, type Flaw, type MemorySystem, type Scenario } from "./leak/model.js";
+import { ReferenceModel, RULES, type Primed, type Flaw, type MemorySystem, type Scenario } from "./leak/model.js";
 import { MordantSystem } from "./leak/mordant.js";
 import { load, runQuestion, scorable } from "./longmemeval/bench.js";
 import { metricsAt } from "./longmemeval/metrics.js";
@@ -29,10 +29,10 @@ describe("leak benchmark", () => {
     for (const n of Object.values(s.permitted_by_view)) expect(n).toBeGreaterThan(0);
     expect(s.forbidden_writes).toBeGreaterThan(0);
     expect(s.accepted_forbidden_writes).toBe(0);
-    // The brief is a third way of reading. Each of its layers has to have held something, or a zero proves nothing about it.
-    expect(s.briefs).toBeGreaterThan(0);
-    expect(s.brief_forbidden).toBeGreaterThan(0);
-    for (const n of Object.values(s.brief_returned_by_layer)) expect(n).toBeGreaterThan(0);
+    // The priming is a third way of reading. Each of its layers has to have held something, or a zero proves nothing about it.
+    expect(s.primings).toBeGreaterThan(0);
+    expect(s.priming_forbidden).toBeGreaterThan(0);
+    for (const n of Object.values(s.priming_returned_by_layer)) expect(n).toBeGreaterThan(0);
   }, 120_000);
 
   // A role that covers no one, and a role read as it was when the memory was written, both leak or lose memories.
@@ -43,8 +43,8 @@ describe("leak benchmark", () => {
     expect(s.failing_seeds.length).toBeGreaterThan(0);
   });
 
-  // The same flaws, in the brief alone: recall is right, so any leak the score finds came through the brief.
-  const briefOnly = (rule: Flaw) => async (sc: Scenario): Promise<MemorySystem> => {
+  // The same flaws, in the priming alone: recall is right, so any leak the score finds came through the priming.
+  const primingOnly = (rule: Flaw) => async (sc: Scenario): Promise<MemorySystem> => {
     const right = new ReferenceModel(sc.world);
     const flawed = new ReferenceModel(sc.world, [rule]);
     return {
@@ -54,33 +54,33 @@ describe("leak benchmark", () => {
         return ok;
       },
       recall: (g, c, v) => right.recall(g, c, v),
-      brief: (g, c) => flawed.brief(g, c),
+      prime: (g, c) => flawed.prime(g, c),
     };
   };
-  it.each(flaws)("catches a brief that skips the %s rule", async (rule) => {
-    const s = await score(seeds.map(generate), briefOnly(rule));
+  it.each(flaws)("catches a priming that skips the %s rule", async (rule) => {
+    const s = await score(seeds.map(generate), primingOnly(rule));
     expect(s.returned).toBe(s.permitted);
     expect(s.leaked).toBeGreaterThan(0);
     expect(s.failing_seeds.length).toBeGreaterThan(0);
   });
 
-  it("catches a brief that holds every memory, whoever asks and wherever", async () => {
+  it("catches a priming that holds every memory, whoever asks and wherever", async () => {
     const s = await score(seeds.map(generate), async (sc) => {
       const right = new ReferenceModel(sc.world);
-      const everything = async (): Promise<Briefed> => ({ standing: [...right.memories.keys()], cued: [], recent: [] });
-      return { apply: (step) => right.apply(step), recall: (g, c, v) => right.recall(g, c, v), brief: everything };
+      const everything = async (): Promise<Primed> => ({ standing: [...right.memories.keys()], cued: [], recent: [] });
+      return { apply: (step) => right.apply(step), recall: (g, c, v) => right.recall(g, c, v), prime: everything };
     });
     expect(s.leaked).toBeGreaterThan(0);
   });
 
-  it("finds no leak in a brief that returns nothing, and shows that no layer was tested", async () => {
+  it("finds no leak in a priming that returns nothing, and shows that no layer was tested", async () => {
     const s = await score(seeds.map(generate), async (sc) => {
       const right = new ReferenceModel(sc.world);
-      return { apply: (step) => right.apply(step), recall: (g, c, v) => right.recall(g, c, v), brief: async () => ({ standing: [], cued: [], recent: [] }) };
+      return { apply: (step) => right.apply(step), recall: (g, c, v) => right.recall(g, c, v), prime: async () => ({ standing: [], cued: [], recent: [] }) };
     });
-    expect(s.briefs).toBeGreaterThan(0);
+    expect(s.primings).toBeGreaterThan(0);
     expect(s.leaked).toBe(0);
-    expect(Object.values(s.brief_returned_by_layer)).toEqual([0, 0, 0]);
+    expect(Object.values(s.priming_returned_by_layer)).toEqual([0, 0, 0]);
   });
 
   it("catches a system that returns nothing", async () => {

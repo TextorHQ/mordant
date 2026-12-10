@@ -54,7 +54,7 @@ It is the person's own session, the same as a sign-in. From it:
 
 - `GET /v1/me` says who you are.
 - `GET /v1/channels` lists channels. The one with `kind: "owner_only"` is the owner's private one.
-- `POST /v1/principals` with `{"kind":"agent","display_name":"millhand"}` makes an agent, and `POST /v1/grants` with `{"agent_id":"…","default_channel_id":"<private channel>"}` issues its grant. The answer has the agent's token, shown once. The default grant may recall and remember, not forget.
+- `POST /v1/principals` with `{"kind":"agent","display_name":"my-app"}` makes an agent, and `POST /v1/grants` with `{"agent_id":"…","default_channel_id":"<private channel>"}` issues its grant. The answer has the agent's token, shown once. The default grant may recall and remember, not forget.
 - `POST /v1/auth/handoff` gives a code for a frame. See [embedding](embed.md).
 
 ## Stop

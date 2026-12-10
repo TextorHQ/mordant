@@ -103,7 +103,7 @@ export async function settingsView(ctx) {
       h("p", { class: "muted" }, "People are who your agents talk with. Each agent gets its own identity and its own grant."),
       table( h("tr", {}, h("th", {}, "Name"), h("th", {}, "Kind"), h("th", {}, "ID"), h("th", {})),
         people.filter((p) => p.kind !== "role").map((p) => h("tr", {}, h("td", {}, p.display_name, p.role === "owner" ? " (you)" : ""), h("td", {}, p.kind), h("td", {}, h("code", {}, p.id)),
-          // Retiring a hand revokes its grants. Its memories stay, and you still read its mind. It asks before it acts.
+          // Retiring an agent revokes its grants. Its memories stay, and you still read its mind. It asks before it acts.
           h("td", {}, p.kind !== "agent" ? "" : p.active === false ? "retired" : h("button", { class: "ghost", onclick: guard(async (e) => {
             if (retiring !== p.id) { retiring = p.id; e.currentTarget.textContent = "Yes, retire it"; return; }
             await api(`/v1/principals/${p.id}/retire`, { method: "POST" }); reload();

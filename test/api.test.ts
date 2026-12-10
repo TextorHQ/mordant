@@ -89,7 +89,7 @@ describe("self-hosted HTTP API", () => {
     expect(init.body.result.serverInfo.name).toBe("mordant");
 
     const list = await call("POST", "/mcp", agentToken, { jsonrpc: "2.0", id: 2, method: "tools/list" }, headers);
-    expect(list.body.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["brief", "consolidate", "forget", "list_channels", "recall", "remember", "self", "skill", "skills"]);
+    expect(list.body.result.tools.map((t: { name: string }) => t.name).sort()).toEqual(["consolidate", "forget", "list_channels", "prime", "recall", "remember", "self", "skill", "skills"]);
 
     const self = await call("POST", "/mcp", agentToken, { jsonrpc: "2.0", id: 6, method: "tools/call", params: { name: "self", arguments: {} } }, headers);
     expect(JSON.parse(self.body.result.content[0].text)).toEqual({ traits: [], adaptations: [], narrative: null });

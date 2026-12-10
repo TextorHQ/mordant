@@ -10,7 +10,7 @@ import { standIn } from "./stand-in.js";
 const failing = (results: Result[]) => results.filter((r) => r.status !== "pass").map((r) => `${r.promise} ${r.check}: ${r.status} (${r.detail})`);
 const status = (results: Result[], promise: string, check: string) => results.find((r) => r.promise === promise && r.check.startsWith(check))?.status;
 
-describe("the brief check against Mordant", () => {
+describe("the priming check against Mordant", () => {
   let ctx: Ctx;
   beforeAll(async () => {
     ctx = await testContext();
@@ -28,7 +28,7 @@ describe("the brief check against Mordant", () => {
   }, 60_000);
 });
 
-describe("the brief check against a stand-in", () => {
+describe("the priming check against a stand-in", () => {
   const run = async (flaws: Parameters<typeof standIn>[0]) => {
     const s = standIn(flaws);
     return runChecks(mcpConnect(s.config.mcp, s.fetch), s.config);

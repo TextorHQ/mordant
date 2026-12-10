@@ -190,7 +190,7 @@
               "type": "string",
               "enum": [
                 "person",
-                "hand"
+                "agent"
               ]
             }
           },
@@ -235,6 +235,6 @@
       ]
     }
   },
-  "title": "Brief answer, 0.1-draft",
-  "description": "What memory returns. A server may add fields; a body must ignore fields it does not know."
+  "title": "Priming answer, 0.1-draft",
+  "description": "What the memory server returns. A server may add fields; a harness must ignore fields it does not know."
 }

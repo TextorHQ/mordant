@@ -86,7 +86,7 @@ const toolText = (b: Block) => (typeof b.content === "string" ? b.content : JSON
  * cache numbers are zero, and the time is only the harness's own, so none of them says anything about a real model.
  *
  * - diligent: with Mordant's tools it reads who it is and its skills in one turn, then reads every skill listed and recalls
- *   with the event as the query, then answers. With a brief it answers at once.
+ *   with the event as the query, then answers. With a priming it answers at once.
  * - lazy: never calls a tool.
  */
 export function scriptedModel(kind: "diligent" | "lazy"): Model {

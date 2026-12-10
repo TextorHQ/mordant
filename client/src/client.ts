@@ -1,5 +1,5 @@
 import type {
-  Brief, BriefInput, Channel, ChannelInput, Decision, ForgetInput, Forgotten, GrantDetails, GrantInput, IssuedGrant, KeptInMind, LedgerCheck,
+  Priming, PrimeInput, Channel, ChannelInput, Decision, ForgetInput, Forgotten, GrantDetails, GrantInput, IssuedGrant, KeptInMind, LedgerCheck,
   MindItem, MindMemory, MindOf, MindQuery, MindSummary, Minds, Person, PrincipalInput, Recall, RecallInput, RememberInput, Remembered, Self,
   Share, Skills,
 } from "./types.js";
@@ -93,7 +93,7 @@ export function createMordant(options: MordantOptions) {
       remember: (input: RememberInput) => call<Remembered>("POST", "/v1/memories", { body: input }),
       recall: (input: RecallInput = {}) => call<Recall>("POST", "/v1/recall", { body: input }),
       /** The memory for one model turn, in three layers. See docs/agents.md in the server's repository. */
-      brief: (input: BriefInput) => call<Brief>("POST", "/v1/brief", { body: input }),
+      prime: (input: PrimeInput) => call<Priming>("POST", "/v1/prime", { body: input }),
       /** Deletes a memory and everything derived from it. Needs `forget` in the grant. */
       forget: (memoryId: string, input: ForgetInput = {}) => call<Forgotten>("DELETE", `/v1/memories/${id(memoryId)}`, { query: input }),
     },
@@ -115,7 +115,7 @@ export function createMordant(options: MordantOptions) {
       summary: (input: { agent?: MindOf } = {}) => call<MindSummary>("GET", "/v1/mind/summary", { query: input }),
       /** One memory with its versions, sources and ledger events. */
       item: (memoryId: string) => call<MindItem>("GET", `/v1/mind/${id(memoryId)}`),
-      /** Keep one of your active facts in mind, so it stands in every brief. */
+      /** Keep one of your active facts in mind, so it stands in every priming. */
       keepInMind: (memoryId: string) => call<KeptInMind>("PUT", `/v1/mind/${id(memoryId)}/kept-in-mind`),
       letGo: (memoryId: string) => call<KeptInMind>("DELETE", `/v1/mind/${id(memoryId)}/kept-in-mind`),
       /** Share one memory of yours with one agent. */
@@ -125,7 +125,7 @@ export function createMordant(options: MordantOptions) {
 
     /** Owner and admin reads. Session token only. */
     ledger: {
-      /** Every recall and brief, newest first, with who asked and which memories passed the check. */
+      /** Every recall and priming, newest first, with who asked and which memories passed the check. */
       decisions: (input: { limit?: number } = {}) => call<Decision[]>("GET", "/v1/admin/decisions", { query: input }),
       /** Checks the hash chain of the ledger. */
       verify: () => call<LedgerCheck>("GET", "/v1/admin/ledger/verify"),

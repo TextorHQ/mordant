@@ -29,7 +29,7 @@
         },
         "subject_ids": {
           "default": [],
-          "description": "IDs of the people this is about, from list_channels. Memories about them come with the brief.",
+          "description": "IDs of the people this is about, from list_channels. Memories about them come with the priming.",
           "maxItems": 50,
           "type": "array",
           "items": {
@@ -80,6 +80,6 @@
   "required": [
     "event"
   ],
-  "title": "Brief request, 0.1-draft",
-  "description": "What a body sends before a model turn. Defaults are filled in by the server."
+  "title": "Priming request, 0.1-draft",
+  "description": "What a harness sends before a model turn. Defaults are filled in by the server."
 }

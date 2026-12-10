@@ -1,4 +1,4 @@
-// The memory block of docs/brief.md, written a second time from the page alone, with no import from src/.
+// The memory block of docs/priming.md, written a second time from the page alone, with no import from src/.
 // The check compares every layer a server returns with what this file makes of the same items,
 // so a server that renders differently fails, and so does a page that describes Mordant wrongly.
 import { createHash } from "node:crypto";

@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadConfig } from "../src/config.js";
 import { createContext, type Ctx } from "../src/context.js";
-import { sharesWord } from "./brief/overlap.js";
-import { CATEGORIES, fillers, reachText, seedsOf, stepsOf, TASKS, type Category } from "./brief/tasks.js";
+import { sharesWord } from "./prime/overlap.js";
+import { CATEGORIES, fillers, reachText, seedsOf, stepsOf, TASKS, type Category } from "./prime/tasks.js";
 
 let ctx: Ctx;
 beforeAll(async () => {
@@ -64,7 +64,7 @@ describe("the task table", () => {
     for (const t of TASKS) {
       if (t.then) expect(t.event.where, t.id).toBe("team");
       for (const s of seedsOf(t)) {
-        if (s.kind === "trait" || s.kind === "adaptation" || s.kind === "skill") expect(s.by ?? "hand", t.id).toBe("hand");
+        if (s.kind === "trait" || s.kind === "adaptation" || s.kind === "skill") expect(s.by ?? "agent", t.id).toBe("agent");
         if (s.kept) expect(s.kind, `${t.id}: only a fact can be kept in mind`).toBe("fact");
       }
     }

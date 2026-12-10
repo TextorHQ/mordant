@@ -11,7 +11,7 @@ import { scoreRuns } from "./score.js";
 import { CATEGORIES, TASKS, type Category } from "./tasks.js";
 import { memoriesIn } from "./world.js";
 
-const USAGE = "usage: npm run eval:brief -- --model scripted:diligent|scripted:lazy|anthropic:<model id> [--limit n] [--category c] [--repeats k]";
+const USAGE = "usage: npm run eval:prime -- --model scripted:diligent|scripted:lazy|anthropic:<model id> [--limit n] [--category c] [--repeats k]";
 
 const f = flags();
 const spec = f.model;
@@ -44,7 +44,7 @@ const { runs, errors, tasks } = await runBench(ctx, model, options, (done, total
 await ctx.db.close();
 
 const scores = scoreRuns(runs);
-const suite = `brief-${model.name.replace(/[^a-z0-9.]+/gi, "-")}`;
+const suite = `priming-${model.name.replace(/[^a-z0-9.]+/gi, "-")}`;
 const scripted = model.answer_scored === "echo";
 const card = report(
   suite,
@@ -54,7 +54,7 @@ const card = report(
     tasks, of: TASKS.length, repeats: options.repeats, category: options.category ?? "all", limit: options.limit ?? null,
     memories_in_world: TASKS.filter((t) => !options.category || t.category === options.category).reduce((n, t) => n + memoriesIn(t), 0),
     max_tokens: MAX_TOKENS, call_limit: CALL_LIMIT, tools: TOOLS,
-    ...(scripted ? { note: "scripted model: answers are an echo of what it was shown, tokens are estimates (characters / 4), cache reads are zero, and ms_to_first_word is the harness's own time (the brief or tool calls)" } : {}),
+    ...(scripted ? { note: "scripted model: answers are an echo of what it was shown, tokens are estimates (characters / 4), cache reads are zero, and ms_to_first_word is the harness's own time (the priming or tool calls)" } : {}),
   },
   { ...scores, errors },
 );

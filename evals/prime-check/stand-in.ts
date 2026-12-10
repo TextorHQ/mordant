@@ -1,4 +1,4 @@
-// A second, tiny memory server that speaks the brief, for the check's own tests. It holds memories in a list,
+// A second, tiny memory server that speaks the priming, for the check's own tests. It holds memories in a list,
 // renders with grammar.ts, and can be broken on purpose: `leak` drops the read check, `escape: false` drops escaping.
 // That a correct stand-in passes shows the check asks for nothing beyond the page; that a broken one fails shows it can fail.
 import { randomUUID } from "node:crypto";
@@ -19,7 +19,7 @@ export function standIn(flaws: { leak?: boolean; escape?: boolean } = {}) {
   const memories: Memory[] = [];
   const text = (v: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(v) }] });
 
-  const brief = (args: { channel_id: string; event: { text: string; subject_ids?: string[] }; budget?: Partial<Record<Layer, number>>; standing_hash?: string }) => {
+  const priming = (args: { channel_id: string; event: { text: string; subject_ids?: string[] }; budget?: Partial<Record<Layer, number>>; standing_hash?: string }) => {
     const viewers = readers.get(args.channel_id);
     if (!viewers) throw new Error("not found");
     const now = Date.now();
@@ -33,7 +33,7 @@ export function standIn(flaws: { leak?: boolean; escape?: boolean } = {}) {
     const item = (m: Memory, why: string) => {
       const i = {
         id: m.id, ref: m.id.replace(/-/g, "").slice(0, 8), kind: m.kind, content: m.content, why,
-        source: { source_type: "user_stated", source_trust: "t2_user", recorded_at: m.recorded_at, written_by: "hand" as const },
+        source: { source_type: "user_stated", source_trust: "t2_user", recorded_at: m.recorded_at, written_by: "agent" as const },
         valid_to: m.valid_to, overdue: m.kind === "intent" && !!m.valid_to && Date.parse(m.valid_to) < now, tokens: 0,
       };
       return { ...i, tokens: tokensOf(renderItem(i, flaws.escape !== false)) };
@@ -63,9 +63,9 @@ export function standIn(flaws: { leak?: boolean; escape?: boolean } = {}) {
 
   const server = (token: string) => {
     const s = new McpServer({ name: "stand-in", version: "0" });
-    s.registerTool("brief", { inputSchema: { channel_id: z.string(), event: z.any(), budget: z.any().optional(), standing_hash: z.string().optional() } }, async (args) => {
-      if (token !== "hand") throw new Error("only a hand has a brief");
-      return text(brief(args as Parameters<typeof brief>[0]));
+    s.registerTool("prime", { inputSchema: { channel_id: z.string(), event: z.any(), budget: z.any().optional(), standing_hash: z.string().optional() } }, async (args) => {
+      if (token !== "agent") throw new Error("only an agent has a priming");
+      return text(priming(args as Parameters<typeof priming>[0]));
     });
     s.registerTool("remember", {
       inputSchema: { channel_id: z.string(), kind: z.string(), content: z.string(), subject_ids: z.array(z.string()).optional(), valid_to: z.string().optional(), associated_with: z.array(z.string()).optional() },
@@ -91,6 +91,6 @@ export function standIn(flaws: { leak?: boolean; escape?: boolean } = {}) {
       void s.close();
     }
   };
-  const config: CheckConfig = { mcp: "http://stand-in.test/mcp", hand: "hand", person: "person", narrow_channel_id: narrow, wide_channel_id: wide, subject_id: second };
+  const config: CheckConfig = { mcp: "http://stand-in.test/mcp", agent: "agent", person: "person", narrow_channel_id: narrow, wide_channel_id: wide, subject_id: second };
   return { fetch, config };
 }

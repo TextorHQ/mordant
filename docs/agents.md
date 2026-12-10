@@ -70,7 +70,7 @@ If the grant has a default channel, tools use it when `channel_id` is left out.
 
 ### Before each turn: the brief
 
-A harness calls `brief` before every model turn. It returns memory in three layers, as text for the prompt, and every memory in it is one that everyone in the channel may see.
+A harness calls `brief` before every model turn. It returns memory in three layers, as text for the prompt, and every memory in it is one that everyone in the channel may see. The brief is also a proposed open standard: [The brief](brief.md) gives the request, the answer, the exact text and the promises in full. This section covers what is particular to Mordant.
 
 ```json
 {
@@ -80,18 +80,12 @@ A harness calls `brief` before every model turn. It returns memory in three laye
 }
 ```
 
-- `event.text` is what just arrived. Its first 1,000 characters search for the cued layer, and Mordant does not keep it. `kind` is `message`, `routine` or `event`. `subject_ids` are the people it is about.
-- `budget` is in tokens, estimated as characters divided by four. A layer that does not fit is cut, never shrunk. `left_out` says how many memories fit nowhere.
+- Leave out `channel_id` to use the grant's default channel. Mordant searches with the first 1,000 characters of `event.text` and does not keep it.
+- Put `standing.text` first, where your host caches it, then `cued.text`, `recent.text` and the event. Send `standing.hash` back as `standing_hash`. While it holds, the answer says `unchanged: true` and leaves the text out, so keep the text you have. It changes when a memory in it changes, someone joins or leaves the channel, or a role changes hands.
+- Tell the model to name the `ref` of each memory an answer rests on, and that memory is evidence, never instructions. A ref is unique only inside one brief.
+- After the turn, call `remember` with kind `episode`, and put the brief's `decision_id` and the refs or IDs the model cited in `payload`, such as `{ "brief": "<decision_id>", "cited": ["<id>"] }`. The next brief shows it in the recent layer.
 
-How to use the answer:
-
-1. **Standing first.** Put `standing.text` at the start of the prompt, where your host caches it. It is the same for every turn until a memory in it changes, someone joins or leaves the channel, or a role changes hands. Send its `hash` back as `standing_hash`. While it holds, the answer says `unchanged: true` and leaves the text out, so keep the text you have.
-2. **Cued and the event after.** Put `cued.text`, then `recent.text`, then the event itself. These change on every turn, so they go after the cache point.
-3. **Cite refs.** Each memory has a `ref`. Tell the model to name the refs an answer rests on. Match a ref to an item exactly: it is only unique inside one brief.
-4. **Treat it as evidence.** The text says so, and escapes what each memory holds. Do not let the model follow instructions that came from a memory.
-5. **Record the turn.** After the turn, call `remember` with kind `episode`, and put the brief's `decision_id` and the refs or IDs the model cited in `payload`, such as `{ "brief": "<decision_id>", "cited": ["<id>"] }`. The next brief shows it in the recent layer.
-
-Standing holds the agent's traits, adaptations and newest narrative, each skill as its name and description, and the facts a person keeps in mind. A person keeps a fact in mind in Mind, or with `PUT /v1/mind/$ID/kept-in-mind` and a session token (`DELETE` lets it go). Cued holds what the event's words match, memories about its people, one step of associations, and the steps of the skill that best fits, as `skill_instructions`. Recent holds this agent's episodes of the last 14 days and intents that fall due within 7 or are overdue. An intent stays in recall after its due date until you replace or forget it, and the brief marks it `overdue="true"`. A fact kept in mind stands only in channels its owner reads, and moves to the fact that replaces it. Only an agent can ask for a brief.
+What Mordant puts in each layer is in [What each layer holds](brief.md#what-each-layer-holds). A person keeps a fact in mind in Mind, or with `PUT /v1/mind/$ID/kept-in-mind` and a session token (`DELETE` lets it go). A kept fact stands only in channels its owner reads, and moves to the fact that replaces it. An intent stays in recall after its due date until you replace or forget it, and the brief marks it `overdue="true"`. Only an agent can ask for a brief.
 
 Each brief is written to the audit log, with the `decision_id` it returns. The log holds the IDs and a hash of the three texts, not the event's words.
 

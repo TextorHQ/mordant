@@ -1,7 +1,7 @@
 // Copies the repo's Markdown docs into Starlight's content folder, so the
 // files on GitHub stay the only source. Rerun safe: it rewrites the folder.
 import { existsSync } from "node:fs";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -13,6 +13,7 @@ const blob = "https://github.com/TextorHQ/mordant/blob/main";
 // Sidebar order follows this list.
 const pages = [
   { src: "docs/local.md", slug: "local", title: "Try it on your machine", description: "Run Mordant on your own computer with one command, no Docker." },
+  { src: "docs/brief.md", slug: "brief", title: "The brief", description: "A proposed open standard for the memory an agent reads before every model turn." },
   { src: "docs/self-hosting.md", slug: "self-hosting", title: "Run it yourself", description: "Run Mordant with Docker on a laptop, server or NAS." },
   { src: "docs/identity.md", slug: "identity", title: "Sign-in and roles", description: "Sign people in with OpenID Connect and learn who holds which role over SCIM." },
   { src: "docs/agents.md", slug: "agents", title: "Connect agents", description: "Point any MCP client or HTTP script at Mordant." },
@@ -35,10 +36,22 @@ function rewriteLink(target, from) {
   return page ? `/${page.slug}/${anchor}` : `${blob}/${file}${anchor}`;
 }
 
+// An image is copied beside the generated page, at the same path, so the relative link still works.
+const images = [];
+function rewriteImage(target, from) {
+  if (/^[a-z]+:/i.test(target)) return target;
+  const file = posix.normalize(posix.join(posix.dirname(from), target));
+  const rel = posix.relative(posix.dirname(from), file);
+  if (!existsSync(join(repo, file)) || rel.startsWith("..")) throw new Error(`${from}: image ${target} must exist beside or below the page`);
+  images.push({ from: join(repo, file), to: join(out, rel) });
+  return `./${rel}`;
+}
+
 function convert(markdown, page) {
   const body = markdown
     .replace(/^# .*\n+/, "")
-    .replace(/\]\(([^)\s]+)\)/g, (_, target) => `](${rewriteLink(target, page.src)})`);
+    .replace(/(!?)\[([^\]]*)\]\(([^)\s]+)\)/g, (_, bang, text, target) =>
+      `${bang}[${text}](${bang ? rewriteImage(target, page.src) : rewriteLink(target, page.src)})`);
   const front = [
     "---",
     `title: ${JSON.stringify(page.title)}`,
@@ -57,4 +70,8 @@ for (const page of pages) {
   const markdown = await readFile(join(repo, page.src), "utf8");
   await writeFile(join(out, `${page.slug}.md`), convert(markdown, page));
 }
-console.log(`synced ${pages.length} pages into ${relative(repo, out)}`);
+for (const image of images) {
+  await mkdir(dirname(image.to), { recursive: true });
+  await copyFile(image.from, image.to);
+}
+console.log(`synced ${pages.length} pages and ${images.length} images into ${relative(repo, out)}`);

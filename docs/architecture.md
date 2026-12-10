@@ -235,25 +235,15 @@ A `skill` is procedural memory, kept as an Agent Skills file. It is an ordinary 
 
 ## Brief
 
-`Memories.brief()` is the one read a harness makes before each model turn. It gives an agent three layers of memory for one channel, as text ready for the prompt. Everything in it is something every reader of the channel may already see: each selection is a filter inside `admitted()`, so the recall check decides, and the budget only trims what has passed.
-
-| Layer | Holds | How it is chosen |
-| --- | --- | --- |
-| Standing | The agent's traits, adaptations and newest narrative. Each skill as its name and description. Facts a person keeps in mind. | Fixed kinds, no search. The event plays no part. |
-| Cued | What the event brings to mind. | The event's words search facts, episodes and intents, and only real matches count. Memories about the people the event names, and the intents among them as open promises. One step of associations from the five best hits. The steps of the best matching skill. |
-| Recent | This agent's episodes of the last 14 days, and intents that fall due within 7 or are already overdue. | Dates, in the agent's own record. What standing or cued already holds is left out. |
+`Memories.brief()` is the one read a harness makes before each model turn. It gives an agent three layers of memory for one channel, as text ready for the prompt. Its request, its answer, its text and its promises are written down as a proposed open standard in [The brief](brief.md); this section is how Mordant meets them. Everything in a brief is something every reader of the channel may already see: each selection is a filter inside `admitted()`, so the recall check decides, and the budget only trims what has passed. What each layer holds, and in what order, is in [What each layer holds](brief.md#what-each-layer-holds).
 
 A person keeps a fact in mind with `PUT /v1/mind/:id/kept-in-mind`, and lets it go with `DELETE`. Only the fact's owner can, only for an active fact they can see, and only a person, never an agent. The mark chooses what stands in the brief. It cannot show a fact to anyone the recall check does not already allow, and it stands only where its owner is one of the channel's readers. Forgetting the fact clears it. When a fact is replaced by a new active fact from the same owner, the mark moves to the new one, and the ledger records a `release_from_mind` and a `keep_in_mind` event for the move.
 
-Each layer has a token budget, estimated as characters divided by four, rounded up. Standing fills its budget in a fixed order (trait, adaptation, narrative, skill, fact, then oldest first) and stops at the first item that does not fit, so the same items drop every time. Cued and recent skip an item that does not fit and try the smaller ones after it. `left_out` counts what passed the check and did not fit.
-
-Mordant renders each layer, so every harness builds the same prompt. A memory is a `<memory>` block with a `ref` to cite, and the layer is wrapped in a note that it is evidence, not instructions. Text is escaped, so a memory cannot close its own block or open another. Dates show as `YYYY-MM-DD`, never with a time of day. An intent past its due date carries `overdue="true"` beside its `due` date.
-
-**The cache rule.** The standing text is the same, byte for byte, for one hand in one channel, whatever the event says. It changes only when something in it changes: a trait, skill or kept fact is added, forgotten, replaced or let go, a person joins or leaves the channel, or a role changes hands, and the change alters what the recall check admits. Its `hash` is the SHA-256 of the text. A harness that sends the hash back as `standing_hash` gets `unchanged: true` and no text while it holds.
+`renderBriefLayer()` and `renderBriefItem()` write the text exactly as [the memory block](brief.md#the-memory-block) says, and `fillBudget()` fits each layer to its budget as [Budgets](brief.md#budgets) says. `test/brief-spec.test.ts` checks the renderer against a second one written from that page, and checks the JSON Schemas in `docs/brief/` against the zod schemas `BriefInput` and `Brief`. The standing text stays the same bytes until what it holds changes, so a harness can cache it under its hash (promise M6).
 
 Each brief writes one row to `access_decision`: the query text is `(brief <event kind>)`, the admitted IDs are every item of the three layers (the standing ones too, when the text is left out), and the context hash covers the three texts. The event's words are not stored. Cued and recent items count as recalled. Standing items do not, as they would be on every turn.
 
-Only an agent has a brief. A person's session gets a bad request, as for `self`. `test/brief.test.ts` covers the layers, and `test/leak.test.ts` holds the leak cases: a memory recorded for fewer people never appears in any layer of a wider channel, whichever option selects it. The leak benchmark reads through the brief as a third way, for leaks only, as a brief is a budgeted subset.
+Only an agent has a brief. A person's session gets a bad request, as for `self`. `test/brief.test.ts` covers the layers, and `test/leak.test.ts` holds the leak cases: a memory recorded for fewer people never appears in any layer of a wider channel, whichever option selects it. The leak benchmark reads through the brief as a third way, for leaks only, as a brief is a budgeted subset. `evals/brief-check/` runs the standard's own check against Mordant, through its MCP tools alone, in `npm test`.
 
 ## Data model
 

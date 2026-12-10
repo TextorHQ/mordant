@@ -29,6 +29,9 @@
     "eval:leak": "tsx evals/leak/cli.ts",
     "eval:longmemeval": "tsx evals/longmemeval/cli.ts",
     "eval:brief": "tsx evals/brief/cli.ts",
+    "brief:schema": "tsx evals/brief-check/schema.ts",
+    "brief:check": "tsx evals/brief-check/cli.ts",
+    "brief:setup-mordant": "tsx evals/brief-check/setup-mordant.ts",
     "design": "node scripts/design-tokens.mjs && node scripts/logo.mjs"
   },
   "dependencies": {

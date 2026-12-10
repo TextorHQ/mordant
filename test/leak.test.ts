@@ -534,6 +534,15 @@ describe("the brief: only what every reader of the channel may see", () => {
     expect(JSON.stringify(asked)).not.toContain(marker);
   });
 
+  it("never counts in left_out what the readers may not see", async () => {
+    await b.say("fact", "The quillcount list has one open entry", wide());
+    for (const n of [1, 2, 3]) await b.say("fact", `The quillcount list has closed entry ${n}`, narrow());
+    const none = { standing: 0, cued: 0, recent: 0 };
+    // Bob's channel may see all four, so all four are counted. The group may see one.
+    expect((await b.ask(narrow(), "quillcount", { budget: none })).left_out.cued).toBe(4);
+    expect((await b.ask(wide(), "quillcount", { budget: none })).left_out.cued).toBe(1);
+  });
+
   it("keeps out what a tie to a wider memory would bring", async () => {
     const open = await b.say("fact", "The quillassoc meeting is on Friday", wide());
     const secret = await b.say("fact", "Bob will skip it", narrow(), { associated_with: [open.id] });

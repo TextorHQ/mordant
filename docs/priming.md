@@ -1,6 +1,6 @@
 # Priming
 
-**Draft 0.1. Proposed by Textor. Owen named the standard Priming on 9 December 2026. Not yet submitted anywhere.**
+**Draft 0.1. Proposed by Textor. Not yet submitted anywhere.**
 
 Priming is a proposed open standard for the memory an agent reads before it thinks. Before every model turn, the harness the agent runs in asks a memory server one question: what should the model know, here, for these people? The server answers with memory in three layers, as text ready for the prompt, and it promises that every memory in the answer is one that every person who will read the reply may already see.
 
@@ -350,11 +350,11 @@ What it needs is in [`evals/prime-check/README.md`](../evals/prime-check/README.
 
 ## Status
 
-Draft 0.1, proposed by Textor, named Priming by Owen on 9 December 2026, and not yet submitted to any standards body or project. Mordant implements it, and its tests hold every memory promise above. It may change in any way before 1.0.
+Draft 0.1, proposed by Textor, and not yet submitted to any standards body or project. Mordant implements it, and its tests hold every memory promise above. It may change in any way before 1.0.
 
 Still to settle:
 
 - **The licence for this text.** Mordant's code is under AGPL-3.0, and the repository does not yet say whether its docs may be under another licence, such as CC BY 4.0.
-- **Where to offer it.** For example, to the Model Context Protocol project as an extension. That needs the owner's yes.
+- **Where to offer it.** For example, to the Model Context Protocol project as an extension.
 - **How much of `remember` belongs here.** This draft names only the fields a turn record needs.
 - **A field that says which version of the standard an answer follows.**

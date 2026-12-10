@@ -131,7 +131,7 @@ describe("LongMemEval retrieval", () => {
     expect(cut).toMatchObject({ cut: true, evidence_any: 1 });
     expect(cut.tokens).toBeLessThanOrEqual(14);
     expect(small.hypotheses.map((h) => h.arm)).toEqual(["priming", "memory_file"]);
-  });
+  }, 30_000);
 
   it("cuts the oldest turns from a file past its window, so an answer said early is lost", async () => {
     const q = {

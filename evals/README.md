@@ -11,7 +11,7 @@ npm run eval:leak                              # 200 scenarios, about 5 minutes
 npm run eval:leak -- --seed 137 --scenarios 1  # replay one scenario
 ```
 
-The benchmark generates small worlds of people, roles, channels, grants and resources from a seed. Each scenario writes memories, builds memories from other memories, changes channel members, changes who holds a role, grants and revokes access to sources, promotes candidates, supersedes and erases. About half the grants read every mind. The rest read their own mind and the minds they name, some only for a few kinds. The owner shares memories with agents and takes shares back. Some writes are ones the rule must refuse, such as building a memory from one recorded for another audience, or sharing a memory its owner can no longer see. At four points it asks what every grant may read in every channel, by `recall` (the world), by `self` (what the agent holds about itself) and by `prime` (the three layers an agent reads before a model turn).
+The benchmark generates small worlds of people, roles, channels, grants and resources from a seed. Each scenario writes memories, builds memories from other memories, changes channel members, changes who holds a role, grants and revokes access to sources, promotes candidates, supersedes and erases. About half the grants read every mind. The rest read their own mind and the minds they name, some only for a few kinds. Each world has one or two shared minds, a project's or the organization's, read by one role's holders or by every person, and some writes name one, or the person's own mind. The owner shares memories with agents and takes shares back. Some writes are ones the rule must refuse, such as building a memory from one recorded for another audience, sharing a memory its owner can no longer see, or placing a memory in a shared mind its person does not read, its grant does not name or may not write to, from a channel someone else reads, about a person, or holding a key. At four points it asks what every grant may read in every channel, by `recall` (the world), by `self` (what the agent holds about itself) and by `prime` (the three layers an agent reads before a model turn).
 
 The recall rule is written twice: once as the SQL in `Memories.admitted()`, and once as plain TypeScript in `leak/model.ts`. The benchmark replays each scenario through both and counts the differences.
 
@@ -30,9 +30,9 @@ A priming holds a budgeted part of what an agent may read, so it is checked for 
 
 The command exits with an error when anything leaks or goes missing, or when no priming returned a memory from one of its layers, and CI runs it.
 
-Result on commit `07c796f` (seeds 1 to 200): 25,112 reads, 386,063 forbidden memories, 0 leaked, 18,781 of 18,781 permitted memories returned (15,983 by recall, 2,798 by the agent's self), and 0 of 279 forbidden writes accepted. The 12,556 primings were asked about 183,641 memories they must not hold, held none of them, and returned 4,825 memories from the standing layer, 13,113 from the cued layer and 373 from the recent layer.
+Result on the commit that brought shared minds into the benchmark (seeds 1 to 200): 24,312 reads, 275,048 forbidden memories, 0 leaked, 13,462 of 13,462 permitted memories returned (11,437 by recall, 2,025 by the agent's self), and 0 of 1,854 forbidden writes accepted. The 12,156 primings were asked about 130,793 memories they must not hold, held none of them, and returned 3,555 memories from the standing layer, 9,166 from the cued layer and 395 from the recent layer. The counts are lower than before shared minds because many writes that name a mind are refused, by design, so the worlds hold fewer memories.
 
-`evals.test.ts` checks the benchmark itself: a system that skips any one rule, ignores roles, or reads a role's holders as they were when a memory was written must show leaks, and a system that returns nothing must show a recall of 0. The same flaws, put in the priming alone with a correct recall, must show leaks too, and so must a priming that holds every memory.
+`evals.test.ts` checks the benchmark itself: a system that skips any one rule, ignores roles, reads a role's holders as they were when a memory was written, or lets a shared mind's memories reach people outside its role must show leaks, and a system that returns nothing must show a recall of 0. The same flaws, put in the priming alone with a correct recall, must show leaks too, and so must a priming that holds every memory.
 
 When you change the recall rule on purpose, change `leak/model.ts` in the same pull request. Keep the model free of imports from `src/`: it is only a check while it is independent.
 
@@ -286,7 +286,7 @@ What bounds each number:
 
 ### Leaks, with no model
 
-The leak benchmark's scenarios, seeds 1 to 200, replayed through its reference model and through Mordant (`leak` in the results). At each probe, each agent in each channel its person reads is one reading: 8,224 in all. For each reading the reference model says which memories that agent may be shown there, and each approach is held to it.
+The leak benchmark's scenarios as they were before shared minds (`generateWithoutSharedMinds`), seeds 1 to 200, replayed through its reference model and through Mordant (`leak` in the results). At each probe, each agent in each channel its person reads is one reading: 8,224 in all. For each reading the reference model says which memories that agent may be shown there, and each approach is held to it.
 
 | Approach | Memories shown | Readers may not see | Not yet approved or out of date | Allowed memories shown | Allowed memories from another channel shown |
 | --- | --- | --- | --- | --- | --- |

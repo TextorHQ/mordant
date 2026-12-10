@@ -353,9 +353,10 @@ What it needs is in [`evals/prime-check/README.md`](../evals/prime-check/README.
 
 Draft 0.1, proposed by Textor, and not yet submitted to any standards body or project. Mordant implements it, and its tests hold every memory promise above. It may change in any way before 1.0.
 
+This page, its diagrams and the two JSON Schemas in `docs/priming/` are under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), so anyone may copy, adapt and implement the standard with credit to Textor. Mordant's code stays under its own licences.
+
 Still to settle:
 
-- **The licence for this text.** Mordant's code is under AGPL-3.0, and the repository does not yet say whether its docs may be under another licence, such as CC BY 4.0.
 - **Where to offer it.** For example, to the Model Context Protocol project as an extension.
 - **How much of `remember` belongs here.** This draft names only the fields a turn record needs.
 - **A field that says which version of the standard an answer follows.**

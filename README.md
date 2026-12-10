@@ -89,9 +89,10 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/architecture.md](docs/architec
 
 Copyright © 2026 Textor and contributors.
 
-- **The server and web app** (everything outside `ios/`, `android/` and `client/`) are under [AGPL-3.0](LICENSE). You can run, change and self-host Mordant freely. If you offer a changed version to others as a network service, you must share your changes under the same license.
+- **The server and web app** (everything outside `ios/`, `android/`, `client/` and the Priming standard) are under [AGPL-3.0](LICENSE). You can run, change and self-host Mordant freely. If you offer a changed version to others as a network service, you must share your changes under the same license.
 - **The iOS and Android apps** are under [Apache 2.0](ios/LICENSE), so they can ship through app stores and you can reuse their code in your own apps.
 - **The [TypeScript client](client/README.md)** is under [Apache 2.0](client/LICENSE), so apps and plug-ins under any license can call Mordant with it.
+- **The [Priming standard](docs/priming.md)**, with its diagrams and JSON Schemas in `docs/priming/`, is under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), so anyone can implement it.
 
 Contributions come in under the [Developer Certificate of Origin](CONTRIBUTING.md#license-and-sign-off), not a contributor license agreement, so Textor can't relicense your work without you.
 

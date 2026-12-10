@@ -21,8 +21,8 @@ Mordant is one Node.js service in front of Postgres.
 
 `Memories.admitted()` is the whole policy, in one SQL query. For each candidate memory it requires:
 
-0. **Mind.** The grant reads the mind that wrote the memory, or the memory was shared with the calling agent, or it is a fact its owner keeps in mind and the owner reads the channel. See [Minds](#minds).
-1. **Audience.** Every viewer (a person who will read the answer in the channel) is covered by the memory's audience, or the audience is public. An audience covers a person if it holds them, or holds a role they hold now.
+0. **Mind.** The grant reads the mind the memory is in, or the memory was shared with the calling agent, or it is a fact its owner keeps in mind and the owner reads the channel. See [Minds](#minds).
+1. **Audience.** Every viewer (a person who will read the answer in the channel) is covered by the memory's audience, or the audience is public. An audience covers a person if it holds them, or holds a role they hold now. A shared mind's `tenant` audience covers every active person of the account.
 2. **Sources.** For every `source_ref`, every viewer has a `resource_access` row for that resource, checked at query time.
 3. **Grant.** The memory's kind is in the grant's `kinds`, and its classification is at or below `max_classification`.
 4. **State.** The memory is `active` (not a candidate, archived or tombstoned) and still valid. An `intent` is the exception: its `valid_to` is its due date, and an active one stays recalled after that date until it is replaced or forgotten.
@@ -33,12 +33,12 @@ Viewers come from channel membership on the server: the channel's people, and ev
 
 ## Minds
 
-A mind is the memories one writer wrote: `memory_record.agent_id` for an agent, and `agent_id is null` for a person writing directly. Each agent reads its own mind, and the minds its grant names. The grant holds the list in `authorization_details.minds`:
+A mind is a body of memories that is never merged with another. Each agent has its own (`memory_record.agent_id`, with `mind_id` null) and each person has their own (`agent_id` and `mind_id` both null). A project or the organization can have a shared mind (`mind_id`). Each agent reads its own mind, and the minds its grant names. The grant holds the list in `authorization_details.minds`:
 
-- `"all"` reads every mind. It is the default, so every grant made before minds, and a person's own session, reads as before.
-- A list reads the agent's own mind, always and whole, and the minds it names. An entry is `{ mind, kinds? }`. `mind` is an agent id of the same account, or `"person"`: what the grant's person wrote directly. What other people wrote directly is read only under `"all"`. `kinds` reads only those kinds from that mind. `[]` is the agent's own mind alone.
+- `"all"` reads every mind, shared minds included. It is the default, so every grant made before minds, and a person's own session, reads as before. The audience rule still keeps a shared mind's memories to its readers.
+- A list reads the agent's own mind, always and whole, and the minds it names. An entry is `{ mind, kinds? }`. `mind` is an agent id or a shared mind id of the same account, or `"person"`: the grant's person's own mind. What other people wrote directly is read only under `"all"`. `kinds` reads only those kinds from that mind. `[]` is the agent's own mind alone.
 
-The rule is one more clause in `admitted()`. It only narrows: a memory passes when the list is `"all"`, when the calling agent wrote it, when the list names its mind (and its kind), when a `mind_share` row shares it with the calling agent, or when it is a fact its owner keeps in mind and the owner reads the channel. Every reading goes through it: recall, the priming's three layers and associations, `self`, `skills` and `skill`, consolidation, replay and files. So do the checks before a write that names other memories (`supersedes`, `derived_from`, `associated_with`) and `forget`, so an agent cannot change what it cannot read. `self` and the priming's recent episodes still read only the calling agent's own, as before.
+The rule is one more clause in `admitted()`. It only narrows: a memory passes when the list is `"all"`, when it is in the calling agent's own mind, when the list names its mind (and its kind), when a `mind_share` row shares it with the calling agent, or when it is a fact its owner keeps in mind and the owner reads the channel. Every reading goes through it: recall, the priming's three layers and associations, `self`, `skills` and `skill`, consolidation, replay and files. So do the checks before a write that names other memories (`supersedes`, `derived_from`, `associated_with`) and `forget`, so an agent cannot change what it cannot read. `self` and the priming's recent episodes still read only the calling agent's own, as before.
 
 Sharing is the owner's act, and each share is in the ledger:
 
@@ -50,11 +50,15 @@ Sharing is the owner's act, and each share is in the ledger:
 
 A share widens which minds an agent reads, and nothing else. The audience, source and grant checks still apply. `GET /v1/mind/:id` lists `shared_with`.
 
-The owner reads every mind. `GET /v1/mind` and `GET /v1/mind/summary` take `agent=<agent id>` for what that agent wrote, and `agent=person` for what the signed-in person wrote directly. The web app's Mind has a row to pick one, read from `agent` in its address (`#/mind?agent=<agent id>`, or `agent=person`), so a page that frames Mind can open one agent's mind.
+The owner reads every mind. `GET /v1/mind` and `GET /v1/mind/summary` take `agent=<agent id>` for that agent's own mind, `agent=<shared mind id>` for a shared mind the person reads, and `agent=person` for the signed-in person's own. The web app's Mind has a row to pick one, read from `agent` in its address (`#/mind?agent=<agent id>`, or `agent=person`), so a page that frames Mind can open one mind.
 
 Retiring an agent (`POST /v1/principals/:id/retire`, an owner or admin) sets it inactive and revokes its grants in one transaction, with an `agent_retired` event and a `grant_revoked` event for each grant. A retired agent's token stops at once, and it gets no new grant, by API or by OAuth. Its memories, the shares made to it and the ledger stay, and its mind stays in the mind view. Retiring it again changes nothing.
 
 `test/leak.test.ts` holds the mind cases, and the leak benchmark gives about half its grants a minds list and shares and unshares memories mid-scenario.
+
+### Shared minds
+
+A `shared_mind` row is a project's mind or the organization's: its name, a project's `repo_url`, and the role whose holders read it, or none for every person. When it is made, the server makes its audience: kind `mind` naming the role, or kind `tenant` with no members. Every memory placed in it takes that audience, not the channel's. So who reads a shared memory is decided by the one audience rule, live: a person who leaves the role stops at once. A `tenant` audience covers each active person of the account. An agent's write names the mind with `mind` in `remember`; `Memories.place()` decides, before anything is written, and a refusal writes only a `remember_refused` event. The rules are in [Connecting agents](agents.md#shared-minds). `self` and the priming's recent episodes still read only the calling agent's own writes; a shared memory the agent wrote is in its recent layer when its grant reads that mind. An archived mind takes no new memories, and what it holds stays readable. `mind_created` and `mind_archived` are in the ledger.
 
 ## The mind view
 
@@ -259,7 +263,8 @@ See `src/db/migrations/`. Key tables:
 | `resource_access` | Built-in relationship store for source permissions. |
 | `agent_grant` | One agent acting for one person, with `authorization_details`, which says whose minds it reads. Token stored as a SHA-256 hash. |
 | `mind_share` | One memory its owner shared with one agent. |
-| `memory_record` | The memory envelope: kind, status, content, time validity, provenance, trust, audience, sources, classification, lineage, and whether a person keeps a fact in mind. |
+| `shared_mind` | A project's or the organization's mind, the role that reads it, and its audience. |
+| `memory_record` | The memory envelope: kind, status, content, time validity, provenance, trust, audience, sources, classification, lineage, the shared mind it is in if any, and whether a person keeps a fact in mind. |
 | `memory_trace` | The other forms a memory is kept in: exact words, a later gist, or a pointer to where the thing is. |
 | `memory_cue` | The situation a memory was formed in: where, when, what, why, how, what was sensed and felt. |
 | `event_log` | Append-only, hash-chained ledger of every change. |

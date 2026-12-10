@@ -189,6 +189,19 @@ export function mcpServerFor(ctx: Ctx, caller: Caller) {
   );
 
   server.registerTool(
+    "list_minds",
+    {
+      title: "List shared minds",
+      description:
+        "The shared minds you may name in `remember`: what a project knows, and what the whole organization knows. " +
+        "Pass one's id as `mind`. A shared mind takes only what your person said where they read alone, about no one, with no secret in it.",
+      inputSchema: {},
+      annotations: { readOnlyHint: true },
+    },
+    async () => text({ minds: await ctx.minds.forCaller(caller) }),
+  );
+
+  server.registerTool(
     "list_channels",
     {
       title: "List channels",

@@ -9,9 +9,14 @@ const reaches = (member: string, pid: string) =>
   `(${member}.principal_id = ${pid}
     or exists (select 1 from role_holder rh where rh.role_id = ${member}.principal_id and rh.principal_id = ${pid}))`;
 
-/** The audience `audience` (an id expression) covers person `pid`: it holds them, or a role they hold. */
+/**
+ * The audience `audience` (an id expression) covers person `pid`: it holds them, or a role they hold. A `tenant`
+ * audience, a shared mind's for every person of the account, covers each active person of that account, now.
+ */
 export const audienceCovers = (audience: string, pid: string) =>
-  `exists (select 1 from audience_member am where am.audience_id = ${audience} and ${reaches("am", pid)})`;
+  `(exists (select 1 from audience_member am where am.audience_id = ${audience} and ${reaches("am", pid)})
+    or exists (select 1 from audience ta join principal tp on tp.tenant_id = ta.tenant_id
+               where ta.id = ${audience} and ta.kind = 'tenant' and tp.id = ${pid} and tp.kind = 'person' and tp.active))`;
 
 /** Person `pid` is in channel `channel` (an id expression): as a member, or through a role. */
 export const inChannel = (channel: string, pid: string) =>

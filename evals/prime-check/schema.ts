@@ -8,7 +8,7 @@ import { z } from "zod";
 import { Priming, PrimeInput, PrimingItem } from "../../src/services/memory.js";
 
 /** The version of docs/priming.md. Not the server's `policy_version`: see the page's "Versions". */
-export const SPEC_VERSION = "0.1-draft";
+export const SPEC_VERSION = "0.2-draft";
 
 export const SCHEMA_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../../docs/priming");
 

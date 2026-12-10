@@ -14,7 +14,7 @@ export type Renderable = {
   kind: string;
   why: string;
   content: string;
-  source: { source_type: string; source_trust: string; recorded_at: string; written_by: string };
+  source: { source_type: string; source_trust: string; recorded_at: string; written_by: string; mind?: { kind: string; name?: string } };
   valid_to: string | null;
   overdue: boolean;
 };
@@ -31,6 +31,9 @@ export function renderItem(i: Renderable, escape = true): string {
     ["ref", i.ref], ["kind", i.kind], ["why", i.why], ["source", i.source.source_type],
     ["trust", i.source.source_trust], ["by", i.source.written_by], ["recorded", dayOf(i.source.recorded_at)],
   ];
+  // A shared mind, and only a shared mind, carries a name.
+  const mind = i.source.mind;
+  if (mind?.name !== undefined) attrs.push(["mind", mind.kind], ["mind_name", mind.name]);
   if (i.kind === "intent" && i.valid_to) attrs.push(["due", dayOf(i.valid_to)]);
   if (i.overdue) attrs.push(["overdue", "true"]);
   return `<memory ${attrs.map(([k, v]) => `${k}="${attr(v)}"`).join(" ")}>\n${text(i.content)}\n</memory>`;

@@ -7,12 +7,13 @@ import { Dreaming } from "./services/dreaming.js";
 import { join } from "node:path";
 import { fileMediaStore, memoryMediaStore, type MediaStore } from "./services/media.js";
 import { Memories } from "./services/memory.js";
+import { SharedMinds } from "./services/minds.js";
 import { OAuth } from "./services/oauth.js";
 import { Oidc } from "./services/oidc.js";
 import { Reflection } from "./services/reflect.js";
 import { claudeThinker, type Thinker } from "./services/thinker.js";
 
-export type Ctx = { config: Config; db: Db; accounts: Accounts; memories: Memories; dreaming: Dreaming; reflection: Reflection; billing: Billing; oauth: OAuth; directory: Directory; oidc: Oidc | null };
+export type Ctx = { config: Config; db: Db; accounts: Accounts; memories: Memories; minds: SharedMinds; dreaming: Dreaming; reflection: Reflection; billing: Billing; oauth: OAuth; directory: Directory; oidc: Oidc | null };
 
 export async function createContext(opts: { config?: Config; inMemory?: boolean; thinker?: Thinker | null; media?: MediaStore } = {}): Promise<Ctx> {
   const config = opts.config ?? loadConfig();
@@ -28,6 +29,7 @@ export async function createContext(opts: { config?: Config; inMemory?: boolean;
     db,
     accounts,
     memories,
+    minds: new SharedMinds(db),
     dreaming: new Dreaming(db),
     reflection: new Reflection(memories, thinker),
     billing: new Billing(db, config),

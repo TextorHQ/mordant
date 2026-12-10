@@ -68,9 +68,13 @@ export const landsAsCandidate = (t: TrustTier) => t === "t4_untrusted";
 export const ACTIONS = ["recall", "remember", "forget"] as const;
 export type Action = (typeof ACTIONS)[number];
 
+/** A mind that is not one writer's own: what a project knows, or what the whole organization knows. */
+export const SHARED_MIND_KINDS = ["project", "organization"] as const;
+export type SharedMindKind = (typeof SHARED_MIND_KINDS)[number];
+
 /**
- * One mind a grant reads. A mind is the memories one writer wrote: an agent (by its id), or the grant's person
- * writing directly ("person"). `kinds` reads only those kinds from that mind.
+ * One mind a grant reads: an agent's own (by the agent's id), the grant's person's own ("person"), or a shared mind
+ * (by its id). `kinds` reads only those kinds from that mind.
  */
 export const MindEntry = z.object({
   mind: z.union([z.literal("person"), z.string().uuid().transform((id) => id.toLowerCase())]),
@@ -79,8 +83,9 @@ export const MindEntry = z.object({
 export type MindEntry = z.infer<typeof MindEntry>;
 
 /**
- * Whose memories a grant reads. "all" reads every mind, as grants did before minds existed. A list reads the
- * agent's own mind, always and whole, and the minds it names. An empty list reads the agent's own mind alone.
+ * Whose memories a grant reads. "all" reads every mind, shared minds included, as grants did before minds existed.
+ * A list reads the agent's own mind, always and whole, and the minds it names. An empty list reads the agent's own
+ * mind alone. Either way the recall check still decides who sees each memory.
  */
 export const Minds = z.union([z.literal("all"), z.array(MindEntry).max(50)]);
 export type Minds = z.infer<typeof Minds>;
@@ -93,11 +98,13 @@ export const GrantDetails = z.object({
   max_classification: z.enum(CLASSIFICATIONS).default("internal"),
   channel_kinds: z.array(z.enum(CHANNEL_KINDS)).min(1).default([...CHANNEL_KINDS]),
   minds: Minds.default("all"),
+  /** The agent may place a memory in a shared mind the grant reads. The privacy rules still apply to each write. */
+  write_shared: z.boolean().default(true),
 });
 export type GrantDetails = z.infer<typeof GrantDetails>;
 
-/** The agent ids a minds list names. "person" names no agent. */
-export const agentsNamed = (minds: Minds): string[] =>
+/** The ids a minds list names: agents and shared minds. "person" names neither. */
+export const mindIdsNamed = (minds: Minds): string[] =>
   minds === "all" ? [] : [...new Set(minds.flatMap((e) => (e.mind === "person" ? [] : [e.mind])))];
 
 /** A person acting directly holds every right over memory they can see. */
@@ -108,6 +115,7 @@ export const DIRECT_PERSON_DETAILS: GrantDetails = {
   max_classification: "restricted",
   channel_kinds: [...CHANNEL_KINDS],
   minds: "all",
+  write_shared: true,
 };
 
 export const SourceRef = z.object({

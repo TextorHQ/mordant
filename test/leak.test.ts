@@ -837,3 +837,212 @@ describe("minds: each agent reads its own memories, and what its owner shares", 
     expect(ops).toEqual(["grant_issued", "agent_retired", "grant_revoked"]);
   });
 });
+
+describe("shared minds: a project's and the organization's, read only by their readers", () => {
+  let b: PrimingKit;
+  /** The project's role. Olivia and Bob hold it; Alice does not. */
+  let crew: string;
+  let project: string;
+  let organization: string;
+  /** Olivia's agent, reading every mind. */
+  let olive: Caller;
+  /** Alice's agent, in her own channel. */
+  let ally: Caller;
+  let alicePrivate: string;
+  /** A group channel of Olivia and Bob, and one of Olivia, Alice and Bob. */
+  let crewChannel: string;
+  beforeAll(async () => {
+    b = await primingKit();
+    const { olivia } = b.w;
+    crew = await b.ctx.accounts.createPrincipal(olivia, { kind: "role", displayName: "Orchard crew" });
+    await b.ctx.accounts.setRoleHolders(olivia, crew, [olivia.id, b.w.people.bob]);
+    project = (await b.ctx.minds.create(olivia, { kind: "project", name: "Orchard", role_id: crew, repo_url: "https://example.com/orchard" })).id;
+    organization = (await b.ctx.minds.create(olivia, { kind: "organization", name: "Textor" })).id;
+    olive = b.agent;
+    alicePrivate = await b.ctx.accounts.createChannel(olivia, { name: "Alice alone", kind: "owner_only", memberIds: [] });
+    await b.ctx.accounts.setChannelMembers(olivia, alicePrivate, [b.w.people.alice]);
+    const allyId = await b.ctx.accounts.createPrincipal(olivia, { kind: "agent", displayName: "Ally" });
+    const g = await b.ctx.accounts.issueGrant(olivia, { agentId: allyId, personId: b.w.people.alice, details: { actions: ["recall", "remember"] } });
+    ally = (await b.ctx.accounts.callerForAgentToken(g.token))!;
+    crewChannel = await b.ctx.accounts.createChannel(olivia, { name: "Crew", kind: "group", memberIds: [b.w.people.bob] });
+  });
+  afterAll(() => b.ctx.db.close());
+
+  const mine = () => b.w.ch.private;
+  const place = (as: Caller, mind: string, content: string, over: Record<string, unknown> = {}, channel_id = mine()) =>
+    b.ctx.memories.remember(as, { channel_id, kind: "fact", content, mind, ...over });
+  const recalled = async (as: Caller, channel_id: string, query: string) =>
+    (await b.ctx.memories.recall(as, { channel_id, query, limit: 100 })).items.map((i) => i.id);
+  const primed = async (as: Caller, channel_id: string, text: string) => {
+    const p = await b.ask(channel_id, text, { as, subject_ids: [b.w.people.olivia] });
+    return [...(p.standing.unchanged ? [] : p.standing.items), ...p.cued.items, ...p.recent.items];
+  };
+  const viewOf = (id: string) => ({ id, tenantId: b.w.olivia.tenantId });
+  const refusals = async () =>
+    (await b.ctx.db.query<{ detail: { reason: string; mind: string } }>("select detail from event_log where tenant_id = $1 and op = 'remember_refused' order by seq", [b.w.olivia.tenantId]))
+      .map((e) => e.detail);
+  const count = async (word: string) =>
+    (await b.ctx.db.query<{ n: number }>("select count(*)::int as n from memory_record where content_text like $1", [`%${word}%`]))[0]!.n;
+
+  it("lets an agent place a fact in the project's mind, and labels it there in recall and in the priming", async () => {
+    const m = await place(olive, project, "The orchard sprayer needs a new quillspray nozzle");
+    const [item] = (await b.ctx.memories.recall(olive, { channel_id: mine(), query: "quillspray", limit: 10 })).items;
+    expect(item).toMatchObject({ id: m.id, agent_id: olive.agentId, mind: { kind: "project", id: project, name: "Orchard" } });
+    const [p] = (await primed(olive, mine(), "quillspray")).filter((i) => i.id === m.id);
+    expect(p!.source).toMatchObject({ written_by: "agent", mind: { kind: "project", id: project, name: "Orchard" } });
+    const own = await b.say("fact", "Olivia's own quillspray note", mine());
+    expect((await primed(olive, mine(), "quillspray")).find((i) => i.id === own.id)!.source.mind).toEqual({ kind: "agent", id: olive.agentId });
+    const said = await b.ctx.memories.remember(b.ctx.accounts.callerForPerson(b.w.olivia), { channel_id: mine(), kind: "fact", content: "Olivia typed quillspray herself" });
+    expect((await primed(olive, mine(), "quillspray")).find((i) => i.id === said.id)!.source.mind).toEqual({ kind: "person" });
+    const crewView = await b.ctx.memories.mind(viewOf(b.w.people.bob), { agent: project });
+    expect(crewView.map((r) => r.id)).toEqual([m.id]);
+    expect(crewView[0]!.mind_id).toBe(project);
+  });
+
+  it("never shows a project's memory to someone who does not hold its role: not in recall, priming, file or mind view", async () => {
+    const bytes = new TextEncoder().encode("quillnon plan");
+    const m = await b.ctx.memories.remember(olive, {
+      channel_id: mine(), kind: "fact", content: "The quillnon budget is 4,000", mind: project,
+      traces: [{ modality: "document", fidelity: "verbatim", consent_ref: "Olivia sent it" }],
+    }, new Map([[0, { mime: "application/pdf", bytes }]]));
+    expect(await recalled(ally, alicePrivate, "quillnon")).toEqual([]);
+    expect((await primed(ally, alicePrivate, "quillnon")).map((i) => i.id)).not.toContain(m.id);
+    await expect(b.ctx.memories.media(ally, { channel_id: alicePrivate, memory_id: m.id, trace_id: m.trace_ids[0]! })).rejects.toBeInstanceOf(NotFound);
+    expect((await b.ctx.memories.mind(viewOf(b.w.people.alice), { query: "quillnon" })).map((r) => r.id)).toEqual([]);
+    await expect(b.ctx.memories.mindItem(viewOf(b.w.people.alice), m.id)).rejects.toBeInstanceOf(NotFound);
+    expect((await b.ctx.minds.list({ ...b.w.olivia, id: b.w.people.alice, role: "member" })).map((s) => s.id)).toEqual([organization]);
+  });
+
+  it("keeps a project's memory out of a channel where any reader lacks the role, and lets it in where all hold it", async () => {
+    const m = await place(olive, project, "The quillcrew ladder is in the barn");
+    expect(await recalled(olive, crewChannel, "quillcrew")).toEqual([m.id]);
+    expect(await recalled(olive, b.w.ch.bob, "quillcrew")).toEqual([m.id]);
+    expect(await recalled(olive, b.w.ch.group, "quillcrew")).toEqual([]);
+    expect(await recalled(olive, b.w.ch.alice, "quillcrew")).toEqual([]);
+    expect((await primed(olive, b.w.ch.group, "quillcrew")).map((i) => i.id)).not.toContain(m.id);
+    expect(await recalled(olive, b.w.ch.public, "quillcrew")).toEqual([]);
+  });
+
+  it("takes a project's memories from a person the moment they leave the role, and gives them to one who joins", async () => {
+    const m = await place(olive, project, "The quillleave gate code changed");
+    expect((await b.ctx.memories.mind(viewOf(b.w.people.bob), { query: "quillleave" })).map((r) => r.id)).toEqual([m.id]);
+    await b.ctx.accounts.setRoleHolders(b.w.olivia, crew, [b.w.olivia.id]);
+    try {
+      expect((await b.ctx.memories.mind(viewOf(b.w.people.bob), { query: "quillleave" })).map((r) => r.id)).toEqual([]);
+      expect(await recalled(olive, b.w.ch.bob, "quillleave")).toEqual([]);
+      await expect(b.ctx.memories.recall(olive, { channel_id: crewChannel, query: "quillleave" })).resolves.toMatchObject({ items: [] });
+      await b.ctx.accounts.setRoleHolders(b.w.olivia, crew, [b.w.olivia.id, b.w.people.alice]);
+      expect(await recalled(ally, alicePrivate, "quillleave")).toEqual([m.id]);
+    } finally {
+      await b.ctx.accounts.setRoleHolders(b.w.olivia, crew, [b.w.olivia.id, b.w.people.bob]);
+    }
+    expect(await recalled(ally, alicePrivate, "quillleave")).toEqual([]);
+  });
+
+  it("gives a grant that does not list the mind none of it, though its own agent wrote it", async () => {
+    const m = await place(olive, project, "The quilllist harvest starts Monday");
+    const listsOther = await b.agentFor(olive.agentId!, { minds: [{ mind: organization }] });
+    const listsIt = await b.agentFor(await b.ctx.accounts.createPrincipal(b.w.olivia, { kind: "agent", displayName: "Lister" }), { minds: [{ mind: project, kinds: ["fact"] }] });
+    const wrongKind = await b.agentFor(await b.ctx.accounts.createPrincipal(b.w.olivia, { kind: "agent", displayName: "Kinder" }), { minds: [{ mind: project, kinds: ["episode"] }] });
+    expect(await recalled(listsOther, mine(), "quilllist")).toEqual([]);
+    expect((await primed(listsOther, mine(), "quilllist")).map((i) => i.id)).not.toContain(m.id);
+    expect(await recalled(wrongKind, mine(), "quilllist")).toEqual([]);
+    expect(await recalled(listsIt, mine(), "quilllist")).toEqual([m.id]);
+    expect((await b.ctx.minds.forCaller(listsOther)).map((s) => s.id)).toEqual([organization]);
+  });
+
+  it("lets every active person read the organization's mind, and no one once they are inactive or the channel is public", async () => {
+    const m = await place(olive, organization, "Textor closes for the quillorg holiday on the 24th");
+    expect(await recalled(ally, alicePrivate, "quillorg")).toEqual([m.id]);
+    expect(await recalled(olive, b.w.ch.group, "quillorg")).toEqual([m.id]);
+    expect(await recalled(olive, b.w.ch.public, "quillorg")).toEqual([]);
+    await b.ctx.db.query("update principal set active = false where id = $1", [b.w.people.bob]);
+    try {
+      expect(await recalled(olive, b.w.ch.group, "quillorg")).toEqual([]);
+      expect((await b.ctx.memories.mind(viewOf(b.w.people.bob), { query: "quillorg" })).map((r) => r.id)).toEqual([]);
+    } finally {
+      await b.ctx.db.query("update principal set active = true where id = $1", [b.w.people.bob]);
+    }
+  });
+
+  it("places a memory in the person's own mind, written by the agent, read only by grants that read that mind", async () => {
+    const m = await place(olive, "person", "Olivia likes quillyou pears");
+    const own = await b.agentFor(olive.agentId!, { minds: [] });
+    const reads = await b.agentFor(await b.ctx.accounts.createPrincipal(b.w.olivia, { kind: "agent", displayName: "Pip" }), { minds: [{ mind: "person" }] });
+    expect(await recalled(own, mine(), "quillyou")).toEqual([]);
+    const [item] = (await b.ctx.memories.recall(reads, { channel_id: mine(), query: "quillyou", limit: 10 })).items;
+    expect(item).toMatchObject({ id: m.id, agent_id: olive.agentId, mind: { kind: "person" } });
+    expect((await b.ctx.memories.mind(viewOf(b.w.olivia.id), { agent: "person", query: "quillyou" })).map((r) => r.id)).toEqual([m.id]);
+  });
+
+  describe("refuses a write that breaks a rule, writes nothing, and puts the refusal in the ledger", () => {
+    const refused = async (write: () => Promise<unknown>, error: new () => Error, reason: string, word: string) => {
+      const before = (await refusals()).length;
+      await expect(write()).rejects.toBeInstanceOf(error);
+      const after = await refusals();
+      expect(after.length).toBe(before + 1);
+      expect(after.at(-1)!.reason).toBe(reason);
+      expect(await count(word)).toBe(0);
+      expect(await verifyLedger(b.ctx.db, b.w.olivia.tenantId)).toBeNull();
+    };
+
+    it("when the person does not read the mind, as not found", () =>
+      refused(() => place(ally, project, "Alice's quillr1 idea", {}, alicePrivate), NotFound, "not_found", "quillr1"));
+    it("when the mind does not exist, as not found", () =>
+      refused(() => place(olive, "00000000-0000-4000-8000-000000000000", "quillr2 note"), NotFound, "not_found", "quillr2"));
+    it("when the grant does not read the mind", async () => {
+      const narrow = await b.agentFor(olive.agentId!, { minds: [{ mind: organization }] });
+      await refused(() => place(narrow, project, "quillr3 note"), Forbidden, "grant", "quillr3");
+    });
+    it("when the grant does not let the agent write to shared minds", async () => {
+      const reader = await b.agentFor(olive.agentId!, { write_shared: false });
+      await refused(() => place(reader, project, "quillr4 note"), Forbidden, "grant", "quillr4");
+      await expect(place(reader, "person", "quillr4b note")).resolves.toMatchObject({ status: "active" });
+    });
+    it("when the memory was said where anyone but the person reads", async () => {
+      for (const channel of [crewChannel, b.w.ch.bob, b.w.ch.alice, b.w.ch.group]) {
+        await refused(() => place(olive, project, "quillr5 note", {}, channel), Forbidden, "channel", "quillr5");
+      }
+    });
+    it("when the channel is public", () =>
+      refused(() => place(olive, organization, "quillr6 note", { classification: "public" }, b.w.ch.public), Forbidden, "channel", "quillr6"));
+    it("when the memory is about a person", () =>
+      refused(() => place(olive, organization, "Bob is quillr7 unwell", { subject_ids: [b.w.people.bob] }), Forbidden, "about_people", "quillr7"));
+    it("when the memory holds something shaped like a key, token or password", async () => {
+      await refused(() => place(olive, project, "The quillr8 deploy key is AKIAIOSFODNN7EXAMPLE"), Forbidden, "secret", "quillr8");
+      await refused(() => place(olive, project, "quillr9 wifi", { traces: [{ fidelity: "verbatim", content: "password: orchard-2026!" }] }), Forbidden, "secret", "quillr9");
+      await expect(place(olive, project, "The quillr10 token arrives by post")).resolves.toMatchObject({ status: "active" });
+    });
+    it("when the kind is not one a shared mind or the person's mind takes from an agent", async () => {
+      await refused(() => b.ctx.memories.remember(olive, { channel_id: mine(), kind: "trait", content: "I am quillr11 careful", source_type: "inferred", mind: project }), BadRequest, "kind", "quillr11");
+      await refused(() => b.ctx.memories.remember(olive, { channel_id: mine(), kind: "trait", content: "I am quillr12 careful", source_type: "inferred", mind: "person" }), BadRequest, "kind", "quillr12");
+    });
+    it("when the mind is archived, and only an admin archives", async () => {
+      const old = (await b.ctx.minds.create(b.w.olivia, { kind: "project", name: "Old barn", role_id: crew })).id;
+      const kept = await place(olive, old, "The quillr13 barn had a red door");
+      await expect(b.ctx.minds.archive({ ...b.w.olivia, id: b.w.people.bob, role: "member" }, old)).rejects.toBeInstanceOf(Forbidden);
+      await b.ctx.minds.archive(b.w.olivia, old);
+      await refused(() => place(olive, old, "quillr14 note"), Forbidden, "archived", "quillr14");
+      expect(await recalled(olive, mine(), "quillr13")).toEqual([kept.id]);
+    });
+  });
+
+  it("replaces a shared memory only with one in the same mind", async () => {
+    const m = await place(olive, project, "The quillswap pump is blue");
+    await expect(place(olive, "own", "The quillswap pump is green", { supersedes: m.id })).rejects.toBeInstanceOf(Forbidden);
+    const other = (await b.ctx.minds.create(b.w.olivia, { kind: "project", name: "Cider", role_id: crew })).id;
+    await expect(place(olive, other, "The quillswap pump is green", { supersedes: m.id })).rejects.toBeInstanceOf(Forbidden);
+    const next = await place(olive, project, "The quillswap pump is green", { supersedes: m.id });
+    expect(await recalled(olive, mine(), "quillswap")).toEqual([next.id]);
+  });
+
+  it("makes shared minds only for an admin, one organization mind at a time, with a role of this account", async () => {
+    const member = { ...b.w.olivia, id: b.w.people.bob, role: "member" as const };
+    await expect(b.ctx.minds.create(member, { kind: "project", name: "Mine" })).rejects.toBeInstanceOf(Forbidden);
+    await expect(b.ctx.minds.create(b.w.olivia, { kind: "organization", name: "Again" })).rejects.toBeInstanceOf(BadRequest);
+    await expect(b.ctx.minds.create(b.w.olivia, { kind: "project", name: "Who", role_id: b.w.people.alice })).rejects.toBeInstanceOf(BadRequest);
+    await expect(b.ctx.minds.create(b.w.olivia, { kind: "organization", name: "Repo", repo_url: "https://example.com" })).rejects.toThrow();
+    const ops = (await b.ctx.db.query<{ op: string }>("select op from event_log where tenant_id = $1 and op like 'mind_%' order by seq", [b.w.olivia.tenantId])).map((e) => e.op);
+    expect(ops.slice(0, 2)).toEqual(["mind_created", "mind_created"]);
+  });
+});

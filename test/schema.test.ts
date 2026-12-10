@@ -33,3 +33,12 @@ it("ranks classifications in the same order as TypeScript", async () => {
     expect(r!.n).toBe(i);
   }
 });
+
+it("gathers the planner's statistics on an embedded database as a table grows, since PGlite has no autovacuum", async () => {
+  await ctx.db.exec("create table grows (id int, word text)");
+  const analyzed = async () =>
+    (await ctx.db.query<{ n: number }>("select count(*)::int as n from pg_stats where tablename = 'grows'"))[0]!.n;
+  expect(await analyzed()).toBe(0);
+  for (let i = 0; i < 200; i++) await ctx.db.query("insert into grows select g, md5(g::text) from generate_series(1, 50) g");
+  expect(await analyzed()).toBeGreaterThan(0);
+});

@@ -50,11 +50,27 @@ class PostgresDb implements Db {
 class EmbeddedDb implements Db {
   /** PGlite runs one query at a time; a queue keeps transactions from interleaving. */
   private chain: Promise<unknown> = Promise.resolve();
+  private sinceCheck = 0;
   constructor(private lite: PGlite) {}
   private serial<T>(fn: () => Promise<T>): Promise<T> {
     const next = this.chain.then(fn, fn);
     this.chain = next.catch(() => undefined);
+    if (++this.sinceCheck === 100) {
+      this.sinceCheck = 0;
+      this.chain = this.chain.then(() => this.analyzeGrown()).catch(() => undefined);
+    }
     return next;
+  }
+  /**
+   * PGlite has no autovacuum, so nothing else gathers the planner's statistics, and without them it plans every
+   * table as if it were small. This analyzes each table that has grown by a tenth since it was last analyzed.
+   */
+  private async analyzeGrown() {
+    const { rows } = await this.lite.query<{ name: string }>(
+      `select oid::regclass::text as name from pg_class
+       where relnamespace = 'public'::regnamespace and relkind = 'r'
+         and pg_relation_size(oid) / current_setting('block_size')::int > relpages * 1.1 + 8`);
+    for (const r of rows) await this.lite.exec(`analyze ${r.name}`);
   }
   query<T>(sql: string, params: unknown[] = []) {
     return this.serial(async () => (await this.lite.query<T>(sql, params)).rows);

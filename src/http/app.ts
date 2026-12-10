@@ -378,6 +378,14 @@ export function createApp(ctx: Ctx) {
     return c.body(null, 204);
   });
 
+  // Shared minds: what a project or the organization knows. An agent lists those it may name; a person, those they read.
+  app.get("/v1/shared-minds", authAny, async (c) => {
+    const person = c.get("person");
+    return c.json(person ? await ctx.minds.list(person) : await ctx.minds.forCaller(c.get("caller")));
+  });
+  app.post("/v1/shared-minds", authPerson, async (c) => c.json(await ctx.minds.create(me(c), await c.req.json()), 201));
+  app.post("/v1/shared-minds/:id/archive", authPerson, async (c) => c.json(await ctx.minds.archive(me(c), idParam(c))));
+
   app.get("/v1/grants", authPerson, async (c) => c.json(await ctx.accounts.listGrants(me(c))));
   app.post("/v1/grants", authPerson, async (c) => {
     const b = GrantBody.parse(await c.req.json());
@@ -444,7 +452,7 @@ export function createApp(ctx: Ctx) {
       }),
     );
   });
-  // ?agent=<id> is what that agent wrote, ?agent=person what the person wrote directly.
+  // ?agent=<id> is that agent's own mind or that shared mind's, ?agent=person what the person wrote directly.
   app.get("/v1/mind/summary", authPerson, async (c) => c.json(await ctx.memories.mindSummary(me(c), MindOf.optional().parse(c.req.query("agent")))));
   app.get("/v1/mind/:id", authPerson, async (c) => c.json(await ctx.memories.mindItem(me(c), idParam(c))));
   // A person keeps one of their own facts in mind: it then stands in the priming agents read before each turn.

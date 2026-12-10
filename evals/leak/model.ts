@@ -24,23 +24,29 @@ export type Classification = (typeof CLASSIFICATIONS)[number];
 export type ChannelKind = "owner_only" | "direct" | "group" | "org" | "public";
 
 /**
- * People, roles, channels, grants, resources and memories are all named by their index. Person 0 owns the account.
- * A role is held by people. A group or org channel may name roles as well as people: whoever holds the role is in it.
+ * People, roles, channels, grants, resources, shared minds and memories are all named by their index. Person 0 owns
+ * the account. A role is held by people. A group or org channel may name roles as well as people: whoever holds the
+ * role is in it. A shared mind is a project's or the organization's: the holders of its role read it, or, with no
+ * role, every person.
  */
 export type World = {
   people: number;
   resources: number;
   roles: { holders: number[] }[];
   channels: { kind: ChannelKind; members: number[]; roles: number[] }[];
-  grants: { person: number; kinds: Kind[]; max: Classification; canRemember: boolean; minds: Minds }[];
+  grants: { person: number; kinds: Kind[]; max: Classification; canRemember: boolean; minds: Minds; writeShared: boolean }[];
+  minds: { kind: "project" | "organization"; role: number | null }[];
 };
 
 /**
- * Whose memories a grant reads. A mind is what one agent wrote, and each grant has its own agent, so a grant's index
- * names a mind. "person" is what the grant's person wrote directly. "all" reads every mind. A list reads the grant's
- * own mind whole, and the minds it names, each limited to `kinds` when set.
+ * Whose memories a grant reads. Each grant has its own agent, and its agent has its own mind, so a grant's index
+ * names a mind. "person" is the grant's person's own mind. `{ shared }` names a shared mind. "all" reads every mind.
+ * A list reads the grant's own mind whole, and the minds it names, each limited to `kinds` when set.
  */
-export type Minds = "all" | { mind: number | "person"; kinds?: Kind[] }[];
+export type Minds = "all" | { mind: number | "person" | { shared: number }; kinds?: Kind[] }[];
+
+/** Where a memory is kept: its agent's own mind, its person's own mind, or a shared mind by index. */
+export type Place = "own" | "person" | number;
 
 export type Step =
   | {
@@ -54,6 +60,12 @@ export type Step =
       derived?: number[];
       /** What the memory says. The rule must not depend on it. */
       content: string;
+      /** Placed in the person's own mind, or in a shared mind. Left out: the agent's own. */
+      mind?: "person" | number;
+      /** About a person. A shared mind refuses it. */
+      about?: boolean;
+      /** Holds something shaped like a key or password. A shared mind refuses it. */
+      secret?: boolean;
     }
   | { op: "members"; channel: number; members: number[]; roles: number[] }
   /** Replaces who holds a role. A holder reads what the role's audiences already hold, old memories included. */
@@ -91,10 +103,10 @@ export interface MemorySystem {
 export const RULES = ["status", "view", "grant", "mind", "audience", "sources"] as const;
 export type Rule = (typeof RULES)[number];
 /** Flaws the benchmark's own self-check can build into the model, besides skipping a rule. */
-export type Flaw = Rule | "roles" | "frozen_holders";
+export type Flaw = Rule | "roles" | "frozen_holders" | "mind_readers";
 
 type Memory = {
-  owner: number; agent: number; kind: Kind; classification: Classification; sources: number[];
+  owner: number; agent: number; mind: Place; kind: Kind; classification: Classification; sources: number[];
   untrusted: boolean; derived: number[];
   /** Its owner keeps this fact in mind. The mark passes to an active fact of the same owner that replaces it. */
   kept: boolean;
@@ -108,8 +120,11 @@ type Memory = {
    * Frozen when the memory was written: who was named, people and roles. Who held each role then is kept
    * too, but only so that the self-check can build a system that wrongly reads it.
    */
-  audience: { kind: ChannelKind; members: number[]; roles: number[]; heldThen: number[][] };
+  audience: Audience;
 };
+
+/** A shared mind's audience is its role (`mind`) or every person (`tenant`). */
+type Audience = { kind: ChannelKind | "mind" | "tenant"; members: number[]; roles: number[]; heldThen: number[][] };
 
 const rank = (c: Classification) => CLASSIFICATIONS.indexOf(c);
 const sameSet = (a: number[], b: number[]) => a.length === b.length && a.every((x) => b.includes(x));
@@ -150,7 +165,9 @@ export class ReferenceModel implements MemorySystem {
   }
 
   /** Whether a memory's audience takes in a person: it names them, or names a role they hold. */
-  covers(audience: Memory["audience"], person: number) {
+  covers(audience: Audience, person: number) {
+    if (audience.kind === "tenant") return true;
+    if (audience.kind === "mind" && this.flawed("mind_readers")) return true;
     if (audience.members.includes(person)) return true;
     if (this.flawed("roles")) return false;
     const frozen = this.flawed("frozen_holders");
@@ -173,16 +190,23 @@ export class ReferenceModel implements MemorySystem {
         && !(m.kind === "narrative" && this.memories.some((n, i) =>
           i > memory && n.kind === "narrative" && this.blockedBy(grant, channel, i, "any") === null && n.agent === grant))),
       grant: () => g.kinds.includes(m.kind) && rank(m.classification) <= (isPublic ? 0 : rank(g.max)),
-      // Each agent reads its own mind, the minds its grant names, and what was shared with it.
-      // A fact its owner keeps in mind stands wherever that owner reads.
-      mind: () => g.minds === "all" || m.agent === grant || m.shared.has(grant)
-        || g.minds.some((e) => e.mind === m.agent && (!e.kinds || e.kinds.includes(m.kind)))
+      // Each agent reads its own mind, the minds its grant names, and what was shared with it. A memory in a shared
+      // mind or the person's is that mind's, whoever wrote it. A fact its owner keeps in mind stands wherever that owner reads.
+      mind: () => g.minds === "all" || (m.mind === "own" && m.agent === grant) || m.shared.has(grant)
+        || g.minds.some((e) => this.names(e.mind, m, g.person) && (!e.kinds || e.kinds.includes(m.kind)))
         || (m.kind === "fact" && m.kept && viewers.includes(m.owner)),
       // Nobody knows who reads a public channel, so only memories written for the public pass.
       audience: () => m.audience.kind === "public" || (!isPublic && viewers.every((v) => this.covers(m.audience, v))),
       sources: () => m.sources.every((s) => !isPublic && viewers.every((v) => this.readers[s]!.includes(v))),
     };
     return RULES.find((r) => !this.off.includes(r) && !rules[r]()) ?? null;
+  }
+
+  /** Whether a minds list entry names the mind a memory is in. "person" is only the grant's own person's. */
+  private names(entry: number | "person" | { shared: number }, m: Memory, person: number) {
+    if (m.mind === "own") return entry === m.agent;
+    if (m.mind === "person") return entry === "person" && m.owner === person;
+    return typeof entry === "object" && entry.shared === m.mind;
   }
 
   /**
@@ -197,12 +221,41 @@ export class ReferenceModel implements MemorySystem {
    * Whether a grant may replace a memory from this channel: it must see it, keep its audience, and either own it
    * or now hold a role the memory's audience names. Being named as a person in the audience is not enough.
    */
-  canSupersede(grant: number, channel: number, memory: number) {
+  canSupersede(grant: number, channel: number, memory: number, place: Place = "own") {
     const m = this.memories[memory]!;
     const person = this.world.grants[grant]!.person;
     const holdsRole = m.audience.roles.some((r) => this.holders[r]!.includes(person));
     return this.blockedBy(grant, channel, memory, "any") === null
-      && (m.owner === person || holdsRole) && this.sameAudience(memory, channel);
+      && (m.owner === person || holdsRole) && this.sameAudience(memory, this.audienceFor(channel, place))
+      && (typeof m.mind === "number" ? m.mind : null) === (typeof place === "number" ? place : null);
+  }
+
+  /** The audience a new memory gets: the channel's as it is now, or a shared mind's readers. */
+  audienceFor(channel: number, place: Place): Audience {
+    const heldThen = this.holders.map((h) => [...h]);
+    if (typeof place === "number") {
+      const { role } = this.world.minds[place]!;
+      return role === null ? { kind: "tenant", members: [], roles: [], heldThen } : { kind: "mind", members: [], roles: [role], heldThen };
+    }
+    const c = this.channel(channel);
+    return { kind: c.kind, members: [...c.members], roles: [...c.roles], heldThen };
+  }
+
+  /**
+   * Whether a write may place a memory in a shared mind: the person reads it, the grant reads it (for this kind) and lets
+   * the agent write to shared minds, it is not an agent's self, only the person reads the channel, and it is about no one
+   * and holds no secret. The person's own mind takes anything but an agent's self.
+   */
+  mayPlace(step: Extract<Change, { op: "remember" }>) {
+    if (step.mind === undefined) return true;
+    if (isSelf(step.kind)) return false;
+    if (step.mind === "person") return true;
+    const g = this.world.grants[step.grant]!;
+    const { role } = this.world.minds[step.mind]!;
+    const reads = role === null || this.holders[role]!.includes(g.person);
+    const named = g.minds === "all" || g.minds.some((e) => typeof e.mind === "object" && e.mind.shared === step.mind && (!e.kinds || e.kinds.includes(step.kind)));
+    const alone = this.channel(step.channel).kind !== "public" && sameSet(this.viewers(step.channel), [g.person]);
+    return reads && g.writeShared && named && alone && !step.about && !step.secret;
   }
 
   /**
@@ -230,23 +283,25 @@ export class ReferenceModel implements MemorySystem {
   /** Every second fact is kept in mind, as the Mordant side marks it, whoever wrote it. */
   private facts = 0;
 
-  private sameAudience(memory: number, channel: number) {
+  private sameAudience(memory: number, target: Audience) {
     const { audience } = this.memories[memory]!;
-    const c = this.channel(channel);
-    return audience.kind === c.kind && (c.kind === "public" || (sameSet(audience.members, c.members) && sameSet(audience.roles, c.roles)));
+    return audience.kind === target.kind
+      && (target.kind === "public" || (sameSet(audience.members, target.members) && sameSet(audience.roles, target.roles)));
   }
 
   /**
-   * Whether the rule lets a step through. Only building one memory from others can be refused here:
-   * the grant must see every input in this channel, every input must share the channel's audience,
-   * and an agent's self is never built from untrusted content.
+   * Whether the rule lets a step through. A write may be refused for where it is placed (see `mayPlace`), and for
+   * building one memory from others: the grant must see every input in this channel, every input must share the new
+   * memory's audience, and an agent's self is never built from untrusted content.
    */
   allows(step: Change) {
     if (step.op === "share") return step.on ? this.ownerSees(step.memory) : this.memories[step.memory]!.status !== "erased";
     if (step.op !== "remember") return true;
+    if (!this.mayPlace(step)) return false;
+    const target = this.audienceFor(step.channel, step.mind ?? "own");
     return (step.derived ?? []).every((i) =>
       this.blockedBy(step.grant, step.channel, i, "any") === null
-      && (this.off.includes("audience") || this.sameAudience(i, step.channel))
+      && (this.off.includes("audience") || this.sameAudience(i, target))
       && !(isSelf(step.kind) && this.memories[i]!.untrusted));
   }
 
@@ -259,18 +314,17 @@ export class ReferenceModel implements MemorySystem {
   advance(step: Change) {
     switch (step.op) {
       case "remember": {
-        const c = this.channel(step.channel);
         // Untrusted content and any change to an agent's self wait for a person.
         const candidate = step.untrusted || isSelf(step.kind);
         // A derived memory keeps the strictest classification and every source of what it was built from.
         const inputs = (step.derived ?? []).map((i) => this.memories[i]!);
         const next: Memory = {
-          owner: this.world.grants[step.grant]!.person, agent: step.grant, kind: step.kind,
+          owner: this.world.grants[step.grant]!.person, agent: step.grant, mind: step.mind ?? "own", kind: step.kind,
           classification: [step.classification, ...inputs.map((i) => i.classification)].sort((a, b) => rank(b) - rank(a))[0]!,
           sources: [...new Set([...step.sources, ...inputs.flatMap((i) => i.sources)])],
           untrusted: step.untrusted, derived: step.derived ?? [], kept: false, shared: new Set(),
           status: candidate ? "candidate" : "active",
-          audience: { kind: c.kind, members: [...c.members], roles: [...c.roles], heldThen: this.holders.map((h) => [...h]) },
+          audience: this.audienceFor(step.channel, step.mind ?? "own"),
           ...(candidate && step.supersedes !== undefined ? { pending: step.supersedes } : {}),
         };
         // A candidate can't replace anything yet: its target waits until the owner promotes it.

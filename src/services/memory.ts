@@ -1,18 +1,19 @@
 import { z } from "zod";
 import type { Db, Queryable } from "../db/index.js";
 import {
-  BadRequest, CLASSIFICATIONS, Forbidden, LimitReached, MEMORY_KINDS, NotFound, SELF_KINDS, SKILL_KINDS, SourceRef, SOURCE_TYPES, WORLD_KINDS, WRITABLE_KINDS,
+  BadRequest, CLASSIFICATIONS, Forbidden, LimitReached, MEMORY_KINDS, NotFound, SELF_KINDS, SHARED_MIND_KINDS, SKILL_KINDS, SourceRef, SOURCE_TYPES, WORLD_KINDS, WRITABLE_KINDS,
   classificationRank, isSelfKind, landsAsCandidate, trustFor, type Action, type Caller, type ChannelKind, type Classification, type MemoryKind,
 } from "../domain.js";
 import { canonicalJson, sha256 } from "./crypto.js";
 import { opened } from "./dreaming.js";
 import { appendEvent } from "./ledger.js";
 import { memoryMediaStore, plainMime, plainName, takes, type MediaFile, type MediaInfo, type MediaStore } from "./media.js";
+import { looksLikeSecret } from "./secrets.js";
 import { lockTenantPlan } from "./plans.js";
 import { audienceCovers, holdsRoleOf } from "./roles.js";
 import { SkillDescription, SkillInput, SkillName, skillMd, skillOf, type Skill } from "./skill.js";
 
-export const POLICY_VERSION = "2026-12-09.minds-audience-roles-sources-grant.v4";
+export const POLICY_VERSION = "2026-12-10.shared-minds-audience-roles-sources-grant.v5";
 
 /** Free-text reasons end up in the ledger: bounded, with control characters removed. */
 export const Reason = z.string().max(500).transform((s) => s.replace(/[\u0000-\u001f\u007f]/g, " "));
@@ -144,6 +145,12 @@ export const RememberInput = z.object({
     .refine((cues) => cues.filter((c) => c.dimension === "feeling").length <= 1, "a memory has one feeling")
     .describe("The situation the memory was formed in: where, when, what was going on, why, how, and what was sensed and felt. Add the ones you know."),
   skill: SkillInput.optional().describe("For kind skill only: the skill's name and its instructions."),
+  mind: z.union([z.enum(["own", "person"]), z.string().uuid().transform((id) => id.toLowerCase())]).optional()
+    .describe(
+      "Where to keep it. own, the default: your own mind. person: your person's own mind. Or the id of a shared mind from list_minds: " +
+      "what a project or the whole organization knows. A shared mind takes an episode, fact or intent said where your person reads alone, " +
+      "about no one, and with no key, token or password in it. Anything else is refused, and the refusal goes in the ledger.",
+    ),
 }).superRefine((m, ctx) => {
   const issue = (message: string) => ctx.addIssue({ code: "custom", message });
   if ((m.kind === "skill") !== (m.skill !== undefined)) issue("a skill, and only a skill, comes with `skill`: its name and instructions");
@@ -194,6 +201,14 @@ export const ForgetInput = z.object({
 });
 export type ForgetInput = z.input<typeof ForgetInput>;
 
+/** Which mind a memory is in: a person's own, an agent's own, or a shared mind, with its name. */
+export const MindLabel = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("person") }),
+  z.object({ kind: z.literal("agent"), id: z.string().uuid() }),
+  z.object({ kind: z.enum(SHARED_MIND_KINDS), id: z.string().uuid(), name: z.string() }),
+]);
+export type MindLabel = z.infer<typeof MindLabel>;
+
 export type RecalledMemory = {
   id: string;
   kind: string;
@@ -203,6 +218,8 @@ export type RecalledMemory = {
   source_trust: string;
   /** The agent that wrote it, or null when a person did. */
   agent_id: string | null;
+  /** The mind it is in. */
+  mind: MindLabel;
   recorded_at: string;
   valid_from: string | null;
   valid_to: string | null;
@@ -266,6 +283,7 @@ export const PrimingItem = z.object({
     source_trust: z.string(),
     recorded_at: z.string().datetime(),
     written_by: z.enum(["person", "agent"]),
+    mind: MindLabel.optional().describe("The mind the memory is in. Mordant always sends it."),
   }),
   valid_to: z.string().datetime().nullable(),
   overdue: z.boolean().describe("An intent past its due date when the priming was made. Always false for any other kind."),
@@ -308,10 +326,12 @@ const dayOf = (at: string | Date) => isoOf(at).slice(0, 10);
  * or pass for the frame around it.
  */
 export function renderPrimingItem(i: PrimingItem): string {
+  const m = i.source.mind;
+  const shared = m && "name" in m ? ` mind="${m.kind}" mind_name="${escapeAttr(m.name)}"` : "";
   const due = i.kind === "intent" && i.valid_to ? ` due="${dayOf(i.valid_to)}"` : "";
   const late = i.overdue ? ` overdue="true"` : "";
   return `<memory ref="${i.ref}" kind="${escapeAttr(i.kind)}" why="${i.why}" source="${escapeAttr(i.source.source_type)}" ` +
-    `trust="${escapeAttr(i.source.source_trust)}" by="${i.source.written_by}" recorded="${dayOf(i.source.recorded_at)}"${due}${late}>\n${escapeText(i.content)}\n</memory>`;
+    `trust="${escapeAttr(i.source.source_trust)}" by="${i.source.written_by}" recorded="${dayOf(i.source.recorded_at)}"${shared}${due}${late}>\n${escapeText(i.content)}\n</memory>`;
 }
 
 /** One layer of a priming as text. Every harness builds the same prompt from it. An empty layer is the empty string. */
@@ -342,7 +362,7 @@ const itemOf = (c: Candidate, ref: string, now: number): PrimingItem => {
   const m = c.memory;
   const item: PrimingItem = {
     id: m.id, ref, kind: c.kind, content: c.content, why: c.why,
-    source: { source_type: m.source_type, source_trust: m.source_trust, recorded_at: isoOf(m.recorded_at), written_by: m.agent_id ? "agent" : "person" },
+    source: { source_type: m.source_type, source_trust: m.source_trust, recorded_at: isoOf(m.recorded_at), written_by: m.agent_id ? "agent" : "person", mind: m.mind },
     valid_to: m.valid_to ? isoOf(m.valid_to) : null,
     overdue: c.kind === "intent" && !!m.valid_to && new Date(m.valid_to).getTime() < now, tokens: 0,
   };
@@ -398,13 +418,14 @@ export type Viewer = { id: string; tenantId: string };
 
 export const MEMORY_STATUSES = ["candidate", "active", "contested", "faded", "archived"] as const;
 
-/** One writer's mind, for the mind view: an agent's id, or "person" for what the signed-in person wrote directly. */
+/** One mind, for the mind view: an agent's id, a shared mind's id, or "person" for the signed-in person's own. */
 export const MindOf = z.union([z.literal("person"), z.string().uuid()]);
 export type MindOf = z.infer<typeof MindOf>;
 
-/** Only memories of one mind: what that agent wrote, or what the person wrote directly. */
+/** Only memories of one mind: an agent's own, a shared mind's, or the person's own. */
 const OF_MIND = (n: number) => `($${n}::text is null
-    or (case when $${n}::text = 'person' then m.agent_id is null and m.owner_id = $2 else m.agent_id::text = lower($${n}::text) end))`;
+    or (case when $${n}::text = 'person' then m.mind_id is null and m.agent_id is null and m.owner_id = $2
+        else m.mind_id::text = lower($${n}::text) or (m.mind_id is null and m.agent_id::text = lower($${n}::text)) end))`;
 
 export const MindInput = z.object({
   query: z.string().max(1_000).default(""),
@@ -440,6 +461,8 @@ export type MindMemory = {
   owner_id: string;
   agent_id: string | null;
   writer_id: string;
+  /** The shared mind it is in, or null for its writer's own. */
+  mind_id: string | null;
   confidence: number | null;
   recall_count: number;
   last_recalled_at: string | null;
@@ -454,7 +477,7 @@ export const RECALL_DAYS = 50;
 
 const MIND_COLUMNS = `m.id, m.kind, m.status, m.content_text as content, m.payload, m.classification,
   m.source_type, m.source_trust, m.source_refs, m.recorded_at, m.valid_from, m.valid_to, m.superseded_by,
-  m.derived_from, m.subject_ids, m.salience, m.skill_name, m.kept_in_mind_at, m.owner_id, m.agent_id, m.writer_id, m.confidence, m.recall_count, m.last_recalled_at,
+  m.derived_from, m.subject_ids, m.salience, m.skill_name, m.kept_in_mind_at, m.owner_id, m.agent_id, m.writer_id, m.mind_id, m.confidence, m.recall_count, m.last_recalled_at,
   a.kind as audience_kind,
   (select array_agg(am.principal_id) from audience_member am where am.audience_id = m.audience_id) as audience_member_ids,
   (select coalesce(array_agg(to_char(d, 'YYYY-MM-DD') order by d), '{}') from (
@@ -488,6 +511,37 @@ type Channel = { id: string; kind: ChannelKind; subjectIds: string[]; viewerIds:
 
 /** A trace's file, ready to hand over. */
 export type Media = MediaInfo & { data: Uint8Array };
+
+/**
+ * Finds or creates the frozen audience for a set of subjects: the people and roles named when the memory was recorded.
+ * A shared mind's audience is `mind` (its role) or `tenant` (every active person of the account).
+ */
+export async function audienceFor(q: Queryable, tenantId: string, kind: ChannelKind | "mind" | "tenant", subjectIds: string[]) {
+  const sorted = [...new Set(subjectIds)].sort();
+  const memberHash = kind === "public" ? "public" : sha256(sorted.join(","));
+  // Insert-or-skip, so two first writes to the same group can't collide.
+  const [created] = await q.query<{ id: string }>(
+    `insert into audience (tenant_id, kind, member_hash) values ($1, $2, $3)
+     on conflict (tenant_id, kind, member_hash) do nothing returning id`,
+    [tenantId, kind, memberHash],
+  );
+  if (created) {
+    for (const pid of sorted) {
+      await q.query("insert into audience_member (audience_id, principal_id) values ($1, $2)", [created.id, pid]);
+    }
+    return created.id;
+  }
+  const [existing] = await q.query<{ id: string }>(
+    "select id from audience where tenant_id = $1 and kind = $2 and member_hash = $3",
+    [tenantId, kind, memberHash],
+  );
+  return existing!.id;
+}
+
+/** Where a new memory goes. A null audience is the channel's own. */
+type Placement = { mindId: string | null; agentId: string | null; audienceId: string | null };
+/** A write to a named mind that was refused, and why. Each refusal is written to the ledger. */
+type Refusal = { refused: Error; reason: "not_found" | "archived" | "grant" | "kind" | "channel" | "about_people" | "secret" };
 
 export const MediaInput = z.object({ channel_id: ChannelId, memory_id: z.string().uuid(), trace_id: z.string().uuid() });
 export type MediaInput = z.input<typeof MediaInput>;
@@ -528,29 +582,6 @@ export class Memories {
 
   private requireAction(caller: Caller, a: Action) {
     if (!caller.details.actions.includes(a)) throw new Forbidden(`this grant does not allow ${a}`);
-  }
-
-  /** Finds or creates the frozen audience for a set of subjects: the people and roles named when the memory was recorded. */
-  private async audienceFor(q: Queryable, tenantId: string, kind: ChannelKind, subjectIds: string[]) {
-    const sorted = [...new Set(subjectIds)].sort();
-    const memberHash = kind === "public" ? "public" : sha256(sorted.join(","));
-    // Insert-or-skip, so two first writes to the same group can't collide.
-    const [created] = await q.query<{ id: string }>(
-      `insert into audience (tenant_id, kind, member_hash) values ($1, $2, $3)
-       on conflict (tenant_id, kind, member_hash) do nothing returning id`,
-      [tenantId, kind, memberHash],
-    );
-    if (created) {
-      for (const pid of sorted) {
-        await q.query("insert into audience_member (audience_id, principal_id) values ($1, $2)", [created.id, pid]);
-      }
-      return created.id;
-    }
-    const [existing] = await q.query<{ id: string }>(
-      "select id from audience where tenant_id = $1 and kind = $2 and member_hash = $3",
-      [tenantId, kind, memberHash],
-    );
-    return existing!.id;
   }
 
   /**
@@ -598,10 +629,19 @@ export class Memories {
     const sensitiveTags = [...new Set([...input.sensitive_tags, ...[...media.keys()].map((k) => input.traces[k]!.modality)])];
 
     const stored: string[] = [];
-    return this.db.tx(async (q) => {
+    const out = await this.db.tx(async (q) => {
       const channel = await this.channelFor(q, caller, input.channel_id);
       if (channel.kind === "public" && classification !== "public") {
         throw new BadRequest("memories recorded in a public channel must be classified public");
+      }
+      const placed = await this.place(q, caller, channel, input);
+      if ("refused" in placed) {
+        // Nothing else is written, so the refusal stands in the ledger on its own. The memory's words stay out of it.
+        await appendEvent(q, {
+          tenantId: caller.tenantId, actorId: caller.actorId, op: "remember_refused",
+          detail: { grant_id: caller.grantId, person_id: caller.personId, channel_id: channel.id, kind: input.kind, mind: input.mind, reason: placed.reason },
+        });
+        return placed;
       }
       const plan = await lockTenantPlan(q, caller.tenantId);
       const [t] = await q.query<{ n: number }>(
@@ -615,8 +655,8 @@ export class Memories {
         if (found.length !== new Set(input.subject_ids).size) throw new BadRequest("unknown subject_ids");
       }
 
-      // The audience is everyone present in the channel right now, bound by the server.
-      const audienceId = await this.audienceFor(q, caller.tenantId, channel.kind, channel.subjectIds);
+      // The audience is everyone present in the channel right now, bound by the server, or a shared mind's readers.
+      const audienceId = placed.audienceId ?? await audienceFor(q, caller.tenantId, channel.kind, channel.subjectIds);
 
       // A derived memory is built within one audience and keeps the strictest label of what it was built from.
       // Its inputs passed the recall check, so that label is within the grant.
@@ -659,13 +699,14 @@ export class Memories {
       if (input.supersedes) {
         const visible = await this.admitted(q, caller, channel, { ids: [input.supersedes], limit: 1, query: "" });
         if (!visible.length) throw new NotFound();
-        const [old] = await q.query<{ audience_id: string; may: boolean }>(
-          `select m.audience_id, (m.owner_id = $2 or ${holdsRoleOf("m.audience_id", "$2")}) as may
+        const [old] = await q.query<{ audience_id: string; mind_id: string | null; may: boolean }>(
+          `select m.audience_id, m.mind_id, (m.owner_id = $2 or ${holdsRoleOf("m.audience_id", "$2")}) as may
            from memory_record m where m.id = $1 and m.tenant_id = $3`,
           [input.supersedes, caller.personId, caller.tenantId],
         );
         if (!old!.may) throw new Forbidden("only the memory's owner, or someone who holds a role it was recorded for, can replace it");
         if (old!.audience_id !== audienceId) throw new Forbidden("supersede a memory from the channel it was recorded in");
+        if (old!.mind_id !== placed.mindId) throw new Forbidden("supersede a memory from the mind it is in");
         supersedes = input.supersedes;
       }
 
@@ -673,16 +714,16 @@ export class Memories {
         `insert into memory_record (
            tenant_id, owner_id, agent_id, writer_id, kind, status, content_text, payload,
            valid_from, valid_to, source_type, source_trust, content_hash,
-           audience_id, subject_ids, source_refs, classification, sensitive_tags, label, confidence, supersedes, derived_from, skill_name)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::uuid[], $16, $17, $18::text[], $19, $20, $21, $22::uuid[], $23)
+           audience_id, subject_ids, source_refs, classification, sensitive_tags, label, confidence, supersedes, derived_from, skill_name, mind_id)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::uuid[], $16, $17, $18::text[], $19, $20, $21, $22::uuid[], $23, $24)
          returning id, recorded_at`,
         [
-          caller.tenantId, caller.personId, caller.agentId, caller.actorId,
+          caller.tenantId, caller.personId, placed.agentId, caller.actorId,
           input.kind, status, content, JSON.stringify(input.payload),
           input.valid_from ?? null, input.valid_to ?? null, input.source_type, trust, sha256(content),
           audienceId, input.subject_ids, JSON.stringify(sourceRefs), label, sensitiveTags,
           JSON.stringify({ confidentiality: [label], integrity: trust }), input.confidence ?? null,
-          status === "candidate" ? supersedes : null, derivedFrom, input.skill?.name ?? null,
+          status === "candidate" ? supersedes : null, derivedFrom, input.skill?.name ?? null, placed.mindId,
         ],
       );
       const traces: { id: string; modality: string; fidelity: string; origin: string; content_hash: string; media?: MediaInfo; consent_ref?: string }[] = [];
@@ -729,6 +770,7 @@ export class Memories {
         tenantId: caller.tenantId, actorId: caller.actorId, op: "remember", recordId: m!.id,
         detail: {
           grant_id: caller.grantId, person_id: caller.personId, kind: input.kind, status, audience_id: audienceId,
+          ...(input.mind && input.mind !== "own" ? { mind: input.mind } : {}),
           ...(input.skill ? { skill_name: input.skill.name } : {}),
           channel_id: channel.id, classification: label, ...(derivedFrom.length ? { derived_from: derivedFrom } : {}),
           ...(traces.length ? { traces } : {}),
@@ -746,13 +788,49 @@ export class Memories {
       for (const id of stored) await this.store.remove(caller.tenantId, id);
       throw err;
     });
+    if ("refused" in out) throw out.refused;
+    return out;
+  }
+
+  /**
+   * Where a new memory goes: the caller's own mind (the default), the person's own, or a shared mind. A shared mind
+   * takes a memory only when the person reads it, the grant reads it and lets the agent write there, and no privacy
+   * rule is broken: the memory was said where the person alone reads, is about no one, and looks like no secret.
+   */
+  private async place(q: Queryable, caller: Caller, channel: Channel, input: z.output<typeof RememberInput>): Promise<Placement | Refusal> {
+    const target = input.mind ?? "own";
+    if (target === "own") return { mindId: null, agentId: caller.agentId, audienceId: null };
+    const world = (WORLD_KINDS as readonly MemoryKind[]).includes(input.kind);
+    // Who an agent is, and what it will do unasked, stays in the agent's own mind.
+    if (caller.agentId && !world) return { refused: new BadRequest(`a ${input.kind} stays in the agent's own mind`), reason: "kind" };
+    if (target === "person") return { mindId: null, agentId: null, audienceId: null };
+    const [m] = await q.query<{ id: string; audience_id: string; archived: boolean }>(
+      `select sm.id, sm.audience_id, sm.archived_at is not null as archived from shared_mind sm
+       where sm.id = $1 and sm.tenant_id = $2 and ${audienceCovers("sm.audience_id", "$3::uuid")}`,
+      [target, caller.tenantId, caller.personId],
+    );
+    // A mind that does not exist and one the person does not read look the same.
+    if (!m) return { refused: new NotFound(), reason: "not_found" };
+    if (m.archived) return { refused: new Forbidden("this mind is archived: it takes no new memories"), reason: "archived" };
+    const { minds, write_shared } = caller.details;
+    const reads = minds === "all" || minds.some((e) => e.mind === m.id && (!e.kinds || e.kinds.includes(input.kind)));
+    if (!write_shared || !reads) return { refused: new Forbidden("this grant does not allow writing to that mind"), reason: "grant" };
+    if (!world) return { refused: new BadRequest("a shared mind takes an episode, a fact or an intent"), reason: "kind" };
+    // Anything said where others read is theirs too, so it stays with that audience.
+    if (channel.kind === "public" || channel.viewerIds.length !== 1 || channel.viewerIds[0] !== caller.personId) {
+      return { refused: new Forbidden("a shared mind takes only what was said where your person reads alone"), reason: "channel" };
+    }
+    if (input.subject_ids.length) return { refused: new Forbidden("a memory about people stays out of a shared mind"), reason: "about_people" };
+    const words = [input.content, ...input.traces.map((t) => t.content ?? ""), ...input.cues.map((c) => c.value), JSON.stringify(input.payload)];
+    if (words.some(looksLikeSecret)) return { refused: new Forbidden("this looks like a key, token or password, so it stays out of a shared mind"), reason: "secret" };
+    return { mindId: m.id, agentId: caller.agentId, audienceId: m.audience_id };
   }
 
   /**
    * The core check. Returns only memories every viewer may see, filtered inside the query:
-   * 0. mind: the grant reads the mind that wrote it (an agent always reads its own), it was shared with this agent,
-   *    or it is a fact its owner keeps in mind and the owner reads this channel;
-   * 1. audience: every viewer was present when it was recorded (or the audience is public);
+   * 0. mind: the grant reads the mind it is in (an agent always reads its own; "all" reads shared minds too), it was
+   *    shared with this agent, or it is a fact its owner keeps in mind and the owner reads this channel;
+   * 1. audience: every viewer was present when it was recorded, or reads the shared mind it is in (or the audience is public);
    * 2. sources: every viewer can read every source resource, checked now;
    * 3. grant: the kind and classification fall inside the agent's grant.
    */
@@ -800,10 +878,15 @@ export class Memories {
                 -- Text with no words worth searching for matches every memory, ranked by nothing.
                 select m.id, 0 from tsq join memory_record m on m.tenant_id = $1 where tsq.q is null
               ) r group by id)` : ""}
-       select m.id, m.kind, m.content_text as content, m.classification, m.source_type, m.source_trust, m.agent_id,
+       select m.id, m.kind, m.content_text as content, m.classification, m.source_type, m.source_trust,
+              case when m.writer_id <> m.owner_id then m.writer_id end as agent_id,
+              case when sm.id is not null then jsonb_build_object('kind', sm.kind, 'id', sm.id, 'name', sm.name)
+                   when m.agent_id is not null then jsonb_build_object('kind', 'agent', 'id', m.agent_id)
+                   else '{"kind": "person"}'::jsonb end as mind,
               m.recorded_at, m.valid_from, m.valid_to, m.confidence, m.payload, ${search ? "found.score" : "0::float8 as score"}
        from ${search ? "found join memory_record m on m.id = found.id" : "memory_record m"}
        join audience a on a.id = m.audience_id
+       left join shared_mind sm on sm.id = m.mind_id
        where m.tenant_id = $1
          and m.status = 'active'
          and m.kind = any($2::text[])
@@ -823,12 +906,13 @@ export class Memories {
          and ($18::timestamptz is null or m.recorded_at > $18)
          and ($19::timestamptz is null or m.valid_to <= $19)
          and (not $20 or (m.kept_in_mind_at is not null and m.owner_id in (select pid from viewers)))
-         -- 0. mind: a mind the grant reads (its own always), a memory shared with this agent, or a fact its owner keeps in mind here
+         -- 0. mind: a mind the grant reads (its own always), a memory shared with this agent, or a fact its owner keeps in mind here.
+         --    A memory in a shared mind is that mind's, whoever wrote it.
          and ($21::jsonb is null
-           or m.agent_id = $22::uuid
+           or (m.mind_id is null and m.agent_id = $22::uuid)
            or exists (
              select 1 from jsonb_array_elements($21::jsonb) e
-             where e->>'mind' = coalesce(m.agent_id::text, case when m.owner_id = $23::uuid then 'person' end)
+             where e->>'mind' = coalesce(m.mind_id::text, m.agent_id::text, case when m.owner_id = $23::uuid then 'person' end)
                and (e->'kinds' is null or e->'kinds' @> to_jsonb(m.kind)))
            or exists (select 1 from mind_share s where s.memory_id = m.id and s.agent_id = $22::uuid)
            or (m.kind = 'fact' and m.kept_in_mind_at is not null and m.owner_id in (select pid from viewers)))
@@ -1174,7 +1258,7 @@ export class Memories {
     const input = ReplayInput.parse(raw);
     return this.db.tx(async (q) => {
       const channel = await this.channelFor(q, caller, input.channel_id);
-      const audienceId = await this.audienceFor(q, caller.tenantId, channel.kind, channel.subjectIds);
+      const audienceId = await audienceFor(q, caller.tenantId, channel.kind, channel.subjectIds);
       const [episode] = await this.admitted(q, caller, channel, {
         kinds: ["episode"], ownerId: caller.personId, unconsolidated: true, audienceId, query: "", ids: [input.episode_id], limit: 1,
       });
@@ -1206,7 +1290,7 @@ export class Memories {
     return this.db.tx(async (q) => {
       const channel = await this.channelFor(q, caller, input.channel_id);
       // Only episodes recorded with exactly this audience: what is built from them must stay with it.
-      const audienceId = await this.audienceFor(q, caller.tenantId, channel.kind, channel.subjectIds);
+      const audienceId = await audienceFor(q, caller.tenantId, channel.kind, channel.subjectIds);
       const mine = { kinds: ["episode"] as const, ownerId: caller.personId, unconsolidated: true, audienceId, query: "" };
       const replayed = [...new Set(input.replayed)];
       if (replayed.length) {
@@ -1526,7 +1610,7 @@ export class Memories {
     return this.db.query(
       `select m.id, m.kind, m.status, m.content_text as content, m.payload, m.owner_id, m.agent_id, m.writer_id,
               m.valid_from, m.valid_to, m.recorded_at, m.superseded_by, m.source_type, m.source_trust,
-              m.subject_ids, m.source_refs, m.classification, m.sensitive_tags, m.confidence, m.derived_from, m.skill_name, m.kept_in_mind_at,
+              m.subject_ids, m.source_refs, m.classification, m.sensitive_tags, m.confidence, m.derived_from, m.skill_name, m.kept_in_mind_at, m.mind_id,
               (select array_agg(am.principal_id) from audience_member am where am.audience_id = m.audience_id) as audience_member_ids,
               coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'modality', t.modality, 'fidelity', t.fidelity, 'origin', t.origin,
                   'content', t.content_text, 'media', t.media, 'consent_ref', t.consent_ref, 'locator', t.locator, 'derived_by', t.derived_by, 'captured_at', t.captured_at, 'pinned', t.pinned, 'faded_at', t.faded_at) order by t.position)

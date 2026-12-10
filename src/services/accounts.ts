@@ -1,7 +1,7 @@
 import type { Db, Queryable } from "../db/index.js";
 import type { Config } from "../config.js";
 import {
-  agentsNamed, BadRequest, DIRECT_PERSON_DETAILS, Forbidden, GrantDetails, LimitReached, Minds, NotFound,
+  BadRequest, DIRECT_PERSON_DETAILS, Forbidden, GrantDetails, LimitReached, mindIdsNamed, Minds, NotFound,
   type Caller, type ChannelKind,
 } from "../domain.js";
 import { hashPassword, newToken, sha256, verifyPassword } from "./crypto.js";
@@ -439,12 +439,17 @@ function checkChannelSize(kind: ChannelKind, n: number) {
   if (kind === "direct" && n !== 2) throw new BadRequest("a direct channel has two members");
 }
 
-/** Every agent a minds list names must be an agent of this account. A retired one may be named: its mind stays readable. */
+/**
+ * Every mind a minds list names must be an agent or a shared mind of this account. A retired agent or an archived
+ * mind may be named: what it holds stays readable.
+ */
 async function checkMinds(q: Queryable, tenantId: string, minds: Minds) {
-  const named = agentsNamed(minds);
+  const named = mindIdsNamed(minds);
   if (!named.length) return;
-  const found = await q.query("select id from principal where tenant_id = $1 and kind = 'agent' and id = any($2::uuid[])", [tenantId, named]);
-  if (found.length !== named.length) throw new BadRequest("every mind a grant names must be one of this account's agents, or \"person\"");
+  const found = await q.query(
+    `select id from principal where tenant_id = $1 and kind = 'agent' and id = any($2::uuid[])
+     union select id from shared_mind where tenant_id = $1 and id = any($2::uuid[])`, [tenantId, named]);
+  if (found.length !== named.length) throw new BadRequest("every mind a grant names must be one of this account's agents or shared minds, or \"person\"");
 }
 
 export function requireAdmin(p: Person) {

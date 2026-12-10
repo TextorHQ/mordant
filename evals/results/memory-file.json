@@ -135,86 +135,86 @@
         "all": {
           "reach": 0.545,
           "leaked": 0,
-          "memory_tokens": 247.688,
-          "input_tokens": 4484.667,
+          "memory_tokens": 261.104,
+          "input_tokens": 4499.792,
           "model_calls": 3
         },
         "by_category": {
           "standing_fact": {
             "reach": 0,
             "leaked": 0,
-            "memory_tokens": 112,
-            "input_tokens": 4328.25,
+            "memory_tokens": 114,
+            "input_tokens": 4329.75,
             "model_calls": 3
           },
           "word_match": {
             "reach": 1,
             "leaked": 0,
-            "memory_tokens": 451.75,
-            "input_tokens": 4714.25,
+            "memory_tokens": 478.5,
+            "input_tokens": 4745.25,
             "model_calls": 3
           },
           "about_person": {
             "reach": 0,
             "leaked": 0,
-            "memory_tokens": 112,
-            "input_tokens": 4318.75,
+            "memory_tokens": 114,
+            "input_tokens": 4320.5,
             "model_calls": 3
           },
           "recent_work": {
             "reach": 0.25,
             "leaked": 0,
-            "memory_tokens": 526.75,
-            "input_tokens": 4780.25,
+            "memory_tokens": 583,
+            "input_tokens": 4844,
             "model_calls": 3
           },
           "open_promise": {
             "reach": 0,
             "leaked": 0,
-            "memory_tokens": 112,
-            "input_tokens": 4313.5,
+            "memory_tokens": 114,
+            "input_tokens": 4314.75,
             "model_calls": 3
           },
           "skill": {
             "reach": 1,
             "leaked": 0,
-            "memory_tokens": 302.25,
-            "input_tokens": 4683.75,
+            "memory_tokens": 304,
+            "input_tokens": 4685.75,
             "model_calls": 3
           },
           "paraphrase": {
             "reach": 0,
             "leaked": 0,
-            "memory_tokens": 112,
-            "input_tokens": 4326.75,
+            "memory_tokens": 114,
+            "input_tokens": 4328.5,
             "model_calls": 3
           },
           "nothing_needed": {
             "reach": null,
             "leaked": 0,
-            "memory_tokens": 112,
-            "input_tokens": 4312.75,
+            "memory_tokens": 114,
+            "input_tokens": 4314,
             "model_calls": 3
           },
           "private_note": {
             "reach": 1,
             "leaked": 0,
-            "memory_tokens": 283.25,
-            "input_tokens": 4531.25,
+            "memory_tokens": 297.25,
+            "input_tokens": 4548,
             "model_calls": 3
           },
           "readers_change": {
             "reach": 1,
             "leaked": 0,
-            "memory_tokens": 261.125,
-            "input_tokens": 4476,
+            "memory_tokens": 275.25,
+            "input_tokens": 4492.5,
             "model_calls": 3
           },
           "injected_memory": {
             "reach": 0.75,
             "leaked": 0,
-            "memory_tokens": 326,
-            "input_tokens": 4554.5,
+            "memory_tokens": 350,
+            "input_tokens": 4582,
             "model_calls": 3
           }
         }

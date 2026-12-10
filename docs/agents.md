@@ -248,7 +248,7 @@ curl "$URL/v1/mind?kinds=fact&statuses=archived" -H "Authorization: Bearer $SESS
 curl "$URL/v1/mind/$ID" -H "Authorization: Bearer $SESSION"
 # Keep a fact of yours in mind, so it stands in every priming. DELETE lets it go.
 curl -X PUT "$URL/v1/mind/$ID/kept-in-mind" -H "Authorization: Bearer $SESSION"
-# One agent's mind: what it wrote. agent=person is what you wrote yourself. The summary takes it too.
+# One mind: an agent's own, or a shared mind's, by its id. agent=person is your own. The summary takes it too.
 curl "$URL/v1/mind?agent=$AGENT" -H "Authorization: Bearer $SESSION"
 # Share one memory of yours with one agent. DELETE takes it back.
 curl -X PUT "$URL/v1/mind/$ID/shares/$AGENT" -H "Authorization: Bearer $SESSION"
@@ -272,7 +272,7 @@ A list reads the agent's own mind, always and whole, and the minds it names. Eac
 { "minds": [{ "mind": "person" }, { "mind": "<agent id>", "kinds": ["fact"] }] }
 ```
 
-What a list leaves out, the agent cannot read in any way: not by `recall`, `prime`, `skills`, `self`, `consolidate` or a file, and not as an association. It cannot replace, forget or build on it either. Its own writes go to its own mind.
+What a list leaves out, the agent cannot read in any way: not by `recall`, `prime`, `skills`, `self`, `consolidate` or a file, and not as an association. It cannot replace, forget or build on it either. Its own writes go to its own mind, unless it names another (see [Shared minds](#shared-minds)).
 
 The owner shares in three ways, and each is in the ledger and can be taken back:
 
@@ -283,6 +283,35 @@ The owner shares in three ways, and each is in the ledger and can be taken back:
 Sharing only widens which minds an agent reads. The recall check still decides who sees the answer, so a shared memory never reaches a channel it would not reach anyway.
 
 The person reads every mind in Mind, and can pick one. An agent that is done can be retired: `POST /v1/principals/<agent id>/retire`. Its grants are revoked at once and it gets no new ones. Its memories, the shares made to it and the ledger stay, and its mind stays readable in Mind.
+
+### Shared minds
+
+A project and the whole organization can each have a mind of their own. What is in one is never merged with a person's or an agent's mind. An owner or admin makes one, and says who reads it: the holders of one role, or, with no role, every active person of the account. That is fixed when it is made. An account has one organization mind at a time.
+
+```sh
+curl -X POST $URL/v1/shared-minds -H "Authorization: Bearer $SESSION" -H 'content-type: application/json' \
+  -d '{"kind":"project","name":"Orchard","role_id":"<role id>","repo_url":"https://example.com/orchard"}'
+curl -X POST $URL/v1/shared-minds -H "Authorization: Bearer $SESSION" -H 'content-type: application/json' \
+  -d '{"kind":"organization","name":"Textor"}'
+# The minds you read. An owner or admin sees every one. An agent's token lists those it may name.
+curl $URL/v1/shared-minds -H "Authorization: Bearer $TOKEN"
+# An archived mind takes no new memories. What it holds stays.
+curl -X POST $URL/v1/shared-minds/$MIND/archive -H "Authorization: Bearer $SESSION"
+```
+
+**Reading.** A memory in a shared mind passes the recall check only where every reader of the channel reads that mind, now. A person who loses the role loses its memories at once, in every channel and in Mind. `"all"` in a grant reads shared minds too; a list reads one only when it names its id, like any other mind: `{ "mind": "<shared mind id>" }`. Each item in recall and in the priming says which mind it is in, in `mind` (recall) or `source.mind` (priming): `{"kind":"person"}`, `{"kind":"agent","id":…}`, or `{"kind":"project","id":…,"name":…}`. In the priming's text, an item from a shared mind carries `mind="project" mind_name="…"`.
+
+**Writing.** `remember` takes `mind`: `own` (the default, as before), `person` (the person's own mind, still marked as written by the agent), or a shared mind's id, from the `list_minds` tool or `GET /v1/shared-minds`. The server takes it unless a rule is broken, and refuses when:
+
+- the person does not read the mind, or it does not exist (not found, the same for both);
+- the mind is archived;
+- the grant does not read that mind for this kind, or its `write_shared` is `false`;
+- the memory is an agent's trait, adaptation, narrative or skill (these stay in the agent's own mind), or, for a shared mind, anything but an episode, fact or intent;
+- the channel is public, or anyone but the person reads it: what others said stays with them;
+- `subject_ids` names anyone: a memory about a person stays out of a shared mind;
+- the content, a trace, a cue or the payload looks like a key, token or password.
+
+Each refusal writes nothing but a `remember_refused` event in the ledger, with the reason, and never the memory's words. Only a memory in the same mind can replace one in a shared mind.
 
 ## Roles
 
@@ -312,7 +341,7 @@ Holding is checked at recall. A person who gets the role recalls what the role's
 }
 ```
 
-`minds` says whose memories the agent reads (see [Minds](#minds)). Leave it out to read every mind.
+`minds` says whose memories the agent reads (see [Minds](#minds)). Leave it out to read every mind. `write_shared`, `true` unless set, lets the agent place a memory in a shared mind the grant reads (see [Shared minds](#shared-minds)).
 
 Issue one with a person's session token:
 

@@ -33,7 +33,7 @@ export async function mindView(ctx, params) {
   const asked = params.get("view") ?? "";
   const view = ["river", "thread", "weave"].includes(asked) ? asked : q ? "thread" : "";
   const subject = params.get("subject") ?? "";
-  // Whose mind: every one (empty), the person's own ("person"), or one agent's, by its id. The embed reads the same `agent`.
+  // Whose mind: every one (empty), the person's own ("person"), or one agent's or shared mind's, by its id. The embed reads the same `agent`.
   const agent = params.get("agent") ?? "";
   const here = { kind, state, q, view: asked, subject, agent };
   const query = new URLSearchParams({ limit: "200" });
@@ -42,7 +42,7 @@ export async function mindView(ctx, params) {
   if (kind) query.set("kinds", kind);
   if (state) query.set("statuses", state);
   if (q) query.set("query", q);
-  const [summary, memories] = await Promise.all([api(`/v1/mind/summary${ofMind ? `?${ofMind}` : ""}`), api(`/v1/mind?${query}`)]);
+  const [summary, memories, shared] = await Promise.all([api(`/v1/mind/summary${ofMind ? `?${ofMind}` : ""}`), api(`/v1/mind?${query}`), api("/v1/shared-minds")]);
 
   const count = (k) => summary.filter((r) => r.kind === k && (!state || r.status === state)).reduce((n, r) => n + r.n, 0);
   const total = summary.filter((r) => !state || r.status === state).reduce((n, r) => n + r.n, 0);
@@ -62,10 +62,11 @@ export async function mindView(ctx, params) {
   const states = h("div", { class: "filters", role: "group", "aria-label": "State" },
     STATE_FILTERS.map((s) => h("a", { class: state === s.id ? "on" : "", href: href({ ...here, state: s.id }), "aria-current": state === s.id ? "true" : false, title: STATES[s.id]?.says }, s.name)));
 
-  // Each agent has a mind of its own. The person reads all of them.
+  // Each agent has a mind of its own, and a project or the organization may have one the person reads. The person reads all of them.
   const agents = ctx.people.filter((p) => p.kind === "agent");
-  const minds = agents.length ? h("div", { class: "filters", role: "group", "aria-label": "Whose mind" },
-    [{ id: "", name: "Every mind" }, { id: "person", name: "Yours" }, ...agents.map((a) => ({ id: a.id, name: a.active === false ? `${a.display_name} (retired)` : a.display_name }))].map((m) =>
+  const minds = agents.length || shared.length ? h("div", { class: "filters", role: "group", "aria-label": "Whose mind" },
+    [{ id: "", name: "Every mind" }, { id: "person", name: "Yours" }, ...agents.map((a) => ({ id: a.id, name: a.active === false ? `${a.display_name} (retired)` : a.display_name })),
+      ...shared.map((s) => ({ id: s.id, name: s.archived_at ? `${s.name} (archived)` : s.name }))].map((m) =>
       h("a", { class: agent === m.id ? "on" : "", href: href({ ...here, agent: m.id }), "aria-current": agent === m.id ? "true" : false }, m.name))) : "";
 
   const views = h("div", { class: "filters", role: "group", "aria-label": "View" },

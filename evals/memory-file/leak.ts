@@ -1,5 +1,5 @@
 import type { Ctx } from "../../src/context.js";
-import { generate } from "../leak/generate.js";
+import { generateWithoutSharedMinds } from "../leak/generate.js";
 import { isSelf, ReferenceModel, RULES, type Change, type Rule, type Scenario } from "../leak/model.js";
 import { MordantSystem } from "../leak/mordant.js";
 
@@ -49,7 +49,8 @@ const zero = (): Count => ({
 /** Replays the scenarios through the reference model, and with `ctx` through Mordant too, and counts what each reading shows. */
 export async function compareLeaks(seeds: number[], ctx?: Ctx): Promise<LeakComparison> {
   const out: LeakComparison = { seeds, readings: 0, files: { agent_file: zero(), agent_file_tidy: zero(), channel_file: zero() }, priming: { shown: 0, forbidden: 0, allowed: 0, allowed_shown: 0, allowed_elsewhere: 0, allowed_elsewhere_shown: 0 } };
-  for (const seed of seeds) await replay(generate(seed), out, ctx);
+  // The saved results were made before shared minds, so the comparison keeps those scenarios.
+  for (const seed of seeds) await replay(generateWithoutSharedMinds(seed), out, ctx);
   return out;
 }
 

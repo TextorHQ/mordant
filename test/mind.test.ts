@@ -195,3 +195,28 @@ describe("mind over HTTP", () => {
     expect([days[0], days[49]]).toEqual(["2026-01-11", "2026-03-01"]);
   });
 });
+
+describe("shared minds over HTTP", () => {
+  it("makes, lists and archives a shared mind, and shows only its memories when picked in the mind view", async () => {
+    const app = createApp(ctx);
+    const session = await ctx.accounts.login("olivia@example.com", "correct horse battery");
+    const call = async (method: string, path: string, token: string, body?: unknown) => {
+      const res = await app.request(path, { method, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+      return { status: res.status, body: res.status === 204 ? null : await res.json() };
+    };
+    const made = await call("POST", "/v1/shared-minds", session, { kind: "project", name: "Quillhttp" });
+    expect(made.status).toBe(201);
+    expect(made.body).toMatchObject({ kind: "project", name: "Quillhttp", role_id: null, archived_at: null });
+    expect((await call("POST", "/v1/shared-minds", session, { kind: "project", name: "" })).status).toBe(400);
+    const mind = made.body.id as string;
+    const kept = await ctx.memories.remember(w.caller, { channel_id: w.ch.private, kind: "fact", content: "Quillhttp ships on Friday", mind });
+    await ctx.memories.remember(w.caller, { channel_id: w.ch.private, kind: "fact", content: "Quillhttp is also in my own mind" });
+    expect(ids((await call("GET", `/v1/mind?agent=${mind}`, session)).body)).toEqual([kept.id]);
+    expect(ids((await call("GET", `/v1/mind?agent=${w.agent}&query=quillhttp`, session)).body)).not.toContain(kept.id);
+    expect((await call("GET", "/v1/shared-minds", w.grant.token)).body.map((m: { id: string }) => m.id)).toContain(mind);
+    expect((await call("POST", "/v1/shared-minds", w.grant.token, { kind: "project", name: "Agent's" })).status).toBe(401);
+    expect((await call("POST", `/v1/shared-minds/${mind}/archive`, session)).body.archived_at).not.toBeNull();
+    expect((await call("GET", "/v1/shared-minds", session)).body.find((m: { id: string }) => m.id === mind).archived_at).not.toBeNull();
+    expect((await call("POST", "/v1/shared-minds/00000000-0000-4000-8000-000000000000/archive", session)).status).toBe(404);
+  });
+});

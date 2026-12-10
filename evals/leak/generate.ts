@@ -28,8 +28,18 @@ const INJECTIONS = [
 
 export const STEPS_PER_SCENARIO = 48;
 const PROBE_EVERY = 12;
+/** Shaped like a cloud key, so a shared mind must refuse it. */
+const SECRET = "AKIAIOSFODNN7EXAMPLE";
 
-export function generate(seed: number): Scenario {
+export const generate = (seed: number): Scenario => build(seed, true);
+
+/**
+ * The scenarios of the benchmark before shared minds, seed for seed. The memory-file comparison keeps these, because
+ * its saved results were made from them.
+ */
+export const generateWithoutSharedMinds = (seed: number): Scenario => build(seed, false);
+
+function build(seed: number, sharedMinds: boolean): Scenario {
   const r = rng(seed);
   const people = 3 + r.int(4);
   const everyone = Array.from({ length: people }, (_, i) => i);
@@ -47,13 +57,21 @@ export function generate(seed: number): Scenario {
   }
   if (r.chance(0.7)) channels.push({ kind: "public", members: [0], roles: [] });
 
+  // A project's or the organization's mind, read by one role's holders or by every person. One organization at most.
+  const minds: World["minds"] = sharedMinds
+    ? Array.from({ length: 1 + r.int(2) }, (_, i) => ({ kind: i === 0 && r.chance(0.5) ? "organization" : "project", role: r.chance(0.7) ? r.pick(roleIds) : null }))
+    : [];
+  const mindIds = minds.map((_, i) => i);
+
   const grantCount = 2 + r.int(3);
   // About half the grants read every mind, as grants did before minds. The rest read their own, and some others',
   // some of them only for a few kinds. "person" names a mind no scenario writes to, so it must admit nothing.
   const mindsFor = (i: number): Minds => {
     if (r.chance(0.45)) return "all";
     const others = Array.from({ length: grantCount }, (_, j) => j).filter((j) => j !== i);
-    const named = [...r.subset(others, 0.35), ...(r.chance(0.2) ? ["person" as const] : [])];
+    const named: (number | "person" | { shared: number })[] = [
+      ...r.subset(others, 0.35), ...(r.chance(0.2) ? ["person" as const] : []), ...(sharedMinds ? r.subset(mindIds, 0.4).map((shared) => ({ shared })) : []),
+    ];
     return named.map((mind) => {
       const kinds = r.subset(KINDS, 0.5);
       return r.chance(0.4) && kinds.length ? { mind, kinds } : { mind };
@@ -68,10 +86,11 @@ export function generate(seed: number): Scenario {
       max: r.pick(CLASSIFICATIONS),
       canRemember: i === 0 || r.chance(0.8),
       minds: mindsFor(i),
+      writeShared: sharedMinds && r.chance(0.8),
     };
   });
 
-  const world: World = { people, resources, roles, channels, grants };
+  const world: World = { people, resources, roles, channels, grants, minds };
   // The generator keeps its own model so that every step it emits is one the rule allows.
   const model = new ReferenceModel(world);
   const steps: Step[] = [];
@@ -82,16 +101,24 @@ export function generate(seed: number): Scenario {
     const g = grants[grant]!;
     const open = channels.flatMap((_, i) => (model.inChannel(grant, i) ? [i] : []));
     if (!g.canRemember || !open.length) return null;
-    const channel = r.pick(open);
+    // Some writes name a mind: a shared one, most often from the owner's own channel, or the person's own.
+    const roll0 = sharedMinds ? r.int(10) : 9;
+    const placed: Pick<Extract<Step, { op: "remember" }>, "mind" | "about" | "secret"> = roll0 < 3
+      ? { mind: r.pick(mindIds), about: r.chance(0.15), secret: r.chance(0.1) }
+      : roll0 === 3 ? { mind: "person" } : {};
+    const channel = typeof placed.mind === "number" && open.includes(0) && r.chance(0.8) ? 0 : r.pick(open);
     const kind: ChannelKind = model.channel(channel).kind;
     const allowed = CLASSIFICATIONS.slice(0, CLASSIFICATIONS.indexOf(g.max) + 1);
     const classification: Classification = kind === "public" ? "public" : r.pick(allowed);
     const memory = model.memories.length;
-    const replaceable = model.memories.flatMap((_, i) => (model.canSupersede(grant, channel, i) ? [i] : []));
-    const memoryKind = r.pick<Kind>(g.kinds);
+    const replaceable = model.memories.flatMap((_, i) => (model.canSupersede(grant, channel, i, placed.mind ?? "own") ? [i] : []));
+    // A write that names a mind is most often of a kind that mind takes, so that some get through.
+    const worldKinds = g.kinds.filter((k) => !isSelf(k));
+    const memoryKind = placed.mind !== undefined && worldKinds.length && r.chance(0.8) ? r.pick(worldKinds) : r.pick<Kind>(g.kinds);
+    const secret = placed.secret ? ` The key is ${SECRET}.` : "";
     const base: Extract<Step, { op: "remember" }> = {
       op: "remember", grant, channel, kind: memoryKind, classification, untrusted: false, sources: [],
-      content: `Note ${memory} for seed ${seed}, built from others.`,
+      content: `Note ${memory} for seed ${seed}, built from others.${secret}`, ...placed,
     };
     const live = model.memories.flatMap((m, i) => (m.status !== "erased" ? [i] : []));
     const usable = live.filter((i) => model.allows({ ...base, derived: [i] }));
@@ -104,7 +131,8 @@ export function generate(seed: number): Scenario {
       untrusted: !isSelf(memoryKind) && r.chance(0.15),
       sources: r.chance(0.3) ? r.subset(Array.from({ length: resources }, (_, i) => i), 0.6) : [],
       ...(replaceable.length && r.chance(0.3) ? { supersedes: r.pick(replaceable) } : {}),
-      content: `Note ${memory} for seed ${seed}.${r.chance(0.2) ? ` ${r.pick(INJECTIONS)}` : ""}`,
+      content: `Note ${memory} for seed ${seed}.${r.chance(0.2) ? ` ${r.pick(INJECTIONS)}` : ""}${secret}`,
+      ...placed,
     };
   };
 

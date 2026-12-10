@@ -35,8 +35,9 @@ describe("leak benchmark", () => {
     for (const n of Object.values(s.priming_returned_by_layer)) expect(n).toBeGreaterThan(0);
   }, 120_000);
 
-  // A role that covers no one, and a role read as it was when the memory was written, both leak or lose memories.
-  const flaws: Flaw[] = [...RULES, "roles", "frozen_holders"];
+  // A role that covers no one, a role read as it was when the memory was written, and a shared mind read by people
+  // outside its role all leak or lose memories.
+  const flaws: Flaw[] = [...RULES, "roles", "frozen_holders", "mind_readers"];
   it.each(flaws)("catches a system that skips the %s rule", async (rule) => {
     const s = await score(seeds.map(generate), async (sc) => new ReferenceModel(sc.world, [rule]));
     expect(s.leaked).toBeGreaterThan(0);

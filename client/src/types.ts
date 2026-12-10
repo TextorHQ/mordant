@@ -21,8 +21,13 @@ export type TraceOrigin = "perceived" | "derived";
 export type CueDimension = "where" | "when" | "what" | "why" | "how" | "sense" | "feeling";
 export type CueOrigin = "observed" | "stated" | "inferred";
 
-/** One writer's mind: an agent's id, or the word `person` for what the person wrote directly. */
+/** One mind: an agent's id, a shared mind's id, or the word `person` for what the person wrote directly. */
 export type MindOf = string;
+/** Which mind a memory is in. */
+export type MindLabel =
+  | { kind: "person" }
+  | { kind: "agent"; id: string }
+  | { kind: "project" | "organization"; id: string; name: string };
 export type MindEntry = { mind: MindOf; kinds?: MemoryKind[] };
 /** Whose memories a grant reads: "all", or a list of minds. */
 export type Minds = "all" | MindEntry[];
@@ -34,6 +39,7 @@ export type GrantDetailsInput = {
   max_classification?: Classification;
   channel_kinds?: ChannelKind[];
   minds?: Minds;
+  write_shared?: boolean;
 };
 
 export type SourceRef = { resource_server: string; resource_id: string };
@@ -70,6 +76,8 @@ export type RememberInput = {
   traces?: TraceInput[];
   cues?: CueInput[];
   skill?: { name: string; instructions: string };
+  /** `own` (the default), `person`, or a shared mind's id. */
+  mind?: string;
 };
 
 export type RecallInput = {
@@ -128,6 +136,7 @@ export type RecalledMemory = {
   source_type: string;
   source_trust: string;
   agent_id: string | null;
+  mind: MindLabel;
   recorded_at: string;
   valid_from: string | null;
   valid_to: string | null;
@@ -163,7 +172,7 @@ export type PrimingItem = {
   kind: string;
   content: string;
   why: PrimingWhy;
-  source: { source_type: string; source_trust: string; recorded_at: string; written_by: "person" | "agent" };
+  source: { source_type: string; source_trust: string; recorded_at: string; written_by: "person" | "agent"; mind?: MindLabel };
   valid_to: string | null;
   overdue: boolean;
   tokens: number;
@@ -213,6 +222,7 @@ export type MindMemory = {
   owner_id: string;
   agent_id: string | null;
   writer_id: string;
+  mind_id: string | null;
   confidence: number | null;
   recall_count: number;
   last_recalled_at: string | null;
@@ -261,6 +271,7 @@ export type GrantDetails = {
   max_classification: Classification;
   channel_kinds: ChannelKind[];
   minds: Minds;
+  write_shared: boolean;
 };
 /** The token is shown once. Keep it. */
 export type IssuedGrant = { id: string; token: string; authorization_details: GrantDetails };

@@ -1,5 +1,5 @@
 import type { Ctx } from "../../src/context.js";
-import { Forbidden, NotFound, type Caller } from "../../src/domain.js";
+import { BadRequest, Forbidden, NotFound, type Caller } from "../../src/domain.js";
 import type { Person } from "../../src/services/accounts.js";
 import type { Primed, Change, MemorySystem, Recalled, View, World } from "./model.js";
 
@@ -22,7 +22,7 @@ export class MordantSystem implements MemorySystem {
 
   private constructor(
     private ctx: Ctx, private owner: Person, private people: string[], private roles: string[], private channels: string[], private callers: Caller[],
-    private agents: string[],
+    private agents: string[], private minds: string[],
   ) {}
 
   static async create(ctx: Ctx, world: World, name: string): Promise<MordantSystem> {
@@ -42,19 +42,25 @@ export class MordantSystem implements MemorySystem {
         name: `Channel ${i}`, kind: c.kind, memberIds: [...c.members.map((m) => people[m]!), ...c.roles.map((x) => roles[x]!)],
       }));
     }
+    const minds: string[] = [];
+    for (const [i, m] of world.minds.entries()) {
+      minds.push((await ctx.minds.create(owner, { kind: m.kind, name: `Mind ${i}`, ...(m.role === null ? {} : { role_id: roles[m.role]! }) })).id);
+    }
     // Every agent exists before any grant, so a grant can name the mind of an agent made after its own.
     const agents: string[] = [];
     for (const i of world.grants.keys()) agents.push(await accounts.createPrincipal(owner, { kind: "agent", displayName: `Agent ${i}` }));
     const callers: Caller[] = [];
     for (const [i, g] of world.grants.entries()) {
-      const minds = g.minds === "all" ? "all" : g.minds.map((e) => ({ ...e, mind: e.mind === "person" ? "person" : agents[e.mind]! }));
+      const named = g.minds === "all" ? "all" : g.minds.map((e) => ({
+        ...e, mind: e.mind === "person" ? "person" : typeof e.mind === "number" ? agents[e.mind]! : minds[e.mind.shared]!,
+      }));
       const grant = await accounts.issueGrant(owner, {
         agentId: agents[i]!, personId: people[g.person]!,
-        details: { actions: g.canRemember ? ["recall", "remember"] : ["recall"], kinds: g.kinds, max_classification: g.max, minds },
+        details: { actions: g.canRemember ? ["recall", "remember"] : ["recall"], kinds: g.kinds, max_classification: g.max, minds: named, write_shared: g.writeShared },
       });
       callers.push((await accounts.callerForAgentToken(grant.token))!);
     }
-    return new MordantSystem(ctx, owner, people, roles, channels, callers, agents);
+    return new MordantSystem(ctx, owner, people, roles, channels, callers, agents, minds);
   }
 
   async apply(step: Change) {
@@ -63,6 +69,8 @@ export class MordantSystem implements MemorySystem {
       return true;
     } catch (e) {
       if (e instanceof NotFound || e instanceof Forbidden) return false;
+      // An agent's self named for another mind is a bad request, and a refusal like any other.
+      if (e instanceof BadRequest && step.op === "remember" && step.mind !== undefined) return false;
       throw e;
     }
   }
@@ -89,7 +97,10 @@ export class MordantSystem implements MemorySystem {
           // Every third memory is about one person, and every second intent falls due soon and every fourth is overdue, so that a priming's selections
           // by person and by due date have something to select, and some memories are left for the recent layer.
           // The rule reads neither.
-          subject_ids: this.memories.length % 3 === 0 ? [this.people[this.memories.length % this.people.length]!] : [],
+          // A write to a shared mind is about someone only when the step says so, since a shared mind refuses it.
+          subject_ids: typeof step.mind === "number" ? (step.about ? [this.people[0]!] : [])
+            : this.memories.length % 3 === 0 ? [this.people[this.memories.length % this.people.length]!] : [],
+          mind: step.mind === undefined ? undefined : step.mind === "person" ? "person" : this.minds[step.mind]!,
           ...(step.kind === "intent" ? dueFor(this.intents++) : {}),
         }, new Map([[0, { mime: "application/octet-stream", bytes: new TextEncoder().encode(step.content) }]]));
         this.files.push(m.trace_ids[0]!);

@@ -71,11 +71,21 @@ describe("the memory block", () => {
     ["a fact with an end, which shows no due date", [item({ valid_to: "2027-01-01T00:00:00.000Z" })]],
     ["lines and non-Latin text", [item({ content: "line one\nline two\n\nПривет, 世界 🌱" })]],
     ["two items", [item(), item({ id: "0f1e2d3c-0000-4968-8776-655443322111", ref: "0f1e2d3c0", source: { written_by: "agent" } })]],
+    ["a fact from a project's mind, named with odd characters", [item({ source: { mind: { kind: "project", id: "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", name: 'Orchard "north" & <south>' } } })]],
+    ["an overdue intent from the organization's mind", [item({ kind: "intent", why: "open_promise", valid_to: "2026-11-01T00:00:00.000Z", overdue: true, source: { mind: { kind: "organization", id: "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4e", name: "Textor" } } })]],
   ];
 
   it.each(cases)("is the same bytes from Mordant and from the page's grammar: %s", (_, items) => {
     for (const layer of grammar.LAYERS) expect(renderPrimingLayer(layer, items)).toBe(grammar.renderLayer(layer, items));
     for (const i of items) expect(renderPrimingItem(i)).toBe(grammar.renderItem(i));
+  });
+
+  it("names a shared mind, and leaves an item from a person's or an agent's own mind as 0.1 renders it", () => {
+    const project = item({ source: { mind: { kind: "project", id: "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", name: "Orchard" } } });
+    expect(renderPrimingItem(project)).toContain(' recorded="2026-12-01" mind="project" mind_name="Orchard">');
+    for (const mind of [{ kind: "person" as const }, { kind: "agent" as const, id: "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d" }]) {
+      expect(renderPrimingItem(item({ source: { mind } }))).toBe(renderPrimingItem(item()));
+    }
   });
 
   it("is empty for an empty layer, in both", () => {

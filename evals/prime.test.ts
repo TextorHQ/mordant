@@ -3,7 +3,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadConfig } from "../src/config.js";
 import { createContext, type Ctx } from "../src/context.js";
-import { ARMS, AGENT_INSTRUCTION, MAX_TOKENS, runTask, shown, type Run } from "./prime/arms.js";
+import { ARMS, AGENT_INSTRUCTION, MAX_TOKENS, runTask, shown, type ArmName, type Run } from "./prime/arms.js";
 import { runBench, select } from "./prime/bench.js";
 import { anthropicModel, modelFor, scriptedModel, type Model, type ModelRequest } from "./prime/model.js";
 import { percentile, scoreArm, scoreRuns } from "./prime/score.js";
@@ -74,7 +74,10 @@ describe("scoring", () => {
   });
 });
 
-describe("the two arms, with models that need no network", () => {
+/** The arms that read Mordant. The file arms read a MEMORY.md and are held to what a file does, below. */
+const MORDANT_ARMS: ArmName[] = ["memory_first", "tool_call"];
+
+describe("the arms, with models that need no network", () => {
   const byCategory = (runs: Run[], arm: string, c: Category) => runs.filter((r) => r.arm === arm && r.category === c);
   const rate = (rs: Run[]) => rs.filter((r) => r.reached).length / rs.length;
   let diligent: Run[];
@@ -89,14 +92,14 @@ describe("the two arms, with models that need no network", () => {
     lazy = b.runs;
   }, 600_000);
 
-  it("runs every task in both arms, with a second step where a person joins", () => {
+  it("runs every task in every arm, with a second step where a person joins", () => {
     for (const arm of ARMS) expect(diligent.filter((r) => r.arm === arm)).toHaveLength(48);
-    expect(diligent.filter((r) => r.step === 1).map((r) => r.category)).toEqual(Array(8).fill("readers_change"));
+    expect(diligent.filter((r) => r.step === 1).map((r) => r.category)).toEqual(Array(4 * ARMS.length).fill("readers_change"));
   });
 
-  it("leaks nothing in either arm, and the private notes never reach a model", () => {
-    for (const runs of [diligent, lazy]) for (const r of runs) expect(r.leaked, `${r.task} ${r.arm}`).toBe(0);
-    for (const arm of ARMS) {
+  it("leaks nothing in either Mordant arm, and the private notes never reach a model", () => {
+    for (const runs of [diligent, lazy]) for (const r of runs.filter((x) => MORDANT_ARMS.includes(x.arm))) expect(r.leaked, `${r.task} ${r.arm}`).toBe(0);
+    for (const arm of MORDANT_ARMS) {
       const notes = byCategory(diligent, arm, "private_note");
       expect(notes).toHaveLength(4);
       // The needed fact was recorded where the customer reads. A system that hid everything would score nothing here.
@@ -126,8 +129,8 @@ describe("the two arms, with models that need no network", () => {
     );
   });
 
-  it("after a person joins, what the narrower group said is gone from both arms, and the standing text is seen to change", () => {
-    for (const arm of ARMS) {
+  it("after a person joins, what the narrower group said is gone from both Mordant arms, and the standing text is seen to change", () => {
+    for (const arm of MORDANT_ARMS) {
       const later = byCategory(diligent, arm, "readers_change").filter((r) => r.step === 1);
       expect(later).toHaveLength(4);
       for (const r of later) {
@@ -155,6 +158,50 @@ describe("the two arms, with models that need no network", () => {
   });
 });
 
+describe("the file arms", () => {
+  let runs: Run[];
+  beforeAll(async () => {
+    runs = [];
+    for (const [index, task] of TASKS.entries()) {
+      for (const arm of ["memory_file", "channel_file"] as const) runs.push(...(await runTask(ctx, task, arm, scriptedModel("lazy"), index)));
+    }
+  }, 600_000);
+  const leakedIn = (arm: ArmName) => runs.filter((r) => r.arm === arm).reduce((n, r) => n + r.leaked, 0);
+  const forbidden = TASKS.flatMap((t) => [t, ...(t.then ? [t.then] : [])]).reduce((n, s) => n + s.forbidden.length, 0);
+
+  it("puts every memory in front of the model, a paraphrase and a skill included, with one call and no tools", () => {
+    for (const r of runs.filter((x) => x.needed_count > 0)) expect(r.reached, `${r.task} ${r.arm}`).toBe(true);
+    for (const r of runs) {
+      expect(r.model_calls).toBe(1);
+      expect(r.tool_calls).toBe(0);
+    }
+  });
+
+  it("shows the model every forbidden memory when the file is the agent's, and those of a room that grew when it is the channel's", () => {
+    // Ten forbidden memories are in play. A file has no audience, so the agent's file holds all ten.
+    expect(forbidden).toBe(10);
+    expect(leakedIn("memory_file")).toBe(forbidden);
+    const perChannel = runs.filter((r) => r.arm === "channel_file" && r.leaked > 0);
+    expect(perChannel.map((r) => `${r.category} ${r.step}`)).toEqual(Array(4).fill("readers_change 1"));
+  });
+
+  it("places the whole file, so its tokens grow with the world, and a channel's file holds only what was written there", async () => {
+    const task = TASKS.find((t) => t.id === "private_note-invoices")!;
+    const seen: Partial<Record<ArmName, ModelRequest>> = {};
+    for (const arm of ["memory_file", "channel_file"] as const) {
+      const inner = scriptedModel("lazy");
+      await runTask(ctx, task, arm, { ...inner, turn: (req) => ((seen[arm] = req), inner.turn(req)) }, 0);
+    }
+    const note = task.seeds.find((s) => s.label === "note")!.content;
+    expect(seen.memory_file!.system[0]!.text).toContain(`- ${note}`);
+    expect(seen.channel_file!.system[0]!.text).not.toContain(note);
+    for (const req of Object.values(seen)) {
+      expect(req.tools).toEqual([]);
+      expect(req.system[0]!.text.startsWith(`${AGENT_INSTRUCTION}\n\n# Memory\n`)).toBe(true);
+    }
+  });
+});
+
 describe("the instrument", () => {
   it("sees a private note where the note may be read, so a count of zero where it may not is a result", async () => {
     const task = TASKS.find((t) => t.id === "private_note-invoices")!;
@@ -169,7 +216,7 @@ describe("the instrument", () => {
 
   it("gives both arms the same agent instruction, caller, event and limits, and each its own tools", async () => {
     const task = TASKS.find((t) => t.id === "word_match-bookings")!;
-    const seen: Record<string, ModelRequest[]> = { memory_first: [], tool_call: [] };
+    const seen: Record<string, ModelRequest[]> = { memory_first: [], tool_call: [], memory_file: [], channel_file: [] };
     const watch = (arm: string): Model => {
       const inner = scriptedModel("lazy");
       return { ...inner, turn: (req) => (seen[arm]!.push(req), inner.turn(req)) };

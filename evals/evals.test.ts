@@ -115,10 +115,32 @@ describe("LongMemEval retrieval", () => {
     ]));
     const questions = load(file).filter(scorable);
     expect(questions.map((q) => q.question_id)).toEqual(["q1"]);
-    const rows = await runQuestion(questions[0]!);
+    const { rows, context, hypotheses } = await runQuestion(questions[0]!);
     const at5 = (arm: string) => rows.find((r) => r.arm === arm && r.k === 5)!;
     // Recall matches on any word, so the question as typed finds the session too.
     expect(at5("verbatim")).toMatchObject({ recall_any: 1, recall_all: 1, ndcg: 1 });
     expect(at5("any_word")).toMatchObject({ recall_any: 1, recall_all: 1, ndcg: 1 });
+    // The priming finds the session by its words. The whole file holds every session.
+    expect(context.find((r) => r.arm === "priming")).toMatchObject({ evidence_any: 1, evidence_all: 1, cut: false });
+    expect(context.find((r) => r.arm === "memory_file")).toMatchObject({ evidence_any: 1, evidence_all: 1, cut: false });
+    expect(hypotheses).toEqual([]);
+
+    // A window that holds only the newest turn keeps the answer session's last turn, and nothing older.
+    const small = await runQuestion(questions[0]!, { window: 14, answer: async (arm, text) => `${arm}: ${text.length}` });
+    const cut = small.context.find((r) => r.arm === "memory_file")!;
+    expect(cut).toMatchObject({ cut: true, evidence_any: 1 });
+    expect(cut.tokens).toBeLessThanOrEqual(14);
+    expect(small.hypotheses.map((h) => h.arm)).toEqual(["priming", "memory_file"]);
+  });
+
+  it("cuts the oldest turns from a file past its window, so an answer said early is lost", async () => {
+    const q = {
+      question_id: "q3", question_type: "single-session-user", question: "Which violin teacher did I mention?",
+      haystack_session_ids: ["s1", "s2"], answer_session_ids: ["s1"],
+      haystack_sessions: [[{ role: "user", content: "My violin teacher Marta wants me to practise scales." }], [{ role: "user", content: "Any tips for baking sourdough bread at home?" }]],
+    };
+    const { context } = await runQuestion(q, { window: 18 });
+    expect(context.find((r) => r.arm === "memory_file")).toMatchObject({ cut: true, evidence_any: 0 });
+    expect(context.find((r) => r.arm === "priming")).toMatchObject({ evidence_any: 1 });
   });
 });

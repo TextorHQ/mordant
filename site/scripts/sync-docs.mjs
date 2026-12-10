@@ -17,6 +17,7 @@ const pages = [
   { src: "docs/self-hosting.md", slug: "self-hosting", title: "Run it yourself", description: "Run Mordant with Docker on a laptop, server or NAS." },
   { src: "docs/identity.md", slug: "identity", title: "Sign-in and roles", description: "Sign people in with OpenID Connect and learn who holds which role over SCIM." },
   { src: "docs/agents.md", slug: "agents", title: "Connect agents", description: "Point any MCP client or HTTP script at Mordant." },
+  { src: "docs/memory-files.md", slug: "memory-files", title: "Memory files", description: "Keep a project's memory in its repository, and read it into your own Mordant." },
   { src: "docs/architecture.md", slug: "architecture", title: "How recall is checked", description: "The recall rule, the data model and where the design is going." },
   { src: "docs/design.md", slug: "design", title: "Design language", description: "How Mordant looks and reads on the web, iOS and Android." },
   { src: "ROADMAP.md", slug: "roadmap", title: "Roadmap", description: "Where Mordant is going, release by release." },

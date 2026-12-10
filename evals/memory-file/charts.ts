@@ -76,11 +76,11 @@ function tokensChart(r: Results) {
   }
   body.push(`<polyline points="${priming.map(([a, b]) => `${r1(a)},${r1(b)}`).join(" ")}" fill="none" stroke="${C.accent}" stroke-width="2.4" stroke-linejoin="round"/>`);
   for (const [a, b] of priming) body.push(`<circle cx="${r1(a)}" cy="${r1(b)}" r="4" fill="${C.accent}"/>`);
-  const lastFile = r.growth.at(-1)!, lastPriming = r.growth.at(-1)!;
-  body.push(text(file.at(-1)![0] - 8, file.at(-1)![1] - 10, `MEMORY.md, whole file: ${thousands(lastFile.file.tokens)}`, { size: 11, weight: 500, anchor: "end" }));
-  body.push(text(priming.at(-1)![0] + 8, priming.at(-1)![1] + 4, `Priming: ${thousands(Math.round(lastPriming.priming.tokens.mean))}`, { size: 11, weight: 600 }));
+  const last = r.growth.at(-1)!;
+  body.push(text(file.at(-1)![0] - 8, file.at(-1)![1] - 10, `MEMORY.md, whole file: ${thousands(last.file.tokens)}`, { size: 11, weight: 500, anchor: "end" }));
+  body.push(text(priming.at(-1)![0] + 8, priming.at(-1)![1] + 4, `Priming: ${thousands(Math.round(last.priming.tokens.mean))}`, { size: 11, weight: 600 }));
   body.push(text(right - 4, bottom - 8, "hollow: the file is larger than a 200k window", { size: 9, fill: C.muted, font: MONO, anchor: "end" }));
-  const tpm = r.growth.at(-1)!.tokens_per_memory;
+  const tpm = last.tokens_per_memory;
   return frame("tokens", 400, "Memory tokens in every prompt",
     `Line chart, both axes log scale. Tokens of memory placed in each prompt against the number of memories in the store. The MEMORY.md file grows in step with the store, about ${tpm} tokens a memory, and passes a 200k-token window at about 10,000 memories and a 1M-token window before 50,000. The priming stays near its default budget of 3,500 tokens.`,
     body, `Source: evals/results/memory-file.json, growth. Characters / 4. Priming: mean over 48 steps at default budgets.`);

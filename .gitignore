@@ -4,7 +4,8 @@ data/
 .env
 *.log
 coverage/
-evals/results/
+evals/results/*
+!evals/results/memory-file.json
 
 # The vendored design skills keep their own data folders.
 !.claude/skills/**/data/

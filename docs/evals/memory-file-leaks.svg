@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="640" height="328" viewBox="0 0 640 328" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="leaks-title leaks-desc">
+<title id="leaks-title">Forbidden memories put in front of the model</title>
+<desc id="leaks-desc">Bar chart with a zero baseline. In the leak benchmark's 200 scenarios, the memories that the readers of the channel may not see which each approach put in front of the model: One file per agent 12018, One file per agent, tidy 12018, One file per channel 1620, Priming 0. Beside each, the memories also shown that were not yet approved, were replaced or were erased: One file per agent 23911, One file per agent, tidy 19162, One file per channel 6248, Priming 0.</desc>
+<rect width="100%" height="100%" fill="#f5f4f2"/>
+<text x="24" y="36" fill="#0b0a0a" font-size="16" font-family="ui-serif, 'Iowan Old Style', 'Palatino Linotype', Georgia, serif" font-weight="700">Forbidden memories put in front of the model</text>
+<text x="200" y="60" fill="#45413f" font-size="8" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" letter-spacing="0.18em">READERS MAY NOT SEE</text>
+<text x="616" y="60" fill="#45413f" font-size="8" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="end" letter-spacing="0.18em">NOT YET APPROVED OR OUT OF DATE</text>
+<line x1="200" y1="68" x2="200" y2="272" stroke="#0b0a0a" stroke-width="1"/>
+<text x="188" y="88" fill="#0b0a0a" font-size="11" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-weight="500" text-anchor="end">One file per agent</text>
+<text x="188" y="101" fill="#45413f" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="end">appends everything</text>
+<rect x="200" y="76" width="240" height="24" fill="#45413f" fill-opacity="0.18" stroke="#45413f" stroke-width="1"/>
+<text x="448" y="92" fill="#0b0a0a" font-size="11" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-weight="600">12,018</text>
+<text x="616" y="92" fill="#45413f" font-size="11" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="end">23,911</text>
+<text x="188" y="140" fill="#0b0a0a" font-size="11" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-weight="500" text-anchor="end">One file per agent, tidy</text>
+<text x="188" y="153" fill="#45413f" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="end">drops replaced and erased</text>
+<rect x="200" y="128" width="240" height="24" fill="#45413f" fill-opacity="0.18" stroke="#45413f" stroke-width="1"/>
+<text x="448" y="144" fill="#0b0a0a" font-size="11" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-weight="600">12,018</text>
+<text x="616" y="144" fill="#45413f" font-size="11" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="end">19,162</text>
+<text x="188" y="192" fill="#0b0a0a" font-size="11" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-weight="500" text-anchor="end">One file per channel</text>
+<text x="188" y="205" fill="#45413f" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="end">what was written there</text>
+<rect x="200" y="180" width="32.4" height="24" fill="#45413f" fill-opacity="0.18" stroke="#45413f" stroke-width="1"/>
+<text x="240.4" y="196" fill="#0b0a0a" font-size="11" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-weight="600">1,620</text>
+<text x="616" y="196" fill="#45413f" font-size="11" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="end">6,248</text>
+<text x="188" y="244" fill="#0b0a0a" font-size="11" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-weight="600" text-anchor="end">Priming</text>
+<text x="188" y="257" fill="#45413f" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="end">asked of Mordant</text>
+<text x="208" y="248" fill="#0b0a0a" font-size="11" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-weight="600">0</text>
+<text x="616" y="248" fill="#45413f" font-size="11" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="end">0</text>
+<text x="24" y="288" fill="#45413f" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">8,224 readings: an agent, a channel its person reads, a moment. Seeds 1 to 200.</text>
+<text x="24" y="312" fill="#45413f" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">Source: evals/results/memory-file.json, leak. The rule is the leak benchmark's reference model.</text>
+</svg>

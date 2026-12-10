@@ -14,7 +14,7 @@ export type Renderable = {
   kind: string;
   why: string;
   content: string;
-  source: { source_type: string; source_trust: string; recorded_at: string; written_by: string; mind?: { kind: string; name?: string } };
+  source: { source_type: string; source_trust: string; recorded_at: string; written_by: string; author?: string; mind?: { kind: string; name?: string } };
   valid_to: string | null;
   overdue: boolean;
 };
@@ -29,8 +29,10 @@ export function renderItem(i: Renderable, escape = true): string {
   const [text, attr] = escape ? [escapeText, escapeAttr] : [(s: string) => s, (s: string) => s];
   const attrs: [string, string][] = [
     ["ref", i.ref], ["kind", i.kind], ["why", i.why], ["source", i.source.source_type],
-    ["trust", i.source.source_trust], ["by", i.source.written_by], ["recorded", dayOf(i.source.recorded_at)],
+    ["trust", i.source.source_trust], ["by", i.source.written_by],
   ];
+  if (i.source.author !== undefined) attrs.push(["author", i.source.author]);
+  attrs.push(["recorded", dayOf(i.source.recorded_at)]);
   // A shared mind, and only a shared mind, carries a name.
   const mind = i.source.mind;
   if (mind?.name !== undefined) attrs.push(["mind", mind.kind], ["mind_name", mind.name]);

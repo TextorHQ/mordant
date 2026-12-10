@@ -193,6 +193,10 @@
                 "agent"
               ]
             },
+            "author": {
+              "type": "string",
+              "minLength": 1
+            },
             "mind": {
               "oneOf": [
                 {
@@ -294,6 +298,6 @@
       ]
     }
   },
-  "title": "Priming answer, 0.2-draft",
+  "title": "Priming answer, 0.3-draft",
   "description": "What the memory server returns. A server may add fields; a harness must ignore fields it does not know."
 }

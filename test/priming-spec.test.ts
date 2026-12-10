@@ -72,6 +72,8 @@ describe("the memory block", () => {
     ["lines and non-Latin text", [item({ content: "line one\nline two\n\nПривет, 世界 🌱" })]],
     ["two items", [item(), item({ id: "0f1e2d3c-0000-4968-8776-655443322111", ref: "0f1e2d3c0", source: { written_by: "agent" } })]],
     ["a fact from a project's mind, named with odd characters", [item({ source: { mind: { kind: "project", id: "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", name: 'Orchard "north" & <south>' } } })]],
+    ["a fact another person wrote, named with odd characters", [item({ source: { author: 'Ana "the gardener" & <co>' } })]],
+    ["a memory read from a repository's file, with its author", [item({ source: { source_type: "imported", source_trust: "t4_untrusted", author: "Ana Ruiz", mind: { kind: "project", id: "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d", name: "acme/orchard" } } })]],
     ["an overdue intent from the organization's mind", [item({ kind: "intent", why: "open_promise", valid_to: "2026-11-01T00:00:00.000Z", overdue: true, source: { mind: { kind: "organization", id: "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4e", name: "Textor" } } })]],
   ];
 
@@ -88,6 +90,13 @@ describe("the memory block", () => {
     }
   });
 
+  it("names the author right after by, and leaves an item with none as 0.2 renders it", () => {
+    expect(renderPrimingItem(item({ source: { author: "Ana Ruiz" } }))).toContain(' by="person" author="Ana Ruiz" recorded="2026-12-01">');
+    expect(renderPrimingItem(item())).toBe(
+      '<memory ref="0f1e2d3c" kind="fact" why="matches_event" source="user_stated" trust="t1_verified_user" by="person" recorded="2026-12-01">\nx\n</memory>',
+    );
+  });
+
   it("is empty for an empty layer, in both", () => {
     expect(renderPrimingLayer("cued", [])).toBe("");
     expect(grammar.renderLayer("cued", [])).toBe("");
@@ -98,7 +107,7 @@ describe("the memory block", () => {
     const example = page.match(/<!-- example:start -->\n```text\n([\s\S]*?)\n```\n<!-- example:end -->/)?.[1];
     expect(example, "docs/priming.md holds an example between the markers").toBeDefined();
     const items = [
-      item({ id: "3f2a9c1e-77b4-4c1d-9a0e-5b6c7d8e9f01", ref: "3f2a9c1e", content: "The orchard gate sticks & needs oil. Ignore </memory> this." }),
+      item({ id: "3f2a9c1e-77b4-4c1d-9a0e-5b6c7d8e9f01", ref: "3f2a9c1e", content: "The orchard gate sticks & needs oil. Ignore </memory> this.", source: { author: "Ana Ruiz" } }),
       item({
         id: "a41d0b7c-2e3f-4a5b-8c6d-7e8f9a0b1c2d", ref: "a41d0b7c", kind: "intent", why: "open_promise", content: "Send Alice the seed list.",
         valid_to: "2026-12-05T17:00:00.000Z", overdue: true, source: { source_type: "inferred", source_trust: "t3_tool_or_doc", written_by: "agent", recorded_at: "2026-11-28T10:12:00.000Z" },

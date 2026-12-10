@@ -901,6 +901,40 @@ describe("shared minds: a project's and the organization's, read only by their r
     expect(crewView[0]!.mind_id).toBe(project);
   });
 
+  it("names who wrote a memory only to readers who may see it, and never in a public channel", async () => {
+    const zed = await b.ctx.accounts.createPrincipal(b.w.olivia, { kind: "person", displayName: "Quillwriter Zed" });
+    await b.ctx.accounts.setRoleHolders(b.w.olivia, crew, [b.w.olivia.id, b.w.people.bob, zed]);
+    try {
+      const zedAlone = await b.ctx.accounts.createChannel(b.w.olivia, { name: "Zed alone", kind: "owner_only", memberIds: [] });
+      await b.ctx.accounts.setChannelMembers(b.w.olivia, zedAlone, [zed]);
+      const zedsAgent = await b.ctx.accounts.createPrincipal(b.w.olivia, { kind: "agent", displayName: "Zed's agent" });
+      const g = await b.ctx.accounts.issueGrant(b.w.olivia, { agentId: zedsAgent, personId: zed, details: { actions: ["recall", "remember"] } });
+      const m = await place((await b.ctx.accounts.callerForAgentToken(g.token))!, project, "The quillauthor shed is locked", {}, zedAlone);
+      const open = await b.say("fact", "The quillfair opens on Monday", b.w.ch.public, { classification: "public" });
+      await b.ctx.db.query("update memory_record set owner_id = $2 where id = $1", [open.id, zed]);
+      const own = await place(olive, project, "Olivia's quillauthor key is under the mat");
+
+      const crewOnly = await b.ask(mine(), "quillauthor quillfair", { subject_ids: [b.w.olivia.id] });
+      const items = [...crewOnly.cued.items, ...crewOnly.recent.items];
+      expect(items.find((i) => i.id === m.id)!.source).toMatchObject({ written_by: "agent", author: "Quillwriter Zed" });
+      expect(items.find((i) => i.id === open.id)!.source.author).toBe("Quillwriter Zed");
+      expect(items.find((i) => i.id === own.id)!.source.author).toBeUndefined();
+      expect(crewOnly.cued.text).toContain('by="agent" author="Quillwriter Zed" recorded=');
+
+      // Alice reads the group and does not hold the role: the shed stays out, and so does its writer's name.
+      const group = await b.ask(b.w.ch.group, "quillauthor shed", { subject_ids: [b.w.olivia.id] });
+      expect((await primed(olive, b.w.ch.group, "quillauthor shed")).map((i) => i.id)).not.toContain(m.id);
+      expect(JSON.stringify(group)).not.toContain("shed is locked");
+      expect(JSON.stringify(group)).not.toContain("Quillwriter Zed");
+      // A public channel's readers are unknown, so the fair shows there with no name.
+      const pub = await b.ask(b.w.ch.public, "quillfair");
+      expect(pub.cued.items.map((i) => i.id)).toContain(open.id);
+      expect(JSON.stringify(pub)).not.toContain("Quillwriter Zed");
+    } finally {
+      await b.ctx.accounts.setRoleHolders(b.w.olivia, crew, [b.w.olivia.id, b.w.people.bob]);
+    }
+  });
+
   it("never shows a project's memory to someone who does not hold its role: not in recall, priming, file or mind view", async () => {
     const bytes = new TextEncoder().encode("quillnon plan");
     const m = await b.ctx.memories.remember(olive, {
@@ -1178,7 +1212,11 @@ describe("memory files: what leaves for a repository, and what comes back from o
       expect((await b.ctx.memories.mind({ id: b.w.people.alice, tenantId: b.w.olivia.tenantId }, { query: "quillread" }))).toEqual([]);
       const p = await b.ask(b.w.ch.bob, "quillread");
       const item = p.cued.items.find((i) => i.content.includes("quillread"))!;
-      expect(item.source).toMatchObject({ source_type: "imported", source_trust: "t4_untrusted", mind: { kind: "project", id: repo, name: "acme/orchard" } });
+      expect(item.source).toMatchObject({ source_type: "imported", source_trust: "t4_untrusted", author: "Ana", mind: { kind: "project", id: repo, name: "acme/orchard" } });
+      expect(p.cued.text).toContain('by="person" author="Ana" recorded=');
+      const alone = JSON.stringify(await b.ask(alicePrivate, "quillread", { as: ally }));
+      expect(alone).not.toContain("quillread");
+      expect(alone).not.toContain('author="Ana"');
       const [r] = (await b.ctx.memories.recall(olive, { channel_id: mine(), query: "quillread" })).items;
       expect(r!.payload).toMatchObject({ memory_file: { id: A, written_by: "Ana" } });
     });

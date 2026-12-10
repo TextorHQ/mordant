@@ -172,7 +172,12 @@ export type PrimingItem = {
   kind: string;
   content: string;
   why: PrimingWhy;
-  source: { source_type: string; source_trust: string; recorded_at: string; written_by: "person" | "agent"; mind?: MindLabel };
+  source: {
+    source_type: string; source_trust: string; recorded_at: string; written_by: "person" | "agent";
+    /** Who wrote the memory, or whose agent did, when that is not the person the agent works for. Never an email address. */
+    author?: string;
+    mind?: MindLabel;
+  };
   valid_to: string | null;
   overdue: boolean;
   tokens: number;

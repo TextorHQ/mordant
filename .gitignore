@@ -6,3 +6,4 @@ data/
 coverage/
 evals/results/*
 !evals/results/memory-file.json
+.verify-evidence/

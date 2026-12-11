@@ -15,6 +15,8 @@ The roadmap lives in [ROADMAP.md](ROADMAP.md), GitHub milestones and the project
 
 Node 22 or newer. No database needed: tests and the `mordant` command use embedded Postgres (PGlite).
 
+Install [AEL](https://ael.sh) at the version CI uses, `npm i -g @0xff-ai/ael@0.2.0`. The Claude Code hooks in `.claude/settings.json` call `ael` from your PATH, and `ael check` checks the architecture rules in `.ael/`.
+
 ```sh
 npm install
 npm test

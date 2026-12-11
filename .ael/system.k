@@ -62,7 +62,7 @@ ael.Component("accounts") {
     statement = "People, agents, roles, channels and their members, and agent grants."
     uses = [
         ael.Use(ref.component("db")) { purpose = "Writes principals, channel members, role holders and grants." }
-        ael.Use(ref.component("ledger")) { purpose = "Appends one ledger event per account change, in the change's transaction." }
+        ael.Use(ref.component("ledger")) { purpose = "Appends a ledger event for each grant, membership, role-holder and resource-access change, in the change's transaction." }
         ael.Use(ref.component("config")) { purpose = "Reads whether sign-up is open." }
         ael.Use(ref.component("domain")) { purpose = "Callers, grants and the NotFound error." }
     ]
@@ -267,7 +267,7 @@ ael.Invariant("not_found_for_missing_and_forbidden") {
 ael.Invariant("ledger_in_the_same_transaction") {
     category = "consistency"
     title = "Every change is ledgered in its own transaction"
-    statement = "Every change to a memory or an account calls appendEvent on the same transaction handle that makes the change."
+    statement = "Every change to a memory, and every change to grants, channel members, role holders and resource access, calls appendEvent on the same transaction handle that makes the change. Creating a principal or a channel is not logged."
     description = "The verifiers check that the hash chain stays intact after writes. No test forces a failure between the change and its event, so the one-transaction part rests on review."
     scope = [ref.component("memories"), ref.component("accounts"), ref.component("ledger")]
 }

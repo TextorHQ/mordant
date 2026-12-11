@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
-import { createContext } from "./context.js";
 import { agentToken, ensureAgent, ensureRunning, localConfig, ownerApi, running, stop } from "./local/client.js";
 import { CLIENTS, connectClient, launchFor, serverName } from "./local/connect.js";
 import { demo } from "./local/demo.js";
@@ -9,7 +8,6 @@ import { claudeDirs, ingestClaude } from "./local/ingest.js";
 import { check, publish, read, repoRoot } from "./local/project.js";
 import { serveStdio } from "./local/stdio.js";
 import { startServer } from "./serve.js";
-import { verifyLedger } from "./services/ledger.js";
 
 const usage = `mordant <command> [--memory <name>]
 
@@ -38,11 +36,7 @@ More than one memory (each has its own data, server and agents):
 
 Files follow the XDG folders: data in ~/.local/share/mordant, settings in ~/.config/mordant,
 logs in ~/.local/state/mordant. MORDANT_HOME keeps all of it in one folder.
-
-On a server (DATABASE_URL or DATA_DIR, see docs/self-hosting.md):
-  migrate                         Apply database migrations and exit
-  verify-ledger <tenant-id>       Check a tenant's hash-chained event log
-  tenants                         List tenants and their plans`;
+`;
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
@@ -51,16 +45,6 @@ const { positionals, values } = parseArgs({
 const [cmd, arg, ...rest] = positionals;
 /** The memory this command works on. Only `mcp` may not make the default one: an agent app never sets anything up. */
 const mem = (opts?: { create: boolean }) => memory(values.memory, process.env, opts);
-
-/** Commands for a server someone operates. They open the database themselves, so the server must not be running on an embedded one. */
-async function onDatabase(fn: (ctx: Awaited<ReturnType<typeof createContext>>) => Promise<void>) {
-  const ctx = await createContext();
-  try {
-    await fn(ctx);
-  } finally {
-    await ctx.db.close();
-  }
-}
 
 const commands: Record<string, () => Promise<void>> = {
   help: async () => console.log(usage),
@@ -144,17 +128,6 @@ const commands: Record<string, () => Promise<void>> = {
     const m = mem({ create: false });
     await serveStdio({ url: () => ensureRunning(m), token: () => agentToken(m.home, arg) }).closed;
   },
-
-  migrate: () => onDatabase(async () => console.log("migrations applied")),
-  "verify-ledger": () =>
-    onDatabase(async (ctx) => {
-      if (!arg) throw new Error("tenant id required");
-      const broken = await verifyLedger(ctx.db, arg);
-      console.log(broken === null ? "ledger intact" : `ledger broken at seq ${broken}`);
-      process.exitCode = broken === null ? 0 : 2;
-    }),
-  tenants: () =>
-    onDatabase(async (ctx) => console.table(await ctx.db.query("select id, name, plan, created_at from tenant order by created_at"))),
 };
 
 const run = commands[cmd ?? "help"];

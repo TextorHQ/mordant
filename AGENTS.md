@@ -12,4 +12,5 @@ Read CONTRIBUTING.md. The short version:
 - Mordant is local-first: an MCP server and the `mordant` CLI, with a TUI to come. There is no web app, hosted server or Docker image. Do not add them back.
 - Run `ael contract <file>` before editing a file and `ael check` after. The architecture rules live in `.ael/`.
 - A change under `.ael/` (spec or `ael.lock`) needs Owen's review.
+- Prove a user-facing change by driving it with the project `verify` skill (`.claude/skills/verify/`).
 - Commits: lowercase Conventional Commits.

@@ -10,11 +10,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26.14.0
           cache: npm
       - run: npm ci
+      - run: npm i -g @0xff-ai/ael@0.2.0
+      - name: ael check
+        run: |
+          if [ -n "$GITHUB_BASE_REF" ]; then
+            BASE="$(git merge-base "origin/$GITHUB_BASE_REF" HEAD)" || exit 1
+            ael check --yes --strict --base "$BASE"
+            ael diff --base "$BASE" HEAD >> "$GITHUB_STEP_SUMMARY"
+          else
+            ael check --yes --strict
+          fi
       - run: npm run typecheck
       - run: npm test
       - run: npm run eval:leak

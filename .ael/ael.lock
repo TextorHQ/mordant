@@ -1,0 +1,228 @@
+{
+  "entities": {
+    "invariant.ledger_in_the_same_transaction": {
+      "verifier_symbols": {
+        "test::leak.test::forget_and_ledger::cascades_through_derived_memories_and_keeps_an_intact_hash_chain": {
+          "file": "test/leak.test.ts",
+          "body_hash": "e7c7f2c0ed4719dd4c58a9891ec7058dd368969b6f8944cf9a411f4edacb25fa"
+        },
+        "test::leak.test::role_rule_an_audience_covers_a_person_who_holds_a_role_it_names_now::making_roles::writes_role_holders_set_to_the_ledger_and_the_chain_still_verifies": {
+          "file": "test/leak.test.ts",
+          "body_hash": "868583a2be9a3e6101ae1e01713e8ea1b37972a1e96fd25c3c0c1704c04e353a"
+        }
+      }
+    },
+    "invariant.loopback_only": {
+      "verifier_symbols": {
+        "test::local.test::a_local_copy::answers_only_when_addressed_as_this_machine": {
+          "file": "test/local.test.ts",
+          "body_hash": "d081b5e7a1ecea2c55b2eccc36faa4ad2a0ae7654f1e221d41b71a7c84fa347a"
+        }
+      }
+    },
+    "invariant.migrations_append_only": {
+      "verifier_files": {
+        "src/db/migrations/0001_init.sql": {
+          "content_hash": "3f4338add262e4c03e45deacc85b25f3cc8d0f5ac325577c1ea8d23a6b3d03e1"
+        },
+        "src/db/migrations/0002_plan_check.sql": {
+          "content_hash": "4a5abe60fe5abf916fba768cb7936659d494723b548209e575b8d7777974c0e7"
+        },
+        "src/db/migrations/0003_pending_supersede.sql": {
+          "content_hash": "fb092d174fefe996f995bd29e78877023ab1d2a4f4aedb9bfd8ea9572a0538fd"
+        },
+        "src/db/migrations/0005_consolidation.sql": {
+          "content_hash": "7d3632d8da0e7f91723f1fb392e7a64844dd5b3cc7907422a14171193f3333d9"
+        },
+        "src/db/migrations/0006_memory_trace.sql": {
+          "content_hash": "0ddb8bcae55196d23297c3edcd2644246613e5fca5c082d3fa802aeb305db030"
+        },
+        "src/db/migrations/0007_memory_cue.sql": {
+          "content_hash": "550b46f6ca7ceedff56eca4b0724c7bb2983befbf7296f236d4e065e15e0b1ae"
+        },
+        "src/db/migrations/0008_oauth.sql": {
+          "content_hash": "d30f7fba21978c1ff51845b50bd6318226f9f051db6047557a95097882e74111"
+        },
+        "src/db/migrations/0009_memory_association.sql": {
+          "content_hash": "d60addc5f798a7512a57aff4866552e77c0357469dbae0eeb0ae80fad934b95d"
+        },
+        "src/db/migrations/0010_media_trace.sql": {
+          "content_hash": "6b330179b97e1e0f326c4061f6a5371629673c6f2b91f3e8145a92af9ade78cf"
+        },
+        "src/db/migrations/0011_recall_days.sql": {
+          "content_hash": "4cdd99b69ec28b39d5296702e9020a11145d3ce320172b39ec67f9921fcc7b8d"
+        },
+        "src/db/migrations/0012_skill.sql": {
+          "content_hash": "1200d9d45e0884162cf8650ade73e300d5226aee53d55719299d1632798759e3"
+        },
+        "src/db/migrations/0013_role.sql": {
+          "content_hash": "6b62221ddff4eadb00e0b41266a36a8838a66ec71b150636ce2e29be3dc53715"
+        },
+        "src/db/migrations/0014_kept_in_mind.sql": {
+          "content_hash": "1202e4a89af0be37d759b0198026b430e1cafa60721510026c83aba39c72550b"
+        },
+        "src/db/migrations/0015_directory.sql": {
+          "content_hash": "9caef95947b9b3db727a4e7e9e450cb8d8064370f44963cb183589631bb01339"
+        },
+        "src/db/migrations/0016_organization.sql": {
+          "content_hash": "42328321f75d159303a6815ea6c5c986e4bc11bfdc1c6718762d60cc5c08fe0b"
+        },
+        "src/db/migrations/0017_media_fading.sql": {
+          "content_hash": "0dad2013affa92a04306425e89a535c1b6a09974a238c517cb3ca0e7aa8b7edc"
+        },
+        "src/db/migrations/0018_mind_share.sql": {
+          "content_hash": "66b4e6dce3823fe5b6c6e014268091d0d6525f4e999d7f1c931f218498403446"
+        },
+        "src/db/migrations/0019_priming_indexes.sql": {
+          "content_hash": "aae924a98a7c17787e52221f4d288da1d1f1809ecd066bc16774313c8e930457"
+        },
+        "src/db/migrations/0020_shared_mind.sql": {
+          "content_hash": "36ca094731ebcfb036327c4bed4a8ea186343819c7fadca0e28e49cc11e4e1e1"
+        },
+        "src/db/migrations/0021_memory_files.sql": {
+          "content_hash": "0e2078ec8a5d124ff38d133a44f8bc64d07b97c65297682b6141970c00b13484"
+        }
+      }
+    },
+    "invariant.not_found_for_missing_and_forbidden": {
+      "verifier_symbols": {
+        "test::leak.test::grant_rule_the_agent_s_grant_limits_kinds_classification_and_actions::answers_not_found_alike_for_missing_and_forbidden": {
+          "file": "test/leak.test.ts",
+          "body_hash": "cc7c946dbd54a864c841523c6b3427533630302776d683ff5b96759a56383e61"
+        }
+      }
+    },
+    "invariant.recall_filters_inside_the_query": {
+      "verifier_files": {
+        "evals/leak/model.ts": {
+          "content_hash": "4b530b43fcbce0709589efa3a165d6c8349c2dd7a0c893a503d658359bd751d6"
+        }
+      },
+      "verifier_symbols": {
+        "test::leak.test::leak_sweep_zero_forbidden_items_across_random_histories::admits_only_what_an_independent_oracle_allows": {
+          "file": "test/leak.test.ts",
+          "body_hash": "11d12ea734f234f206c57707ce1c91501a2ffb11642361fe15a8c5dadb8cb0a0"
+        }
+      }
+    },
+    "invariant.viewers_from_channel_member": {
+      "verifier_symbols": {
+        "test::leak.test::audience_rule_only_what_every_viewer_could_already_see::ignores_audience_claims_inside_the_content": {
+          "file": "test/leak.test.ts",
+          "body_hash": "2fe5134631d890af3f47dd43fe6d13a85919df4d3eddfc117d8ddbc5b5fa43d1"
+        },
+        "test::leak.test::audience_rule_only_what_every_viewer_could_already_see::never_shows_a_new_member_what_was_said_before_they_joined": {
+          "file": "test/leak.test.ts",
+          "body_hash": "938f5eaafef3d6f1f9e9b04d1cd490502b0727100d7254fa1392c0ca1937c6bc"
+        }
+      }
+    },
+    "component.domain": {
+      "signatures": {
+        "src::domain::NotFound": {
+          "file": "src/domain.ts",
+          "signature_hash": "54599cad8177fc22ebc016edb86a7556426f73721268760e484dc21d52ad648c"
+        }
+      }
+    },
+    "component.http": {
+      "labels": {
+        "loopback-host-check": {
+          "scope_hashes": [
+            "d467d8cb4a17591a05af3887ad924e6bdb1dda0b81f84e8762af8aca683dd7b8"
+          ]
+        }
+      }
+    },
+    "component.memories": {
+      "signatures": {
+        "src::services::memory::Memories": {
+          "file": "src/services/memory.ts",
+          "signature_hash": "3675606c68fd4390f8095b2a7665408e7ec390d11d6eae4e8b4ea55d001ebca8"
+        }
+      }
+    },
+    "component.server": {
+      "signatures": {
+        "src::serve::startServer": {
+          "file": "src/serve.ts",
+          "signature_hash": "e8f7812ceba5b446890a41b84bba18b72e451932e589ed011fdfcc6b3feb294f"
+        }
+      },
+      "labels": {
+        "loopback-listen": {
+          "scope_hashes": [
+            "ed8aa0e193be728ee2fa71e5097aa28f6d9fa0130f0a6378326c4fb5e7268636"
+          ]
+        }
+      }
+    },
+    "operation.accounts::set_channel_members": {
+      "signatures": {
+        "src::services::accounts::Accounts::setChannelMembers": {
+          "file": "src/services/accounts.ts",
+          "signature_hash": "fff5a7766a78bb67e79fbf5c837c6ee61250c0efe3de7172be7bb4674c7e0beb"
+        }
+      }
+    },
+    "operation.ledger::append_event": {
+      "signatures": {
+        "src::services::ledger::appendEvent": {
+          "file": "src/services/ledger.ts",
+          "signature_hash": "24295316371dd0d566ff753a1cda9f362bcbed887e381db300b3de452c4f8e76"
+        }
+      }
+    },
+    "operation.memories::recall": {
+      "signatures": {
+        "src::services::memory::Memories::admitted": {
+          "file": "src/services/memory.ts",
+          "signature_hash": "d4da5b31a9f119df169d824bac55309b30280438b519b68961bbe560f0bbf3fe"
+        },
+        "src::services::memory::Memories::channelFor": {
+          "file": "src/services/memory.ts",
+          "signature_hash": "55a090eb8a72c065721363e31dfd36ff68e1e9a8790cd703d53ce31e23ec896b"
+        },
+        "src::services::memory::Memories::prime": {
+          "file": "src/services/memory.ts",
+          "signature_hash": "a86b427da734005d9657cb5c4d4d601587435894be9f5ac953a217c3d9e4f95a"
+        },
+        "src::services::memory::Memories::recall": {
+          "file": "src/services/memory.ts",
+          "signature_hash": "3b4b5b0d4af4a1117b2a53ac9bc6e270cc7e477c705a4230c35ec090d3da4d96"
+        },
+        "src::services::memory::Memories::self": {
+          "file": "src/services/memory.ts",
+          "signature_hash": "84e6fb08c0db3cb8a018220b6b97f626bc8ea9ac6964ef5c0bfd36d6f3d2cb8e"
+        }
+      },
+      "labels": {
+        "recall-policy": {
+          "scope_hashes": [
+            "9e870690244b5aa7b61dd053a77bd5edfc0d71d8a66a5decad25fe4cb0608f4f"
+          ]
+        }
+      }
+    },
+    "operation.memories::write": {
+      "signatures": {
+        "src::services::memory::Memories::forget": {
+          "file": "src/services/memory.ts",
+          "signature_hash": "e590c75a4f5ca5af79c6b69e97fc4e4ad7d4fa6251e57d8928b3f159fd6d1470"
+        },
+        "src::services::memory::Memories::promote": {
+          "file": "src/services/memory.ts",
+          "signature_hash": "b7d1518d4879983d18dc2a5b3b7bb1bbc5f9b7fb2cb44fca3c6c4f1c00c71eba"
+        },
+        "src::services::memory::Memories::remember": {
+          "file": "src/services/memory.ts",
+          "signature_hash": "9f33b35dd2bfd346ab6dd1de1b4d297230e455e6bb9604c22f8768075d6dd092"
+        },
+        "src::services::memory::Memories::supersede": {
+          "file": "src/services/memory.ts",
+          "signature_hash": "8e8427cc0a53bc02729b5bb735118ac31d8cc5db1417038b7d2679dc2f5de640"
+        }
+      }
+    }
+  }
+}

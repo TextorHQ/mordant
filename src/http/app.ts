@@ -52,6 +52,7 @@ const isMultipart = (c: Context) => (c.req.header("content-type") ?? "").toLower
 
 export function createApp(ctx: Ctx) {
   const app = new Hono<Env>();
+  // @ael-label loopback-host-check
   // A local copy answers only when it is addressed as this machine. A page elsewhere that points its own
   // name at 127.0.0.1 is turned away before anything else runs.
   if (ctx.config.local) {

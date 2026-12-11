@@ -831,6 +831,7 @@ export class Memories {
     return { mindId: m.id, agentId: caller.agentId, audienceId: m.audience_id };
   }
 
+  // @ael-label recall-policy
   /**
    * The core check. Returns only memories every viewer may see, filtered inside the query:
    * 0. mind: the grant reads the mind it is in (an agent always reads its own; "all" reads shared minds too), it was

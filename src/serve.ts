@@ -93,6 +93,7 @@ export async function startServer(config: Config = loadConfig()): Promise<Runnin
     if (config.local) await ensureOwner(ctx, home);
     const app = createApp(ctx);
     let lastRequest = Date.now();
+    // @ael-label loopback-listen
     const server = serve({
       fetch: (req, env) => {
         // Lets a command tell this run from whatever else may sit on the port. Asking does not count as use.

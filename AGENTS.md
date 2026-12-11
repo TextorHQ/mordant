@@ -10,4 +10,6 @@ Read CONTRIBUTING.md. The short version:
 - Write every memory change and its `appendEvent` call in one transaction.
 - Schema changes go in a new file in `src/db/migrations/`.
 - Mordant is local-first: an MCP server and the `mordant` CLI, with a TUI to come. There is no web app, hosted server or Docker image. Do not add them back.
+- Run `ael contract <file>` before editing a file and `ael check` after. The architecture rules live in `.ael/`.
+- A change under `.ael/` (spec or `ael.lock`) needs Owen's review.
 - Commits: lowercase Conventional Commits.

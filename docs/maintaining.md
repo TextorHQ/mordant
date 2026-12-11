@@ -23,7 +23,7 @@ How the project is run in the open.
 
 ## Docs site
 
-The site at <https://docs.mordant.app/> is an Astro Starlight project in `site/`. It holds the landing page and copies the docs from the Markdown in this repository at build time, so edit `docs/`, `ROADMAP.md`, `CONTRIBUTING.md` or `SECURITY.md`, never `site/src/content/docs/`. `site/scripts/sync-docs.mjs` lists which files become pages and fails the build on a broken relative link.
+The site at <https://usemordant.dev/> is an Astro Starlight project in `site/`. It holds the landing page and copies the docs from the Markdown in this repository at build time, so edit `docs/`, `ROADMAP.md`, `CONTRIBUTING.md` or `SECURITY.md`, never `site/src/content/docs/`. `site/scripts/sync-docs.mjs` lists which files become pages and fails the build on a broken relative link.
 
 ```sh
 cd site

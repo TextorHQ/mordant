@@ -29,6 +29,7 @@ const checks = [
 
 const tools = [
   { name: "self", does: "Read who the agent is with these people." },
+  { name: "prime", does: "Get the memory for one model turn, checked for everyone listening." },
   { name: "recall", does: "Search what everyone listening may already know." },
   { name: "remember", does: "Keep an episode, a fact, a skill or an intent." },
   { name: "consolidate", does: "Build facts and skills from what happened." },
@@ -42,10 +43,10 @@ const tools = [
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Mordant: memory for agents, modelled on a mind</title>
+    <title>Mordant: memory for agents, on your machine</title>
     <meta
       name="description"
-      content="Open-source memory for AI agents, modelled on how people remember. You can see everything it holds. Run it yourself and connect any MCP client."
+      content="Open-source memory for AI agents, modelled on how people remember. A command, an MCP server and a terminal UI that run on your own machine."
     />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#F5F4F2" media="(prefers-color-scheme: light)" />
@@ -71,9 +72,9 @@ const tools = [
 
     <main id="main" class="page container">
       <Section n={1} word={words[0]} label="A Textor project" class="hero">
-        <h1>Memory for agents, modelled on a mind.</h1>
+        <h1>Memory for agents, on your machine.</h1>
         <div class="hero-foot">
-          <p class="lead">Mordant keeps what your agents learn, the way a person does: what happened, what is known, how to do things, who they are with you. You can see all of it.</p>
+          <p class="lead">Mordant is a command, an MCP server and, next, a terminal UI, all running on your computer. It keeps what your agents learn the way a person does: what happened, what is known, how to do things, who they are with you.</p>
           <div class="actions">
             <a class="button" href={doc("local")}>Try it on your machine</a>
             <a class="button button-quiet" href={doc("agents")}>Connect an agent</a>
@@ -148,9 +149,9 @@ npx mordant connect claude-code</code></pre>
       <Section id="agents" n={5} word={words[4]} label="Agents">
         <div class="head">
           <h2 id="agents-head">Plug in any agent that speaks MCP</h2>
-          <p>Claude, ChatGPT, Grok or your own script. Each agent gets its own token and a grant. No vendor owns your memory, and you can export all of it as JSON.</p>
+          <p>Claude Code, Cursor or your own script. <code>mordant connect</code> gives each agent its own token and a grant. No vendor owns your memory, and you can export all of it as JSON.</p>
         </div>
-        <pre><code>claude mcp add --transport http mordant http://localhost:8080/mcp \
+        <pre><code>claude mcp add --transport http mordant http://127.0.0.1:4673/mcp \
   --header "Authorization: Bearer mdt_agent_..."</code></pre>
         <dl class="tools">
           {tools.map((t) => (
@@ -177,7 +178,7 @@ npx mordant connect claude-code</code></pre>
           </div>
           <div class="end-panel">
             <h3>Built in the open by Textor, at version 0.1.</h3>
-            <p>The roadmap, the issues and the reasons behind each choice are public. The server is AGPL-3.0 and the apps are Apache 2.0.</p>
+            <p>The roadmap, the issues and the reasons behind each choice are public. Mordant is AGPL-3.0, and the Priming standard is CC BY 4.0.</p>
             <div class="actions">
               <a class="button button-panel" href={repo}>Mordant on GitHub</a>
               <a class="button button-panel-quiet" href={doc("roadmap")}>Roadmap</a>
@@ -191,7 +192,7 @@ npx mordant connect claude-code</code></pre>
       <div class="foot-brand">
         <img class="only-light" src={`${base}logo.svg`} alt="Mordant" width="168" height="28" />
         <img class="only-dark" src={`${base}logo-dark.svg`} alt="Mordant" width="168" height="28" />
-        <p>Memory for agents, modelled on a mind. A <a href={textor}>Textor</a> project.</p>
+        <p>Memory for agents, on your machine. A <a href={textor}>Textor</a> project.</p>
       </div>
       <nav aria-label="Footer">
         <ul>

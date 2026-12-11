@@ -439,5 +439,6 @@ impl.Bind(ref.invariant("migrations_append_only")) {
         impl.file("src/db/migrations/0019_priming_indexes.sql")
         impl.file("src/db/migrations/0020_shared_mind.sql")
         impl.file("src/db/migrations/0021_memory_files.sql")
+        impl.file("src/db/migrations/0022_drop_hosted.sql")
     ]
 }

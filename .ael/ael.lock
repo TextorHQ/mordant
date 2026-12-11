@@ -81,6 +81,9 @@
         },
         "src/db/migrations/0021_memory_files.sql": {
           "content_hash": "0e2078ec8a5d124ff38d133a44f8bc64d07b97c65297682b6141970c00b13484"
+        },
+        "src/db/migrations/0022_drop_hosted.sql": {
+          "content_hash": "fae37953a5ca9d907b69ed9cec7e3e15adc6231c60a01a6b2176e6b411d08167"
         }
       }
     },

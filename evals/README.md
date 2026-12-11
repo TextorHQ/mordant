@@ -320,3 +320,19 @@ For one person, one agent and one channel, with a few hundred memories, a file i
 ### A live run
 
 The task eval runs all four arms with a real model: `npm run eval:prime -- --model anthropic:claude-opus-5-5 --repeats 3`, which needs `ANTHROPIC_API_KEY`. From the scripted estimates, one repeat is about 285,000 prompt tokens and about 290 model calls (at most 576), before the model's thinking and answers, so three repeats are about 855,000 prompt tokens. See [What a live run costs](#what-a-live-run-costs). At 23 memories a world this does not test a large store, and no live run of the growth measurement is built. For LongMemEval, see [Priming and a memory file on LongMemEval](#priming-and-a-memory-file-on-longmemeval).
+
+## Timeline against a capped MEMORY.md
+
+`npm run eval:timeline -- [--sizes 100,1000,10000:5,50000:3] [--seeds 20] [--arms ...] [--model scripted:diligent|anthropic:<id>] [--jobs N] [--out dir]`
+
+A seeded timeline (`evals/timeline/gen.ts`) writes 100, 1,000, 10,000 or 50,000 memories over active days (20 a day, two sessions each, with idle gaps). Facts are superseded one to five times, corrections and promises with due dates (85% are later done and forgotten) are written, and the owner writes six rules and six skills early. Probes are asked at four checkpoints. What is needed follows a self-exciting need process (Pareto delays, so recent and frequent topics come back), not a draw from the model under test. Every number is the mean over seeds with a 95% bootstrap interval over seeds. The assumptions are saved in the results as `assumptions`.
+
+Arms: `mordant` (real services in process: `prime`, then `recall` with the event, as the memory-first arm does), `mordant_prime` (priming only), `uncapped`, `fifo`, `tidy` and `curated` (MEMORY.md capped at 200 lines or 25 KB, rewritten to 80% on overflow), and `agents_md` (the hand-written rules and skills, read whole, asked only for those). `curated` needs `--model anthropic:<id>` and `ANTHROPIC_API_KEY`, and is skipped with a printed reason otherwise. `tidy` drops a line the moment a later memory replaces it or a promise is done. Metrics per probe family: reach, MRR of `recall` (Mordant only; a file has no ranking), stale-in-context, change-recall, abstain precision (Mordant only; a file cannot abstain), memory tokens, forbidden memories in context. A live run adds answer accuracy against the probe's expected answer.
+
+The gate prints what it bound to, each cell's and step's exit code, and six checks (cells run, probes scored, arms measure something, exit codes, no leak, arms honest). It exits 1 on any red check. `evals/timeline.test.ts` plants a leaking Mordant arm, a capped file given the answer, dropped probes, a file reaching into the future and a failed cell, and asserts each turns the gate red. `npm test` runs a scripted subset (100 memories, two seeds, about 12 s for the whole file) and re-derives the file arms of the committed results. The full run is manual: 480 arm-cells, 18 minutes with `--jobs 5` on an M1 Pro.
+
+The committed baseline is `evals/results/timeline.json` and `timeline.md` (tables), drawn in `docs/evals/timeline-crossover.svg`. Read its `made.commit`: the numbers are those of the code at that commit.
+
+![Reach and memory tokens against memories written, for Mordant and for MEMORY.md as uncapped, fifo, tidy.](../docs/evals/timeline-crossover.svg)
+
+Limits: the store is templates, not real use. Reach is in context, not used. Mordant's recall adds no reach over its priming here, since the top 10 of `recall` are inside the cued layer. Paraphrase probes are not in the timeline (the 44 tasks measure them). Uses of a memory are not replayed into Mordant, since nothing weights by use yet.

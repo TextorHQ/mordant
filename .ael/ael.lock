@@ -86,7 +86,7 @@
           "content_hash": "fae37953a5ca9d907b69ed9cec7e3e15adc6231c60a01a6b2176e6b411d08167"
         },
         "src/db/migrations/0023_drop_unread_memory_columns.sql": {
-          "content_hash": "d98b3c47fe03a3ea4fb13c4de39b0023c682543c4be64f01b5e36c5095a14e20"
+          "content_hash": "6a0a7b05cbe133e9b6e944cc0e79e2a99c5e7b5e5bcad2538a7d266814b73090"
         }
       }
     },

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Db, Queryable } from "../db/index.js";
 import {
-  BadRequest, CLASSIFICATIONS, Forbidden, LimitReached, MEMORY_KINDS, NotFound, SELF_KINDS, SHARED_MIND_KINDS, SKILL_KINDS, SourceRef, SOURCE_TYPES, WORLD_KINDS, WRITABLE_KINDS,
+  BadRequest, CLASSIFICATIONS, Forbidden, MEMORY_KINDS, NotFound, SELF_KINDS, SHARED_MIND_KINDS, SKILL_KINDS, SourceRef, SOURCE_TYPES, WORLD_KINDS, WRITABLE_KINDS,
   classificationRank, isSelfKind, landsAsCandidate, trustFor, type Action, type Caller, type ChannelKind, type Classification, type MemoryKind,
 } from "../domain.js";
 import { requireAdmin, type Person } from "./accounts.js";
@@ -14,7 +14,6 @@ import {
 } from "./memory-files.js";
 import { memoryMediaStore, plainMime, plainName, takes, type MediaFile, type MediaInfo, type MediaStore } from "./media.js";
 import { looksLikeSecret } from "./secrets.js";
-import { lockTenantPlan } from "./plans.js";
 import { audienceCovers, holdsRoleOf } from "./roles.js";
 import { SkillDescription, SkillInput, SkillName, skillMd, skillOf, type Skill } from "./skill.js";
 
@@ -654,12 +653,6 @@ export class Memories {
         });
         return placed;
       }
-      const plan = await lockTenantPlan(q, caller.tenantId);
-      const [t] = await q.query<{ n: number }>(
-        "select count(*)::int as n from memory_record where tenant_id = $1 and status <> 'tombstoned'",
-        [caller.tenantId],
-      );
-      if (t!.n >= plan.maxMemories) throw new LimitReached(`the ${plan.name} plan holds ${plan.maxMemories} memories`);
 
       if (input.subject_ids.length) {
         const found = await q.query("select id from principal where tenant_id = $1 and kind <> 'role' and id = any($2::uuid[])", [caller.tenantId, input.subject_ids]);
@@ -1650,11 +1643,6 @@ export class Memories {
       )).map((r) => [r.file_id, r]));
       let known = await stored();
       const fresh = files.filter((f) => !known.has(f.id));
-      if (fresh.length) {
-        const plan = await lockTenantPlan(q, person.tenantId);
-        const [t] = await q.query<{ n: number }>("select count(*)::int as n from memory_record where tenant_id = $1 and status <> 'tombstoned'", [person.tenantId]);
-        if (t!.n + fresh.length > plan.maxMemories) throw new LimitReached(`the ${plan.name} plan holds ${plan.maxMemories} memories`);
-      }
       const added: { file: string; id: string }[] = [];
       for (const f of fresh) {
         const { content, kind, format: _, ...memoryFile } = f;

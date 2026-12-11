@@ -101,7 +101,7 @@ export async function startServer(config: Config = loadConfig()): Promise<Runnin
         return app.fetch(req, env);
       },
       port: config.port,
-      hostname: config.local ? "127.0.0.1" : "0.0.0.0",
+      hostname: "127.0.0.1",
     }) as Server;
     const port = await new Promise<number>((resolve, reject) => {
       server.once("error", reject);
@@ -111,8 +111,7 @@ export async function startServer(config: Config = loadConfig()): Promise<Runnin
       throw err;
     });
     if (run) writeRecord(home, "run", { ...run, port });
-    const db = config.databaseUrl ? "postgres" : `embedded (${config.dataDir})`;
-    console.log(`mordant ${VERSION} listening on ${config.local ? "127.0.0.1" : ""}:${port} mode=${config.local ? "local" : config.mode} db=${db} signup=${config.signup}`);
+    console.log(`mordant ${VERSION} listening on 127.0.0.1:${port} db=embedded (${config.dataDir})`);
 
     // The dreaming job fades files nothing has touched for a long time. It deletes nothing. A failure is logged and
     // the server carries on. The timers are unref'd, so they never keep a local copy awake past its idle shutdown.

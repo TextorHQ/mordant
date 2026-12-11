@@ -1,12 +1,11 @@
 import type { Db, Queryable } from "../db/index.js";
 import type { Config } from "../config.js";
 import {
-  BadRequest, DIRECT_PERSON_DETAILS, Forbidden, GrantDetails, LimitReached, mindIdsNamed, Minds, NotFound,
+  BadRequest, DIRECT_PERSON_DETAILS, Forbidden, GrantDetails, mindIdsNamed, Minds, NotFound,
   type Caller, type ChannelKind,
 } from "../domain.js";
 import { hashPassword, newToken, sha256, verifyPassword } from "./crypto.js";
 import { appendEvent } from "./ledger.js";
-import { lockTenantPlan } from "./plans.js";
 import { inChannel } from "./roles.js";
 
 const SESSION_DAYS = 30;
@@ -45,43 +44,15 @@ export class Accounts {
   }
 
   /** A tenant, its owner, and a private channel only the owner sees. The caller has checked that sign-up is allowed. */
-  async createOwnerIn(
-    q: Queryable,
-    input: { tenantName: string; name: string; email: string | null; passwordHash: string | null; issuer?: string; externalSub?: string },
-  ) {
-    const plan = this.config.mode === "self_hosted" ? "self_hosted" : "free";
-    const [tenant] = await q.query<{ id: string }>("insert into tenant (name, plan) values ($1, $2) returning id", [input.tenantName, plan]);
+  private async createOwnerIn(q: Queryable, input: { tenantName: string; name: string; email: string; passwordHash: string }) {
+    const [tenant] = await q.query<{ id: string }>("insert into tenant (name, plan) values ($1, 'self_hosted') returning id", [input.tenantName]);
     const [person] = await q.query<{ id: string }>(
       `insert into principal (tenant_id, kind, display_name, email, password_hash, role, issuer, external_sub)
-       values ($1, 'person', $2, $3, $4, 'owner', coalesce($5, 'local'), coalesce($6, gen_random_uuid()::text)) returning id`,
-      [tenant!.id, input.name, input.email, input.passwordHash, input.issuer ?? null, input.externalSub ?? null],
+       values ($1, 'person', $2, $3, $4, 'owner', 'local', gen_random_uuid()::text) returning id`,
+      [tenant!.id, input.name, input.email, input.passwordHash],
     );
     const channelId = await this.createChannelIn(q, tenant!.id, "Private", "owner_only", [person!.id]);
     return { tenantId: tenant!.id, personId: person!.id, channelId };
-  }
-
-  /** Adds a person who signed in through an outside provider. People count against the plan. */
-  async createMemberIn(q: Queryable, tenantId: string, input: { name: string; email: string | null; issuer: string; externalSub: string }) {
-    const plan = await lockTenantPlan(q, tenantId);
-    if ((await this.countPrincipals(q, tenantId, "person")) >= plan.maxPeople) throw new LimitReached(`the ${plan.name} plan allows ${plan.maxPeople} people`);
-    const [p] = await q.query<{ id: string }>(
-      "insert into principal (tenant_id, kind, display_name, email, issuer, external_sub) values ($1, 'person', $2, $3, $4, $5) returning id",
-      [tenantId, input.name, input.email, input.issuer, input.externalSub],
-    );
-    return p!.id;
-  }
-
-  /**
-   * Gives a person a private channel if they have none, so they have somewhere to keep what they say.
-   * A person who signs up has one from the start; a person who arrives through a provider gets it here.
-   */
-  async ensurePrivateChannel(q: Queryable, tenantId: string, personId: string) {
-    const [has] = await q.query(
-      `select 1 from channel c join channel_member m on m.channel_id = c.id
-       where c.tenant_id = $1 and c.kind = 'owner_only' and m.principal_id = $2`,
-      [tenantId, personId],
-    );
-    if (!has) await this.createChannelIn(q, tenantId, "Private", "owner_only", [personId]);
   }
 
   async login(emailRaw: string, password: string) {
@@ -117,10 +88,6 @@ export class Accounts {
       [t.hash, personId],
     );
     return t.token;
-  }
-
-  async logout(token: string) {
-    await this.db.query("delete from user_session where token_hash = $1", [sha256(token)]);
   }
 
   async personForSession(token: string): Promise<Person | null> {
@@ -171,25 +138,10 @@ export class Accounts {
     };
   }
 
-  private async countPrincipals(q: Queryable, tenantId: string, kind: "person" | "agent") {
-    const [r] = await q.query<{ n: number }>(
-      "select count(*)::int as n from principal where tenant_id = $1 and kind = $2 and active",
-      [tenantId, kind],
-    );
-    return r?.n ?? 0;
-  }
-
-  /** Adds a person (a contact the agent talks with), an agent or a role to the tenant. Roles are not counted against the plan. */
+  /** Adds a person (a contact the agent talks with), an agent or a role to the tenant. */
   async createPrincipal(actor: Person, input: { kind: "person" | "agent" | "role"; displayName: string }) {
     requireAdmin(actor);
     return this.db.tx(async (q) => {
-      const plan = await lockTenantPlan(q, actor.tenantId);
-      if (input.kind !== "role") {
-        const limit = input.kind === "agent" ? plan.maxAgents : plan.maxPeople;
-        if ((await this.countPrincipals(q, actor.tenantId, input.kind)) >= limit) {
-          throw new LimitReached(`the ${plan.name} plan allows ${limit} ${input.kind}s`);
-        }
-      }
       const [p] = await q.query<{ id: string }>(
         "insert into principal (tenant_id, kind, display_name) values ($1, $2, $3) returning id",
         [actor.tenantId, input.kind, input.displayName],
@@ -219,8 +171,6 @@ export class Accounts {
     await this.db.tx(async (q) => {
       const [r] = await q.query("select 1 from principal where id = $1 and tenant_id = $2 and kind = 'role'", [roleId, actor.tenantId]);
       if (!r) throw new NotFound();
-      const [fed] = await q.query("select 1 from scim_resource where principal_id = $1", [roleId]);
-      if (fed) throw new BadRequest("a directory feeds this role: change who holds it there");
       const valid = await q.query(
         "select id from principal where tenant_id = $1 and kind = 'person' and id = any($2::uuid[])",
         [actor.tenantId, unique],

@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
 import type { Ctx } from "../src/context.js";
 import { CHANNEL_KINDS, CLASSIFICATIONS, MEMORY_KINDS, SOURCE_TYPES } from "../src/domain.js";
-import { PLAN_IDS } from "../src/services/plans.js";
 import { testContext } from "./helpers.js";
 
 let ctx: Ctx;
@@ -15,7 +14,6 @@ it.each([
   ["memory_record", "kind", MEMORY_KINDS],
   ["memory_record", "source_type", SOURCE_TYPES],
   ["channel", "kind", CHANNEL_KINDS],
-  ["tenant", "plan", PLAN_IDS],
 ] as const)("%s.%s matches its TypeScript enum", async (table, column, values) => {
   const [row] = await ctx.db.query<{ def: string }>(
     `select string_agg(pg_get_constraintdef(c.oid), ' ') as def

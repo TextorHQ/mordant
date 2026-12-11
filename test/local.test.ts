@@ -56,15 +56,15 @@ afterAll(async () => {
 });
 
 describe("a local copy", () => {
-  it("makes its owner before it listens, so nobody else can sign up", async () => {
+  it("makes its owner before it listens, and has no way for anyone else to sign up", async () => {
     const meta = await (await fetch(`${url}/v1/meta`)).json();
-    expect(meta).toMatchObject({ local: true, signup_open: false });
+    expect(meta).toMatchObject({ local: true });
     const stranger = await fetch(`${url}/v1/auth/signup`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email: "eve@example.com", password: "a long enough password", name: "Eve" }),
     });
-    expect(stranger.status).toBe(403);
+    expect(stranger.status).toBe(404);
     expect((await (await ownerApi(me)).get<{ role: string }>("/v1/me")).role).toBe("owner");
   });
 

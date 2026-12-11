@@ -40,3 +40,16 @@ it("gathers the planner's statistics on an embedded database as a table grows, s
   for (let i = 0; i < 200; i++) await ctx.db.query("insert into grows select g, md5(g::text) from generate_series(1, 50) g");
   expect(await analyzed()).toBeGreaterThan(0);
 });
+
+it("holds nothing of the hosted server, which is gone", async () => {
+  const tables = await ctx.db.query<{ t: string }>(
+    "select table_name as t from information_schema.tables where table_schema = 'public' and table_name ~ '^(oauth|scim|oidc)_'",
+  );
+  expect(tables).toEqual([]);
+  const columns = await ctx.db.query<{ c: string }>(
+    `select table_name || '.' || column_name as c from information_schema.columns
+     where table_schema = 'public' and column_name in ('client_id', 'client_name', 'refresh_hash', 'token_expires_at', 'plan', 'issuer', 'external_sub')
+        or table_schema = 'public' and column_name ~ '^(stripe|oidc)_'`,
+  );
+  expect(columns).toEqual([]);
+});

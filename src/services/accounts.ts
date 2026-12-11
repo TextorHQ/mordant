@@ -45,10 +45,10 @@ export class Accounts {
 
   /** A tenant, its owner, and a private channel only the owner sees. The caller has checked that sign-up is allowed. */
   private async createOwnerIn(q: Queryable, input: { tenantName: string; name: string; email: string; passwordHash: string }) {
-    const [tenant] = await q.query<{ id: string }>("insert into tenant (name, plan) values ($1, 'self_hosted') returning id", [input.tenantName]);
+    const [tenant] = await q.query<{ id: string }>("insert into tenant (name) values ($1) returning id", [input.tenantName]);
     const [person] = await q.query<{ id: string }>(
-      `insert into principal (tenant_id, kind, display_name, email, password_hash, role, issuer, external_sub)
-       values ($1, 'person', $2, $3, $4, 'owner', 'local', gen_random_uuid()::text) returning id`,
+      `insert into principal (tenant_id, kind, display_name, email, password_hash, role)
+       values ($1, 'person', $2, $3, $4, 'owner') returning id`,
       [tenant!.id, input.name, input.email, input.passwordHash],
     );
     const channelId = await this.createChannelIn(q, tenant!.id, "Private", "owner_only", [person!.id]);
@@ -107,7 +107,6 @@ export class Accounts {
     }>(
       `update agent_grant set last_used_at = now()
        where token_hash = $1 and revoked_at is null and (expires_at is null or expires_at > now())
-         and (token_expires_at is null or token_expires_at > now())
          and exists (select 1 from principal p where p.id = agent_grant.person_id and p.active)
          and exists (select 1 from principal p where p.id = agent_grant.agent_id and p.active)
        returning id, tenant_id, person_id, agent_id, details, default_channel_id`,
@@ -320,7 +319,7 @@ export class Accounts {
 
   async listGrants(actor: Person) {
     return this.db.query(
-      `select id, person_id, agent_id, details, default_channel_id, token_prefix, created_at, expires_at, revoked_at, last_used_at, client_name
+      `select id, person_id, agent_id, details, default_channel_id, token_prefix, created_at, expires_at, revoked_at, last_used_at
        from agent_grant where tenant_id = $1 order by created_at desc`,
       [actor.tenantId],
     );

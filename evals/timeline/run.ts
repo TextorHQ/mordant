@@ -1,0 +1,175 @@
+import { execFile } from "node:child_process";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { loadConfig } from "../../src/config.js";
+import { createContext } from "../../src/context.js";
+import { AGENT_INSTRUCTION } from "../prime/arms.js";
+import { modelFor, type Model } from "../prime/model.js";
+import { ARMS, probesFor, type Arm, type ArmRun } from "./arms.js";
+import { REWRITE_INSTRUCTION, runAgentsMd, runFile } from "./files.js";
+import { timeline, type Timeline } from "./gen.js";
+import { runMordant } from "./mordant.js";
+import { score, type Answer, type Tallies } from "./metrics.js";
+
+const execFileAsync = promisify(execFile);
+const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const CLI = join(root, "evals", "timeline", "cli.ts");
+
+export type Plan = {
+  arms: Arm[];
+  /** Each store size, with the seeds it runs. A big store may run fewer seeds, and the results say so. */
+  sizes: { size: number; seeds: number[] }[];
+  /** `scripted:diligent` or `anthropic:<id>`. Without one the run is scripted: reach, tokens and leaks, no answers. */
+  model?: string;
+  /** Live: probes answered by the model in each cell and arm. */
+  liveProbes: number;
+  /** Curated rewrites with a model, so it runs only up to this store size. */
+  curatedMax: number;
+  jobs: number;
+};
+
+export const DEFAULTS = { liveProbes: 24, curatedMax: 1_000 } as const;
+
+/** One arm in one timeline. Everything a metric or the gate needs, as counts. */
+export type Cell = {
+  arm: Arm;
+  size: number;
+  seed: number;
+  /** Probes the arm was asked, and probes it scored. They must match. */
+  expected: number;
+  scored: number;
+  tallies: Tallies;
+  /** What broke an invariant, first few; and how many. */
+  violations: string[];
+  violation_count: number;
+  notes: string[];
+  ms: number;
+};
+
+/** Which arms run, and why each other is skipped. */
+export function resolveArms(plan: Pick<Plan, "arms" | "model" | "sizes" | "curatedMax">): { run: Arm[]; skipped: Partial<Record<Arm, string>> } {
+  const skipped: Partial<Record<Arm, string>> = {};
+  const run = plan.arms.filter((a) => {
+    if (a !== "curated") return true;
+    if (!plan.model?.startsWith("anthropic:")) skipped.curated = "curated rewrites need a live model: run with --model anthropic:<id> and ANTHROPIC_API_KEY";
+    else if (!process.env.ANTHROPIC_API_KEY) skipped.curated = "ANTHROPIC_API_KEY is not set";
+    else if (plan.sizes.every((s) => s.size > plan.curatedMax)) skipped.curated = `every size is above --curated-max ${plan.curatedMax}`;
+    return !skipped.curated;
+  });
+  return { run, skipped };
+}
+
+const fold = (s: string) => s.toLowerCase().replace(/\s+/g, " ");
+
+/** The model answers the probe from the context an arm gave it, and the answer is judged against the probe's expected answer. */
+async function judge(model: Model, tl: Timeline, arm: Arm, run: ArmRun, n: number): Promise<Map<number, Answer>> {
+  const probes = probesFor(arm, tl).filter((p) => p.answer.must_include.length && run.contexts.get(p.id)?.text !== undefined);
+  const chosen = probes.length <= n ? probes : Array.from({ length: n }, (_, i) => probes[Math.floor((i * probes.length) / n)]!);
+  const out = new Map<number, Answer>();
+  for (const p of chosen) {
+    const turn = await model.turn({
+      system: [{ text: `${AGENT_INSTRUCTION}\n\n${run.contexts.get(p.id)!.text}` }],
+      messages: [{ role: "user", content: p.event.text }], tools: [], max_tokens: 400,
+    });
+    const said = fold(turn.text);
+    const has = (s: string) => said.includes(fold(s));
+    const answered = p.answer.must_include.every(has);
+    out.set(p.id, { answered, stale: !answered && p.answer.stale_values.some(has) });
+  }
+  return out;
+}
+
+export type CellOptions = {
+  arms: Arm[];
+  model?: Model;
+  liveProbes?: number;
+  curatedMax?: number;
+  /** For tests: change an arm's run before it is scored, to plant a failure. */
+  tamper?: (arm: Arm, tl: Timeline, run: ArmRun) => void;
+};
+
+/** Plays one timeline in every arm and scores each. Mordant runs in its own fresh database. */
+export async function runCell(size: number, seed: number, o: CellOptions): Promise<Cell[]> {
+  const tl = timeline(seed, size);
+  const wantText = !!o.model;
+  const runs: ArmRun[] = [];
+  const times = new Map<Arm, number>();
+  const timed = async (arm: Arm, f: () => Promise<ArmRun> | ArmRun) => {
+    const t0 = performance.now();
+    runs.push(await f());
+    times.set(arm, performance.now() - t0);
+  };
+  if (o.arms.includes("mordant") || o.arms.includes("mordant_prime")) {
+    const ctx = await createContext({ config: loadConfig({ SIGNUP: "open" }), inMemory: true });
+    try {
+      const t0 = performance.now();
+      const both = await runMordant(ctx, tl, { wantText });
+      const ms = performance.now() - t0;
+      for (const arm of ["mordant", "mordant_prime"] as const) if (o.arms.includes(arm)) { runs.push(both[arm]); times.set(arm, ms); }
+    } finally {
+      await ctx.db.close();
+    }
+  }
+  for (const arm of ["uncapped", "fifo", "tidy"] as const) if (o.arms.includes(arm)) await timed(arm, () => runFile(arm, tl, { wantText }));
+  if (o.arms.includes("curated") && o.model && size <= (o.curatedMax ?? DEFAULTS.curatedMax)) {
+    const model = o.model;
+    const rewrite = async (file: string) => (await model.turn({ system: [{ text: REWRITE_INSTRUCTION }], messages: [{ role: "user", content: file }], tools: [], max_tokens: 8192 })).text;
+    await timed("curated", () => runFile("curated", tl, { wantText, rewrite }));
+  }
+  if (o.arms.includes("agents_md")) await timed("agents_md", () => runAgentsMd(tl, { wantText }));
+
+  const cells: Cell[] = [];
+  for (const run of runs) {
+    o.tamper?.(run.arm, tl, run);
+    const answers = o.model ? await judge(o.model, tl, run.arm, run, o.liveProbes ?? DEFAULTS.liveProbes) : new Map<number, Answer>();
+    const s = score(run.arm, tl, run, answers);
+    cells.push({
+      arm: run.arm, size, seed, expected: s.expected, scored: s.scored, tallies: s.tallies,
+      violations: s.violations.slice(0, 5), violation_count: s.violations.length, notes: run.notes, ms: Math.round(times.get(run.arm) ?? 0),
+    });
+  }
+  return cells;
+}
+
+const argsOf = (plan: Plan) => [
+  "--arms", plan.arms.join(","), "--live-probes", String(plan.liveProbes), "--curated-max", String(plan.curatedMax),
+  ...(plan.model ? ["--model", plan.model] : []),
+];
+
+export type CellExit = { size: number; seed: number; code: number; seconds: number; error?: string };
+
+/** Runs every (size, seed) of the plan, `jobs` at a time, each in a process of its own when jobs > 1. The biggest go first. */
+export async function runCells(plan: Plan, log: (line: string) => void, tamper?: CellOptions["tamper"]): Promise<{ cells: Cell[]; exits: CellExit[] }> {
+  const { run } = resolveArms(plan);
+  const todo = plan.sizes.flatMap((s) => s.seeds.map((seed) => ({ size: s.size, seed }))).sort((a, b) => b.size - a.size || a.seed - b.seed);
+  const cells: Cell[] = [];
+  const exits: CellExit[] = [];
+  const model = plan.model ? modelFor(plan.model) : undefined;
+  let next = 0;
+  const worker = async () => {
+    for (let t = todo[next++]; t; t = todo[next++]) {
+      const t0 = performance.now();
+      let code = 0, error: string | undefined;
+      try {
+        if (plan.jobs <= 1) cells.push(...(await runCell(t.size, t.seed, { arms: run, model, liveProbes: plan.liveProbes, curatedMax: plan.curatedMax, tamper })));
+        else {
+          const { stdout } = await execFileAsync(process.execPath, ["--import", "tsx", CLI, "--cell", `${t.size}:${t.seed}`, ...argsOf({ ...plan, arms: run })], { cwd: root, maxBuffer: 256 * 1024 * 1024 });
+          const line = stdout.split("\n").reverse().find((l) => l.startsWith("CELLS "));
+          if (!line) throw new Error("the cell printed no result");
+          cells.push(...(JSON.parse(line.slice(6)) as Cell[]));
+        }
+      } catch (e) {
+        code = typeof (e as { code?: unknown }).code === "number" ? (e as { code: number }).code : 1;
+        error = e instanceof Error ? e.message.split("\n").slice(0, 3).join(" | ") : String(e);
+      }
+      const seconds = Math.round((performance.now() - t0) / 100) / 10;
+      exits.push({ size: t.size, seed: t.seed, code, seconds, ...(error ? { error } : {}) });
+      log(`cell ${t.size} memories, seed ${t.seed}: exit ${code} in ${seconds} s${error ? ` (${error})` : ""}`);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, plan.jobs) }, worker));
+  return { cells, exits };
+}
+
+export const allArms = (): Arm[] => [...ARMS];

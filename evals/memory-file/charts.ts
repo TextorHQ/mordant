@@ -12,23 +12,23 @@ import type { Results } from "./results.js";
  */
 export const CHARTS_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "docs", "evals");
 
-const C = { paper: "#f5f4f2", ink: "#0b0a0a", muted: "#45413f", rule: "#d6d2ce", accent: "#161414", tint: "#e2dfdb" };
-const SANS = "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif";
-const SERIF = "ui-serif, 'Iowan Old Style', 'Palatino Linotype', Georgia, serif";
-const MONO = "ui-monospace, 'SF Mono', Menlo, Consolas, monospace";
-const W = 640;
+export const C = { paper: "#f5f4f2", ink: "#0b0a0a", muted: "#45413f", rule: "#d6d2ce", accent: "#161414", tint: "#e2dfdb" };
+export const SANS = "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif";
+export const SERIF = "ui-serif, 'Iowan Old Style', 'Palatino Linotype', Georgia, serif";
+export const MONO = "ui-monospace, 'SF Mono', Menlo, Consolas, monospace";
+export const W = 640;
 
-const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const r1 = (x: number) => Math.round(x * 10) / 10;
+export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+export const r1 = (x: number) => Math.round(x * 10) / 10;
 
 type TextOpts = { size?: number; fill?: string; font?: string; weight?: number; anchor?: "start" | "middle" | "end"; spacing?: string };
-function text(x: number, y: number, s: string, o: TextOpts = {}) {
+export function text(x: number, y: number, s: string, o: TextOpts = {}) {
   return `<text x="${r1(x)}" y="${r1(y)}" fill="${o.fill ?? C.ink}" font-size="${o.size ?? 11}" font-family="${o.font ?? SANS}"${o.weight ? ` font-weight="${o.weight}"` : ""}${o.anchor ? ` text-anchor="${o.anchor}"` : ""}${o.spacing ? ` letter-spacing="${o.spacing}"` : ""}>${esc(s)}</text>`;
 }
-const line = (x1: number, y1: number, x2: number, y2: number, stroke: string, width = 1, dash?: string) =>
+export const line = (x1: number, y1: number, x2: number, y2: number, stroke: string, width = 1, dash?: string) =>
   `<line x1="${r1(x1)}" y1="${r1(y1)}" x2="${r1(x2)}" y2="${r1(y2)}" stroke="${stroke}" stroke-width="${width}"${dash ? ` stroke-dasharray="${dash}"` : ""}/>`;
 
-function frame(id: string, height: number, title: string, desc: string, body: string[], source: string) {
+export function frame(id: string, height: number, title: string, desc: string, body: string[], source: string) {
   return [
     `<?xml version="1.0" encoding="UTF-8"?>`,
     `<svg width="${W}" height="${height}" viewBox="0 0 ${W} ${height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="${id}-title ${id}-desc">`,
@@ -43,12 +43,12 @@ function frame(id: string, height: number, title: string, desc: string, body: st
   ].join("\n");
 }
 
-const compact = (n: number) => (n >= 1e6 ? `${n / 1e6}M` : n >= 1e3 ? `${n / 1e3}k` : String(n));
-const pct = (x: number | null) => (x === null ? "n/a" : `${Math.round(x * 100)}%`);
-const thousands = (n: number) => n.toLocaleString("en-US");
+export const compact = (n: number) => (n >= 1e6 ? `${n / 1e6}M` : n >= 1e3 ? `${n / 1e3}k` : String(n));
+export const pct = (x: number | null) => (x === null ? "n/a" : `${Math.round(x * 100)}%`);
+export const thousands = (n: number) => n.toLocaleString("en-US");
 
 /** A log axis from 10^lo to 10^hi mapped onto [a, b]. */
-const logScale = (lo: number, hi: number, a: number, b: number) => (v: number) => a + ((Math.log10(v) - lo) / (hi - lo)) * (b - a);
+export const logScale = (lo: number, hi: number, a: number, b: number) => (v: number) => a + ((Math.log10(v) - lo) / (hi - lo)) * (b - a);
 
 /** (a) Tokens of memory in each prompt, against the size of the store. */
 function tokensChart(r: Results) {

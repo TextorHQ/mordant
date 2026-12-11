@@ -28,6 +28,7 @@
     "eval:longmemeval": "tsx evals/longmemeval/cli.ts",
     "eval:prime": "tsx evals/prime/cli.ts",
     "eval:memory-file": "tsx evals/memory-file/cli.ts",
+    "eval:timeline": "tsx evals/timeline/cli.ts",
     "prime:schema": "tsx evals/prime-check/schema.ts",
     "prime:check": "tsx evals/prime-check/cli.ts",
     "prime:setup-mordant": "tsx evals/prime-check/setup-mordant.ts"

@@ -44,12 +44,11 @@ export const renderMemoryFile = (entries: readonly FileEntry[]) => ["# Memory", 
 /** Builds a fresh account for one run, so runs never share state. */
 export async function buildWorld(ctx: Ctx, tag: string): Promise<World> {
   const { accounts: acc } = ctx;
-  const s = await acc.signup({ email: `priming-${tag}-${accounts++}@example.com`, password: "correct horse battery", name: "Owner" });
-  const owner = (await acc.personForSession(s.sessionToken)) as Person;
+  const { person: owner, channelId } = await acc.createTenantForTest(`priming-${tag}-${accounts++}`);
   const customer = await acc.createPrincipal(owner, { kind: "person", displayName: "Customer" });
   const partner = await acc.createPrincipal(owner, { kind: "person", displayName: "Partner" });
   const channels: Record<Where, string> = {
-    private: s.channelId,
+    private: channelId,
     with_customer: await acc.createChannel(owner, { name: "Owner and customer", kind: "direct", memberIds: [customer] }),
     team: await acc.createChannel(owner, { name: "Owner and partner", kind: "group", memberIds: [partner] }),
   };

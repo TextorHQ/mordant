@@ -92,17 +92,17 @@ describe("the mind view never shows a person what recall would not", () => {
   });
 
   it("does not cross accounts", async () => {
-    const other = await ctx.accounts.signup({ email: "mallory@example.com", password: "another long password", name: "Mallory" });
+    const { person: other } = await ctx.accounts.createTenantForTest("Mallory");
     const [mine] = await ctx.memories.mind(viewer(w.people.olivia), { limit: 1 });
-    await expect(ctx.memories.mindItem({ id: other.personId, tenantId: other.tenantId }, mine!.id)).rejects.toBeInstanceOf(NotFound);
-    expect(await ctx.memories.mind({ id: other.personId, tenantId: other.tenantId })).toEqual([]);
+    await expect(ctx.memories.mindItem(other, mine!.id)).rejects.toBeInstanceOf(NotFound);
+    expect(await ctx.memories.mind(other)).toEqual([]);
   });
 });
 
 describe("mind over HTTP", () => {
   it("serves people and refuses agent tokens", async () => {
     const app = createApp(ctx);
-    const session = await ctx.accounts.login("olivia@example.com", "correct horse battery");
+    const session = await ctx.accounts.startSession(w.olivia);
     const get = (path: string, token: string) => app.request(path, { headers: { authorization: `Bearer ${token}` } });
 
     const list = await get("/v1/mind?kinds=fact&statuses=archived", session);
@@ -128,7 +128,7 @@ describe("mind over HTTP", () => {
 
   it("reads one mind at a time, shares one memory, sets a grant's minds and retires an agent", async () => {
     const app = createApp(ctx);
-    const session = await ctx.accounts.login("olivia@example.com", "correct horse battery");
+    const session = await ctx.accounts.startSession(w.olivia);
     const send = async (method: string, path: string, token = session, body?: unknown) => {
       const res = await app.request(path, { method, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
       return { status: res.status, body: res.status === 204 ? null : await res.json() };
@@ -199,7 +199,7 @@ describe("mind over HTTP", () => {
 describe("shared minds over HTTP", () => {
   it("makes, lists and archives a shared mind, and shows only its memories when picked in the mind view", async () => {
     const app = createApp(ctx);
-    const session = await ctx.accounts.login("olivia@example.com", "correct horse battery");
+    const session = await ctx.accounts.startSession(w.olivia);
     const call = async (method: string, path: string, token: string, body?: unknown) => {
       const res = await app.request(path, { method, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
       return { status: res.status, body: res.status === 204 ? null : await res.json() };

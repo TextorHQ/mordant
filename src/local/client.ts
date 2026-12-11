@@ -4,6 +4,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { Config } from "../config.js";
 import { loadConfig } from "../config.js";
 import { dirname } from "node:path";
+import { VERSION } from "../version.js";
 import { answers, readRecord, writeRecord, type Cli, type Memory } from "./home.js";
 
 /** The settings of a memory's server: embedded database in its home, this machine only. */
@@ -35,17 +36,23 @@ const logTail = (m: Memory) => {
 
 /**
  * Starts the local server in the background unless it is already running, and returns its address.
+ * A server of another version is stopped first, so a command never talks to a daemon the upgrade left behind.
  * Safe to call from several programs at once: the server itself lets only one of them hold the data.
+ * `launch` is the program and flags that start a server, ahead of `serve`: this command's own by default.
  */
-export async function ensureRunning(m: Memory, opts: { keep?: boolean } = {}): Promise<string> {
+export async function ensureRunning(m: Memory, opts: { keep?: boolean; launch?: string[] } = {}): Promise<string> {
   const { home } = m;
-  const up = await running(home);
-  if (up) return up;
+  const run = readRecord(home, "run");
+  if (run && (await answers(run))) {
+    if (run.version === VERSION) return `http://127.0.0.1:${run.port}`;
+    await stop(home);
+  }
   mkdirSync(home, { recursive: true, mode: 0o700 });
   mkdirSync(dirname(m.log), { recursive: true, mode: 0o700 });
   const log = openSync(m.log, "a", 0o600);
   // The same Node and the same flags that run this command, so it works from source as well as when installed.
-  const child = spawn(process.execPath, [...process.execArgv, process.argv[1]!, "serve", "--memory", m.name], {
+  const [command, ...args] = opts.launch ?? [process.execPath, ...process.execArgv, process.argv[1]!];
+  const child = spawn(command!, [...args, "serve", "--memory", m.name], {
     detached: true,
     windowsHide: true,
     stdio: ["ignore", log, log],
@@ -110,12 +117,13 @@ const cli = (home: string): Cli => readRecord(home, "cli") ?? { agents: {} };
 export async function ownerApi(m: Memory): Promise<OwnerApi> {
   const { home } = m;
   const url = await ensureRunning(m);
-  const owner = readRecord(home, "owner");
-  if (!owner) throw new Error(`${home} holds a Mordant that the mordant command did not set up, so it has no sign-in for it.`);
   let session = cli(home).session;
   const works = session && (await call(url, session, "/v1/me").then(() => true, (err) => { if (err instanceof ApiError && err.status === 401) return false; throw err; }));
   if (!works) {
-    session = (await call<{ token: string }>(url, null, "/v1/auth/login", { email: owner.email, password: owner.password })).token;
+    // Only a missing session needs the owner's secret, so a copy whose owner record is old still works while it has one.
+    const owner = readRecord(home, "owner");
+    if (!owner) throw new Error(`${home} holds a Mordant that the mordant command did not set up, so it has no sign-in for it.`);
+    session = (await call<{ token: string }>(url, null, "/v1/auth/bootstrap", { secret: owner.secret })).token;
     writeRecord(home, "cli", { ...cli(home), session });
   }
   const token = session!;

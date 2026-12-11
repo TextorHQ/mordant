@@ -50,7 +50,7 @@ function fileResponse(c: Context, m: Media) {
 
 const isMultipart = (c: Context) => (c.req.header("content-type") ?? "").toLowerCase().startsWith("multipart/form-data");
 
-export function createApp(ctx: Ctx) {
+export function createApp(ctx: Ctx, ownerSecrets: readonly string[] = []) {
   const app = new Hono<Env>();
   // @ael-label loopback-host-check
   // A local copy answers only when it is addressed as this machine. A page elsewhere that points its own
@@ -122,18 +122,18 @@ export function createApp(ctx: Ctx) {
   app.get("/v1/meta", (c) => c.json({ name: "mordant", version: VERSION, local: Boolean(ctx.config.local), media_max_bytes: ctx.config.mediaMaxBytes }));
 
   // ---- accounts ----
-  app.post("/v1/auth/login", async (c) => {
-    const body = z.object({ email: z.string(), password: z.string() }).parse(await c.req.json());
-    return c.json({ token: await ctx.accounts.login(body.email, body.password) });
-  });
-  // An app that starts a local copy as its child passes MORDANT_BOOTSTRAP_SECRET at start and trades it here for
-  // the owner's session. With no secret set, the route does not exist. A wrong secret and a missing one get one answer.
-  const bootstrap = ctx.config.local?.bootstrapSecret;
-  if (bootstrap) {
+  // The owner of a local copy trades a secret for a session here: the `mordant` command with the secret in its owner
+  // record, or an app that started the copy as its child with MORDANT_BOOTSTRAP_SECRET. With no secret given, the
+  // route does not exist. A wrong secret and a missing one get one answer.
+  if (ownerSecrets.length) {
     const digest = (s: string) => createHash("sha256").update(s).digest();
+    const known = ownerSecrets.map(digest);
     app.post("/v1/auth/bootstrap", async (c) => {
       const body = z.object({ secret: z.string() }).safeParse(await c.req.json().catch(() => null));
-      if (!body.success || !timingSafeEqual(digest(body.data.secret), digest(bootstrap))) return c.json({ error: "unauthorized" }, 401);
+      const given = digest(body.success ? body.data.secret : "");
+      // Compare against every secret, so the time taken does not say which one matched.
+      const matches = known.map((k) => timingSafeEqual(given, k)).includes(true);
+      if (!body.success || !matches) return c.json({ error: "unauthorized" }, 401);
       return c.json({ token: await ctx.accounts.startOwnerSession() }, 200, { "cache-control": "no-store" });
     });
   }

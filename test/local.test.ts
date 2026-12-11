@@ -5,13 +5,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { agentToken, ensureAgent, localConfig, ownerApi, running, stop } from "../src/local/client.js";
+import { agentToken, ensureAgent, ensureRunning, localConfig, ownerApi, running, stop } from "../src/local/client.js";
 import { launchFor, serverName, writeServerEntry } from "../src/local/connect.js";
 import { demo } from "../src/local/demo.js";
-import { addMemory, memories, memory, readRecord, roots, useMemory, type Memory } from "../src/local/home.js";
+import { addMemory, memories, memory, readRecord, recordPath, roots, useMemory, type Memory } from "../src/local/home.js";
 import { ingestClaude, readSession, sessionFiles } from "../src/local/ingest.js";
 import { serveStdio, type Upstream } from "../src/local/stdio.js";
 import { startServer, type Running } from "../src/serve.js";
+import { VERSION } from "../src/version.js";
 
 const tmp = mkdtempSync(join(tmpdir(), "mordant-local-"));
 const home = join(tmp, "home");
@@ -117,6 +118,48 @@ describe("a local copy", () => {
     expect(readRecord(dir, "run")).toBeNull();
     expect(await running(dir)).toBeNull();
   });
+});
+
+describe("a copy left by an earlier version", () => {
+  it("still signs in from its kept session when owner.json is the old email and password", async () => {
+    await ownerApi(me);
+    writeFileSync(recordPath(home, "owner"), JSON.stringify({ email: "olivia@example.com", password: "old" }));
+    expect(readRecord(home, "owner")).toBeNull();
+    expect((await (await ownerApi(me)).get<{ role: string }>("/v1/me")).role).toBe("owner");
+  });
+
+  it("stops the daemon of another version and starts this one", async () => {
+    const dir = join(tmp, "upgrade");
+    const mine = memory("default", { MORDANT_HOME: dir });
+    const launch = [join(process.cwd(), "node_modules/.bin/tsx"), join(process.cwd(), "src/cli.ts")];
+    // The child reads these when it starts. Port 0 takes a free port, and the home is this test's own folder.
+    const saved = { port: process.env.MORDANT_PORT, home: process.env.MORDANT_HOME, memory: process.env.MORDANT_MEMORY };
+    Object.assign(process.env, { MORDANT_PORT: "0", MORDANT_HOME: dir, MORDANT_MEMORY: "default" });
+    try {
+      const first = await ensureRunning(mine, { launch });
+      const old = readRecord(mine.home, "run")!;
+      expect(old.version).toBe(VERSION);
+      // The daemon an earlier version left behind: it answers as the run on record, but under another version
+      // (or none at all) and with the old owner record.
+      writeFileSync(recordPath(mine.home, "run"), JSON.stringify({ ...old, version: "0.0.1" }));
+      writeFileSync(recordPath(mine.home, "owner"), JSON.stringify({ email: "olivia@example.com", password: "old" }));
+      const second = await ensureRunning(mine, { launch });
+      const now = readRecord(mine.home, "run")!;
+      expect(now.id).not.toBe(old.id);
+      expect(now.version).toBe(VERSION);
+      expect(await fetch(`${second}/v1/meta`).then((r) => r.ok)).toBe(true);
+      expect(await fetch(`${first}/v1/meta`).then((r) => r.ok, () => false)).toBe(first === second);
+      // The new daemon made a usable owner record again, so a command that needs a fresh sign-in has one.
+      expect(readRecord(mine.home, "owner")).not.toBeNull();
+      expect(await ensureRunning(mine, { launch })).toBe(second);
+    } finally {
+      await stop(mine.home);
+      for (const [k, v] of Object.entries({ MORDANT_PORT: saved.port, MORDANT_HOME: saved.home, MORDANT_MEMORY: saved.memory })) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
+  }, 90_000);
 });
 
 describe("connecting an agent", () => {

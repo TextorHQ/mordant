@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { z } from "zod";
 import { loadConfig } from "../../src/config.js";
 import { createContext } from "../../src/context.js";
-import type { Person } from "../../src/services/accounts.js";
 import { mean, metricsAt, rankSessions } from "./metrics.js";
 
 /** One LongMemEval question with its chat history, as the dataset's JSON files hold it. */
@@ -86,11 +85,10 @@ function fileFor(lines: string[], window: number): { text: string; kept: number 
 export async function runQuestion(
   q: Question, o: { window?: number; answer?: Answerer } = {},
 ): Promise<{ rows: Row[]; context: ContextRow[]; hypotheses: Hypothesis[] }> {
-  const ctx = await createContext({ config: loadConfig({ SIGNUP: "open" }), inMemory: true });
+  const ctx = await createContext({ config: loadConfig(), inMemory: true });
   try {
-    const s = await ctx.accounts.signup({ email: "reader@example.com", password: "correct horse battery", name: "Reader" });
-    const person = (await ctx.accounts.personForSession(s.sessionToken)) as Person;
-    const caller = ctx.accounts.callerForPerson(person, s.channelId);
+    const { person, channelId } = await ctx.accounts.ensureOwner("Reader");
+    const caller = ctx.accounts.callerForPerson(person, channelId);
     const sessionOf = new Map<string, string>();
     /** The file: one line per turn stored, and the session each line came from. */
     const lines: { text: string; session: string }[] = [];
@@ -115,8 +113,8 @@ export async function runQuestion(
     // An agent of the person, which is what a priming is for.
     const agentId = await ctx.accounts.createPrincipal(person, { kind: "agent", displayName: "Agent" });
     const grant = await ctx.accounts.issueGrant(person, { agentId, details: { actions: ["recall"], max_classification: "confidential" } });
-    const agent = { ...(await ctx.accounts.callerForAgentToken(grant.token))!, defaultChannelId: s.channelId };
-    const priming = await ctx.memories.prime(agent, { channel_id: s.channelId, event: { text: q.question.slice(0, MAX_QUERY) } });
+    const agent = { ...(await ctx.accounts.callerForAgentToken(grant.token))!, defaultChannelId: channelId };
+    const priming = await ctx.memories.prime(agent, { channel_id: channelId, event: { text: q.question.slice(0, MAX_QUERY) } });
     const items = [...(priming.standing.unchanged ? [] : priming.standing.items), ...priming.cued.items, ...priming.recent.items];
     const primingText = [priming.standing.unchanged ? "" : priming.standing.text, priming.cued.text, priming.recent.text].filter(Boolean).join("\n\n");
     const file = fileFor(lines.map((l) => l.text), o.window ?? WINDOW);

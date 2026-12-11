@@ -107,15 +107,19 @@ export function memory(name: string | undefined, env: NodeJS.ProcessEnv = proces
   throw new Error(`There is no memory named ${wanted}. Make it with \`mordant new ${wanted}\`.`);
 }
 
-/** Who owns this copy. Written once, by the server, when it makes the account. */
-export const Owner = z.object({ email: z.string(), password: z.string() });
+/**
+ * Who owns this copy. The server writes it when it makes the account. The secret proves to the server that a caller
+ * is the owner's own command, and the server trades it for a session at POST /v1/auth/bootstrap.
+ */
+export const Owner = z.object({ secret: z.string().min(32) });
 export type Owner = z.infer<typeof Owner>;
 
 /**
  * The running server. A record with no port is a server that has not started listening yet. `id` is a secret of
  * that one run: a server that answers with it is the one the record names, whatever its process number says.
+ * `version` is the Mordant that server runs. A record without one was written by a version that did not keep it.
  */
-export const Run = z.object({ pid: z.number().int(), id: z.string(), port: z.number().int().optional() });
+export const Run = z.object({ pid: z.number().int(), id: z.string(), version: z.string().optional(), port: z.number().int().optional() });
 export type Run = z.infer<typeof Run>;
 
 /** What the command line keeps between runs: its sign-in, and the token of each agent it connected. */

@@ -40,7 +40,7 @@ POST /v1/auth/bootstrap
 Send the token as `Authorization: Bearer <token>`. It lasts 30 days, which is longer than any run you will keep up. Each call makes a new session.
 
 - A missing, wrong or malformed secret gets the same answer, `401 {"error":"unauthorized"}`.
-- With no secret set, the route does not exist (`404`).
+- With no secret set, only the owner's own secret in `owner.json`, which the `mordant` command uses, opens the route. Any other secret gets `401`.
 - Setting a secret outside local mode, or one shorter than 32 characters, stops the server at start. The secret is never logged.
 - The route allows 10 tries, then one more every 6 seconds (`429`).
 - The secret lives in your process and the child's environment. Keep it out of arguments and logs.

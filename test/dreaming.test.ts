@@ -18,10 +18,10 @@ let alicePerson: Person;
 const store = memoryMediaStore();
 
 beforeAll(async () => {
-  ctx = await createContext({ config: loadConfig({ SIGNUP: "open" }), inMemory: true, media: store });
+  ctx = await createContext({ config: loadConfig(), inMemory: true, media: store });
   w = await world(ctx);
   app = createApp(ctx);
-  olivia = await ctx.accounts.login("olivia@example.com", "correct horse battery");
+  olivia = await ctx.accounts.startSession(w.olivia);
   alicePerson = { id: w.people.alice, tenantId: w.olivia.tenantId, role: "member", displayName: "Alice" };
   alice = await ctx.accounts.startSession(alicePerson);
 });

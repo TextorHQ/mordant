@@ -12,7 +12,7 @@ let session = "";
 beforeAll(async () => {
   k = await primingKit();
   app = createApp(k.ctx);
-  session = await k.ctx.accounts.login("olivia@example.com", "correct horse battery");
+  session = await k.ctx.accounts.startSession(k.w.olivia);
 });
 afterAll(() => k.ctx.db.close());
 
@@ -534,8 +534,7 @@ describe("a call for a priming", () => {
 
   it("answers not found for a subject that is not a person or agent of this account", using(async (b) => {
     const role = await b.ctx.accounts.createPrincipal(b.w.olivia, { kind: "role", displayName: "Treasurer" });
-    const stranger = await b.ctx.accounts.signup({ email: "eve@example.com", password: "correct horse battery", name: "Eve" });
-    const eve = (await b.ctx.accounts.personForSession(stranger.sessionToken))!;
+    const { person: eve } = await b.ctx.accounts.createTenantForTest("Eve");
     for (const subject of ["00000000-0000-4000-8000-000000000000", role, eve.id]) {
       await expect(b.ask(b.w.ch.private, "hello", { subject_ids: [subject] })).rejects.toBeInstanceOf(NotFound);
     }
@@ -609,7 +608,7 @@ describe("ways in", () => {
     expect((await post(g.token, { event: { text: "" } })).status).toBe(400);
     expect((await post(g.token, {})).status).toBe(400);
     expect((await post("mdt_agent_bogus", { event: { text: "x" } })).status).toBe(401);
-    const session = await b.ctx.accounts.login("olivia@example.com", "correct horse battery");
+    const session = await b.ctx.accounts.startSession(b.w.olivia);
     expect((await post(session, { event: { text: "orchard" }, channel_id: b.w.ch.private })).status).toBe(400);
   }));
 

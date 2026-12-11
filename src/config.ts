@@ -4,11 +4,6 @@ const Env = z.object({
   PORT: z.coerce.number().int().default(8080),
   DATA_DIR: z.string().default("./data"),
   /**
-   * Who may make an account. "first_user" lets only the first account in (the owner), then closes.
-   * "open" lets anyone create one, which only tests need. "closed" turns it off.
-   */
-  SIGNUP: z.enum(["first_user", "open", "closed"]).default("first_user"),
-  /**
    * The Claude model that pulls ideas out of a ramble right away, such as "claude-opus-5-5". Unset, no ramble
    * leaves the server and a connected agent consolidates. The key is read from ANTHROPIC_API_KEY.
    */
@@ -32,7 +27,6 @@ const Env = z.object({
 export type Config = {
   port: number;
   dataDir: string;
-  signup: "first_user" | "open" | "closed";
   thinkerModel: string | undefined;
   mediaMaxBytes: number;
   /** Present on a copy that serves one person on their own machine. */
@@ -45,7 +39,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   return {
     port: e.PORT,
     dataDir: e.DATA_DIR,
-    signup: e.SIGNUP,
     thinkerModel: e.MORDANT_THINKER_MODEL,
     mediaMaxBytes: e.MORDANT_MEDIA_MAX_MB * 1024 * 1024,
     local: e.MORDANT_LOCAL ? { idleMinutes: e.MORDANT_IDLE_MINUTES, bootstrapSecret: e.MORDANT_BOOTSTRAP_SECRET } : undefined,

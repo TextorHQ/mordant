@@ -20,8 +20,8 @@ describe("the priming check against Mordant", () => {
   it("passes every check, skipping none, through the Mordant-only setup and the MCP tools alone", async () => {
     const app = createApp(ctx);
     const fetch = async (url: string | URL, init?: RequestInit) => app.fetch(new Request(url, init));
-    const owner = await ctx.accounts.signup({ email: "check@example.com", password: "correct horse battery", name: "Check" });
-    const config = await setupMordant("http://mordant.test", owner.sessionToken, fetch);
+    const { person } = await ctx.accounts.ensureOwner("Check");
+    const config = await setupMordant("http://mordant.test", await ctx.accounts.startSession(person), fetch);
     const results = await runChecks(mcpConnect(config.mcp, fetch), config);
     expect(failing(results)).toEqual([]);
     expect(results.length).toBeGreaterThanOrEqual(15);

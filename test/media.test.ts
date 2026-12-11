@@ -23,9 +23,9 @@ const store: MediaStore = {
 };
 
 beforeAll(async () => {
-  ctx = await createContext({ config: loadConfig({ SIGNUP: "open", MORDANT_MEDIA_MAX_MB: "1" }), inMemory: true, media: store });
+  ctx = await createContext({ config: loadConfig({ MORDANT_MEDIA_MAX_MB: "1" }), inMemory: true, media: store });
   w = await world(ctx);
-  session = await ctx.accounts.login("olivia@example.com", "correct horse battery");
+  session = await ctx.accounts.startSession(w.olivia);
 });
 afterAll(() => ctx.db.close());
 
@@ -81,8 +81,7 @@ describe("a memory can hold the thing itself: a picture, a sound, a file", () =>
     await expect(ctx.memories.media(w.caller, { channel_id: w.ch.bob, memory_id: other.id, trace_id: traceId })).rejects.toBeInstanceOf(NotFound);
     await expect(ctx.memories.mindMedia(mind(), other.id, traceId)).rejects.toBeInstanceOf(NotFound);
     // Another tenant's person sees nothing.
-    const s = await ctx.accounts.signup({ email: "mallory@example.com", password: "correct horse battery", name: "Mallory" });
-    const mallory = (await ctx.accounts.personForSession(s.sessionToken))!;
+    const { person: mallory } = await ctx.accounts.createTenantForTest("Mallory");
     await expect(ctx.memories.mindMedia({ id: mallory.id, tenantId: mallory.tenantId }, memoryId, traceId)).rejects.toBeInstanceOf(NotFound);
   });
 

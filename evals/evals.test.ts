@@ -16,7 +16,7 @@ const seeds = Array.from({ length: 25 }, (_, i) => i + 1);
 describe("leak benchmark", () => {
   let ctx: Ctx;
   beforeAll(async () => {
-    ctx = await createContext({ config: loadConfig({ SIGNUP: "open" }), inMemory: true });
+    ctx = await createContext({ config: loadConfig(), inMemory: true });
   });
   afterAll(() => ctx.db.close());
 

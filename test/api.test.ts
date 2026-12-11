@@ -1,6 +1,6 @@
-import Stripe from "stripe";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Ctx } from "../src/context.js";
+import { Forbidden } from "../src/domain.js";
 import { createApp } from "../src/http/app.js";
 import { testContext } from "./helpers.js";
 
@@ -28,21 +28,14 @@ describe("self-hosted HTTP API", () => {
   let agentToken = "";
   let privateChannel = "";
 
-  it("has no password-free sign-in without a code from a signed-in person", async () => {
-    expect((await call("GET", "/v1/meta")).body.local).toBe(false);
-    expect((await call("POST", "/v1/auth/handoff/redeem", undefined, { code: "mdt_code_guess" })).status).toBe(401);
-    expect((await call("POST", "/v1/auth/handoff", undefined, {})).status).toBe(401);
-  });
-
   it("lets the first user sign up, then closes sign-up", async () => {
-    expect((await call("GET", "/v1/meta")).body).toMatchObject({ mode: "self_hosted", signup_open: true });
-    const r = await call("POST", "/v1/auth/signup", undefined, { email: "owen@example.com", password: "a long enough password", name: "Owen" });
-    expect(r.status).toBe(201);
-    session = r.body.token;
-    privateChannel = r.body.private_channel_id;
-    const again = await call("POST", "/v1/auth/signup", undefined, { email: "eve@example.com", password: "a long enough password", name: "Eve" });
-    expect(again.status).toBe(403);
-    expect((await call("GET", "/v1/meta")).body.signup_open).toBe(false);
+    expect(await ctx.accounts.signupAllowed()).toBe(true);
+    const r = await ctx.accounts.signup({ email: "owen@example.com", password: "a long enough password", name: "Owen" });
+    session = r.sessionToken;
+    privateChannel = r.channelId;
+    await expect(ctx.accounts.signup({ email: "eve@example.com", password: "a long enough password", name: "Eve" })).rejects.toBeInstanceOf(Forbidden);
+    expect(await ctx.accounts.signupAllowed()).toBe(false);
+    expect((await app.request("/v1/auth/signup", { method: "POST" })).status).toBe(404);
   });
 
   it("logs in and rejects a wrong password", async () => {
@@ -122,107 +115,5 @@ describe("self-hosted HTTP API", () => {
     const grants = await call("GET", "/v1/grants", session);
     expect((await call("DELETE", `/v1/grants/${grants.body[0].id}`, session)).status).toBe(204);
     expect((await call("POST", "/v1/recall", agentToken, { query: "" })).status).toBe(401);
-  });
-
-  it("serves the web app and every file it loads", async () => {
-    const res = await app.request("/");
-    expect(res.status).toBe(200);
-    const html = await res.text();
-    expect(html).toContain("<title>Mordant</title>");
-    const wanted = new Map([["/app.css", "text/css"], ["/favicon.svg", "image/svg+xml"]]);
-    for (const m of ["app", "ui", "ramble", "mind", "settings"]) wanted.set(`/${m}.js`, "text/javascript");
-    for (const [path, type] of wanted) {
-      const asset = await app.request(path);
-      expect(asset.status, path).toBe(200);
-      expect(asset.headers.get("content-type"), path).toContain(type);
-    }
-    expect((await app.request("/../../package.json")).status).toBe(404);
-  });
-});
-
-describe("rate limits behind a proxy", () => {
-  it("doesn't let a stranger lock the owner out, or dodge the sign-up limit with a fake header", async () => {
-    const c = await testContext({ SIGNUP: "open", TRUST_PROXY: "1" });
-    const a = createApp(c);
-    const req = (path: string, ip: string, body: unknown) =>
-      a.request(path, { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": ip }, body: JSON.stringify(body) });
-    try {
-      expect((await req("/v1/auth/signup", "10.0.0.1", { email: "o@example.com", password: "a long enough password", name: "O" })).status).toBe(201);
-      for (let i = 0; i < 6; i++) await req("/v1/auth/login", "10.0.0.66", { email: "o@example.com", password: "wrong" });
-      expect((await req("/v1/auth/login", "10.0.0.66", { email: "o@example.com", password: "wrong" })).status).toBe(429);
-      expect((await req("/v1/auth/login", "10.0.0.1", { email: "o@example.com", password: "a long enough password" })).status).toBe(200);
-
-      // The client-supplied first hop is ignored; only the hop the proxy added counts.
-      const statuses = [];
-      for (let i = 0; i < 7; i++) {
-        const r = await req("/v1/auth/signup", `1.2.3.${i}, 10.0.0.9`, { email: `s${i}@example.com`, password: "a long enough password", name: "S" });
-        statuses.push(r.status);
-      }
-      expect(statuses.filter((s) => s === 429).length).toBeGreaterThan(0);
-    } finally {
-      await c.db.close();
-    }
-  });
-});
-
-describe("hosted mode with Stripe", () => {
-  const webhookSecret = "whsec_test_secret";
-  beforeAll(async () => {
-    ctx = await testContext({
-      MORDANT_MODE: "hosted", STRIPE_SECRET_KEY: "sk_test_x", STRIPE_WEBHOOK_SECRET: webhookSecret, STRIPE_PRICE_PRO: "price_pro",
-    });
-    app = createApp(ctx);
-  });
-  afterAll(() => ctx.db.close());
-
-  it("starts everyone on Free and enforces its limits", async () => {
-    const r = await call("POST", "/v1/auth/signup", undefined, { email: "a@example.com", password: "a long enough password", name: "A" });
-    const b = await call("GET", "/v1/billing", r.body.token);
-    expect(b.body).toMatchObject({ plan: "free", billing_enabled: true, limits: { agents: 3 } });
-    for (let i = 0; i < 3; i++) expect((await call("POST", "/v1/principals", r.body.token, { kind: "agent", display_name: `a${i}` })).status).toBe(201);
-    expect((await call("POST", "/v1/principals", r.body.token, { kind: "agent", display_name: "one too many" })).status).toBe(402);
-  });
-
-  it("upgrades a tenant on a signed checkout webhook, and refuses a forged one", async () => {
-    const r = await call("POST", "/v1/auth/signup", undefined, { email: "b@example.com", password: "a long enough password", name: "B" });
-    const payload = JSON.stringify({
-      id: "evt_1", object: "event", type: "checkout.session.completed",
-      data: { object: { object: "checkout.session", client_reference_id: r.body.tenant_id, customer: "cus_1", subscription: "sub_1", metadata: { plan: "pro", tenant_id: r.body.tenant_id } } },
-    });
-    const forged = await call("POST", "/v1/billing/webhook", undefined, payload, { "stripe-signature": "t=1,v1=deadbeef" });
-    expect(forged.status).toBe(400);
-
-    const signature = new Stripe("sk_test_x").webhooks.generateTestHeaderString({ payload, secret: webhookSecret });
-    const ok = await call("POST", "/v1/billing/webhook", undefined, payload, { "stripe-signature": signature });
-    expect(ok.status).toBe(200);
-    expect((await call("GET", "/v1/billing", r.body.token)).body.plan).toBe("pro");
-
-    const cancel = JSON.stringify({
-      id: "evt_2", object: "event", type: "customer.subscription.deleted",
-      data: { object: { object: "subscription", id: "sub_1", status: "canceled", metadata: { plan: "pro", tenant_id: r.body.tenant_id } } },
-    });
-    // An event for some other subscription must not touch this tenant's plan.
-    const stray = JSON.stringify({
-      id: "evt_3", object: "event", type: "customer.subscription.deleted",
-      data: { object: { object: "subscription", id: "sub_old", status: "canceled", metadata: { plan: "pro", tenant_id: r.body.tenant_id } } },
-    });
-    const sig3 = new Stripe("sk_test_x").webhooks.generateTestHeaderString({ payload: stray, secret: webhookSecret });
-    await call("POST", "/v1/billing/webhook", undefined, stray, { "stripe-signature": sig3 });
-    expect((await call("GET", "/v1/billing", r.body.token)).body.plan).toBe("pro");
-    // A second checkout is refused while a subscription is live.
-    expect((await call("POST", "/v1/billing/checkout", r.body.token, { plan: "pro" })).status).toBe(400);
-
-    const sig2 = new Stripe("sk_test_x").webhooks.generateTestHeaderString({ payload: cancel, secret: webhookSecret });
-    await call("POST", "/v1/billing/webhook", undefined, cancel, { "stripe-signature": sig2 });
-    expect((await call("GET", "/v1/billing", r.body.token)).body.plan).toBe("free");
-
-    // A late update for the cancelled subscription must not bring the paid plan back.
-    const late = JSON.stringify({
-      id: "evt_4", object: "event", type: "customer.subscription.updated",
-      data: { object: { object: "subscription", id: "sub_1", status: "active", items: { data: [{ price: { id: "price_pro" } }] }, metadata: { plan: "pro", tenant_id: r.body.tenant_id } } },
-    });
-    const sig4 = new Stripe("sk_test_x").webhooks.generateTestHeaderString({ payload: late, secret: webhookSecret });
-    expect((await call("POST", "/v1/billing/webhook", undefined, late, { "stripe-signature": sig4 })).status).toBe(200);
-    expect((await call("GET", "/v1/billing", r.body.token)).body.plan).toBe("free");
   });
 });

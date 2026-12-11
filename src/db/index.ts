@@ -1,10 +1,9 @@
 import { readdirSync, readFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import pg from "pg";
 import { PGlite } from "@electric-sql/pglite";
 
-/** The few database operations the app needs. Both Postgres and embedded PGlite implement it. */
+/** The few database operations the app needs. Embedded PGlite implements them. */
 export interface Queryable {
   query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
 }
@@ -15,36 +14,6 @@ export interface Db extends Queryable {
   /** Runs a script with many statements and no parameters. */
   exec(sql: string): Promise<void>;
   close(): Promise<void>;
-}
-
-class PostgresDb implements Db {
-  constructor(private pool: pg.Pool) {}
-  async query<T>(sql: string, params: unknown[] = []) {
-    return (await this.pool.query(sql, params)).rows as T[];
-  }
-  async exec(sql: string) {
-    await this.pool.query(sql);
-  }
-  async tx<T>(fn: (q: Queryable) => Promise<T>) {
-    const client = await this.pool.connect();
-    try {
-      await client.query("begin");
-      const out = await fn({
-        query: async <R>(sql: string, params: unknown[] = []) =>
-          (await client.query(sql, params)).rows as R[],
-      });
-      await client.query("commit");
-      return out;
-    } catch (err) {
-      await client.query("rollback");
-      throw err;
-    } finally {
-      client.release();
-    }
-  }
-  close() {
-    return this.pool.end();
-  }
 }
 
 class EmbeddedDb implements Db {
@@ -92,11 +61,9 @@ class EmbeddedDb implements Db {
   }
 }
 
-export async function openDb(opts: { databaseUrl?: string; dataDir?: string; inMemory?: boolean }): Promise<Db> {
+export async function openDb(opts: { dataDir?: string; inMemory?: boolean }): Promise<Db> {
   let db: Db;
-  if (opts.databaseUrl) {
-    db = new PostgresDb(new pg.Pool({ connectionString: opts.databaseUrl }));
-  } else if (opts.inMemory) {
+  if (opts.inMemory) {
     db = new EmbeddedDb(await PGlite.create());
   } else {
     const dir = join(opts.dataDir ?? "./data", "pg");

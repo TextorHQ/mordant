@@ -16,8 +16,7 @@ Especially:
 - An agent recalling a memory that any viewer should not see (audience, source or grant bypass).
 - Learning that a hidden memory exists (different answers for missing and forbidden).
 - Token or session theft, grant escalation, tenant crossover.
-- Tampering with the ledger without `verify-ledger` noticing.
-- Stripe webhook forgery.
+- Tampering with the ledger without the ledger check (`GET /v1/admin/ledger/verify`) noticing.
 
 ## Supported versions
 

@@ -62,8 +62,7 @@ const tools = [
       </a>
       <nav aria-label="Site">
         <ul>
-          <li><a href={doc("self-hosting")}>Docs</a></li>
-          <li class="nav-section"><a href={doc("design")}>Design</a></li>
+          <li class="nav-section"><a href={doc("local")}>Docs</a></li>
           <li><a href={repo}>GitHub</a></li>
           <li class="nav-section"><a href={textor}>Textor</a></li>
         </ul>
@@ -76,7 +75,7 @@ const tools = [
         <div class="hero-foot">
           <p class="lead">Mordant keeps what your agents learn, the way a person does: what happened, what is known, how to do things, who they are with you. You can see all of it.</p>
           <div class="actions">
-            <a class="button" href={doc("self-hosting")}>Run it yourself</a>
+            <a class="button" href={doc("local")}>Try it on your machine</a>
             <a class="button button-quiet" href={doc("agents")}>Connect an agent</a>
           </div>
         </div>
@@ -85,7 +84,7 @@ const tools = [
       <Section id="mind" n={2} word={words[1]} label="The mind">
         <div class="head">
           <h2 id="mind-head">Five families of memory, as in a person</h2>
-          <p>The names come from memory research, and the app uses the same ones. Each family has a dye, so you can tell at a glance what kind of memory you are looking at.</p>
+          <p>The names come from memory research, and Mordant uses the same ones. Each family has a dye, so you can tell at a glance what kind of memory you are looking at.</p>
         </div>
         <ol class="families">
           {families.map((f) => (
@@ -137,13 +136,13 @@ const tools = [
 
       <Section id="run" n={4} word={words[3]} label="Run it">
         <div class="head">
-          <h2 id="run-head">Run it on your own hardware</h2>
-          <p>One container with Postgres inside, or bring your own. A laptop, a server or a NAS will do. Your memory never leaves you.</p>
+          <h2 id="run-head">Run it on your own machine</h2>
+          <p>One command, no account and no server to keep running. It listens on this machine only. Your memory never leaves you.</p>
         </div>
-        <pre><code>curl -O https://raw.githubusercontent.com/TextorHQ/mordant/main/docker-compose.yml
-docker compose up -d</code></pre>
-        <p class="note">No release is tagged yet. Until then, clone the repository and run <code>docker compose up -d --build</code>.</p>
-        <a class="link-more" href={doc("self-hosting")}>Self-hosting guide</a>
+        <pre><code>npx mordant demo
+npx mordant connect claude-code</code></pre>
+        <p class="note">No release is on npm yet. Until then, clone the repository and run <code>npm install &amp;&amp; npm run build &amp;&amp; npm link</code>.</p>
+        <a class="link-more" href={doc("local")}>Try it on your machine</a>
       </Section>
 
       <Section id="agents" n={5} word={words[4]} label="Agents">
@@ -196,7 +195,7 @@ docker compose up -d</code></pre>
       </div>
       <nav aria-label="Footer">
         <ul>
-          <li><a href={doc("self-hosting")}>Docs</a></li>
+          <li><a href={doc("local")}>Docs</a></li>
           <li><a href={doc("security")}>Security</a></li>
           <li><a href={doc("contributing")}>Contributing</a></li>
           <li><a href={repo}>GitHub</a></li>

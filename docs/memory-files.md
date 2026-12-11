@@ -16,7 +16,7 @@ kind: fact
 written_by: Ana Ruiz
 recorded: 2026-12-10
 supersedes: 9a1e7c2d-5b3f-4e8a-b6c4-1f2d3e4a5b6c
-about: [src/db/migrations, docs/self-hosting.md]
+about: [src/db/migrations, docs/local.md]
 source: https://github.com/acme/orchard/issues/41
 ---
 Migrations run in one transaction each, so a failed one leaves nothing half done.

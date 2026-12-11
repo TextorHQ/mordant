@@ -18,7 +18,7 @@ body:
     attributes:
       label: Steps to reproduce
       placeholder: |
-        1. Start with docker compose up
+        1. Run mordant connect claude-code
         2. Issue a grant with ...
         3. Call recall with ...
     validations:
@@ -27,7 +27,7 @@ body:
     id: version
     attributes:
       label: Version
-      description: Image tag or commit. `GET /v1/meta` shows it.
+      description: Package version or commit. `mordant status` and `GET /v1/meta` show it.
     validations:
       required: true
   - type: dropdown
@@ -35,10 +35,9 @@ body:
     attributes:
       label: How you run it
       options:
-        - Docker, embedded database
-        - Docker, with Postgres
+        - npx mordant
+        - Installed with npm
         - From source
-        - Hosted service
     validations:
       required: true
   - type: input

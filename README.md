@@ -2,7 +2,7 @@
 
 **Memory your agents can rely on, on your terms.**
 
-Mordant is an open-source memory service for AI agents. Any agent that speaks [MCP](https://modelcontextprotocol.io) or HTTP can store and recall memories here: Claude, Cursor, your own scripts, the agent you switch to next year. Your memory stays yours. Run it on your own machine or NAS, or use the hosted service.
+Mordant is open-source memory for an AI agent, modeled on human memory. For now it works well on your own machine, through an MCP server and the `mordant` command. A terminal UI comes next. Any agent that speaks [MCP](https://modelcontextprotocol.io) can store and recall memories here: Claude, Cursor, your own scripts, the agent you switch to next year. Your memory stays yours, on your machine.
 
 What makes it different is one rule, enforced in the database:
 
@@ -12,7 +12,7 @@ So your agent can remember what Bob told you in private without repeating it to 
 
 Read the docs at <https://docs.mordant.app/>.
 
-> **Status: v0.1, early.** The core recall check, API, MCP server, web app, Docker image and hosted billing work and are tested. Expect breaking changes before 1.0. See the [roadmap](ROADMAP.md).
+> **Status: v0.1, early.** The core recall check, the MCP server and the `mordant` command work and are tested. Expect breaking changes before 1.0. See the [roadmap](ROADMAP.md).
 
 ## How it works
 
@@ -35,52 +35,23 @@ You need Node 22 or newer. Nothing else to install, no account to create, no ser
 ```sh
 npx mordant demo                 # load a sample mind and watch the recall rule work
 npx mordant connect claude-code  # or claude-desktop, cursor
-npx mordant open                 # look at the mind in your browser
 ```
 
 Mordant listens on this machine only, starts when an agent needs it and stops when it has been quiet. It keeps its files in the XDG folders (`~/.local/share/mordant`). You can keep several memories apart (`mordant new work`) and bring in your Claude Code sessions (`mordant ingest claude`). See [docs/local.md](docs/local.md).
 
 > Until the first release is on npm, run it from source: `git clone` this repo, then `npm install && npm run build && npm link`. After that the command is `mordant`.
 
-## Run it yourself
-
-For a household, a team or your phone, run a server. You need Docker. One container, data stored in `./data`:
-
-```sh
-curl -O https://raw.githubusercontent.com/TextorHQ/mordant/main/docker-compose.yml
-docker compose up -d
-```
-
-Open <http://localhost:8080> and create your account. The first account becomes the owner and sign-up then closes. See [docs/self-hosting.md](docs/self-hosting.md) for Postgres, NAS setup, backups and HTTPS.
-
-> Until the first release is tagged, build the image from source: `git clone` this repo and run `docker compose up -d --build`.
-
-To sign people in with your own provider (Keycloak, Okta, Entra, Treadle) and take roles from its groups, see [docs/identity.md](docs/identity.md).
-
 ## Connect an agent
 
-On your own machine, `mordant connect <app>` does all of this. On a server:
-
-1. In the web app, under Settings, add an agent and issue it a grant. Copy the token (shown once).
-2. Add Mordant to your MCP client. For Claude Code:
-
-   ```sh
-   claude mcp add --transport http mordant http://localhost:8080/mcp \
-     --header "Authorization: Bearer mdt_agent_..."
-   ```
-
-The agent gets four tools: `recall`, `remember`, `forget` and `list_channels`. See [docs/agents.md](docs/agents.md) for other clients and the REST API.
-
-## Apps
-
-The web app is served by the server itself. The native apps are in [`android/`](android/README.md) and [`ios/`](ios/README.md).
+`mordant connect <app>` does all of this: it makes an agent with its own grant and tells the app to run `mordant mcp <app>`. The agent gets MCP tools including `recall`, `remember`, `forget`, `prime` and `consolidate`. See [docs/agents.md](docs/agents.md) for the tools, other clients and the REST API.
 
 ## Develop
 
 ```sh
 npm install
 npm test          # includes the leak tests
-npm run dev       # http://localhost:8080, embedded Postgres in ./data
+npm run typecheck
+npm run cli -- status
 ```
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/architecture.md](docs/architecture.md) first.
@@ -89,9 +60,7 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/architecture.md](docs/architec
 
 Copyright © 2026 Textor and contributors.
 
-- **The server and web app** (everything outside `ios/`, `android/`, `client/` and the Priming standard) are under [AGPL-3.0](LICENSE). You can run, change and self-host Mordant freely. If you offer a changed version to others as a network service, you must share your changes under the same license.
-- **The iOS and Android apps** are under [Apache 2.0](ios/LICENSE), so they can ship through app stores and you can reuse their code in your own apps.
-- **The [TypeScript client](client/README.md)** is under [Apache 2.0](client/LICENSE), so apps and plug-ins under any license can call Mordant with it.
+- **Mordant** (everything outside the Priming standard) is under [AGPL-3.0](LICENSE). You can run and change it freely. If you offer a changed version to others as a network service, you must share your changes under the same license.
 - **The [Priming standard](docs/priming.md)**, with its diagrams and JSON Schemas in `docs/priming/`, is under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), so anyone can implement it.
 
 Contributions come in under the [Developer Certificate of Origin](CONTRIBUTING.md#license-and-sign-off), not a contributor license agreement, so Textor can't relicense your work without you.

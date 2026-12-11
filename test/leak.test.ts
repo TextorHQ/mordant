@@ -330,19 +330,16 @@ describe("role rule: an audience covers a person who holds a role it names, now"
       }
     });
 
-    it("lists a role's holders, and does not count roles against the plan", async () => {
-      const limited = await testContext({ MORDANT_MODE: "hosted" });
+    it("lists a role's holders", async () => {
+      const limited = await testContext();
       try {
         const l = await world(limited);
-        // The free plan allows 5 people (Olivia, Alice, Bob, Carol and one more) and 3 agents.
         for (let i = 0; i < 4; i++) await limited.accounts.createPrincipal(l.olivia, { kind: "role", displayName: `Role ${i}` });
         const id = await limited.accounts.createPrincipal(l.olivia, { kind: "role", displayName: "Last" });
         await limited.accounts.setRoleHolders(l.olivia, id, [l.people.bob, l.people.alice]);
         const listed = await limited.accounts.listPrincipals(l.olivia);
         expect((listed.find((p: any) => p.id === id) as any).holder_ids).toEqual([l.people.alice, l.people.bob].sort());
         expect((listed.find((p: any) => p.id === l.people.alice) as any).holder_ids).toBeNull();
-        await expect(limited.accounts.createPrincipal(l.olivia, { kind: "person", displayName: "Fifth" })).resolves.toBeTruthy();
-        await expect(limited.accounts.createPrincipal(l.olivia, { kind: "person", displayName: "Sixth" })).rejects.toThrow(/allows 5 persons/);
       } finally {
         await limited.db.close();
       }

@@ -11,8 +11,8 @@ How the project is run in the open.
 | `needs-info` | Waiting on the reporter. Closes after 21 days without a reply. |
 | `confirmed` | Reproduced. |
 | `bug`, `enhancement`, `docs`, `security` | Type. |
-| `area:recall`, `area:auth`, `area:api`, `area:mcp`, `area:docker`, `area:hosted`, `area:dashboard` | Part of the system. |
-| `priority:p0` … `priority:p2` | p0 means memory leaks across people, data loss or a down hosted service. |
+| `area:recall`, `area:auth`, `area:api`, `area:mcp`, `area:cli` | Part of the system. |
+| `priority:p0` … `priority:p2` | p0 means memory leaks across people, or data loss. |
 | `good first issue`, `help wanted` | Open to new contributors. |
 
 ## Triage
@@ -36,6 +36,6 @@ The `docs` workflow builds the site on every pull request that touches it and de
 ## Releases
 
 1. Update `CHANGELOG.md` from the commits since the last tag.
-2. Tag `vX.Y.Z` on `main`. The `release` workflow publishes `ghcr.io/textorhq/mordant` for amd64 and arm64 and creates the GitHub release.
+2. Tag `vX.Y.Z` on `main`. The `release` workflow creates the GitHub release from `CHANGELOG.md`.
 
 Only the maintainer tags releases.

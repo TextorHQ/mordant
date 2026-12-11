@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <!-- The window before Compose draws: paper, with no title bar. Compose sets everything after. -->
-    <style name="Theme.Mordant" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@color/loom_paper</item>
-    </style>
-</resources>

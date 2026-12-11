@@ -22,7 +22,7 @@ const out: string[] = [];
 beforeAll(async () => {
   child = spawn(process.execPath, ["--import", "tsx", cli, "serve"], {
     stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, MORDANT_HOME: tmp, MORDANT_PORT: "0", MORDANT_IDLE_MINUTES: "0", MORDANT_BOOTSTRAP_SECRET: secret, MORDANT_EMBED_ORIGINS: "http://127.0.0.1:5173" },
+    env: { ...process.env, MORDANT_HOME: tmp, MORDANT_PORT: "0", MORDANT_IDLE_MINUTES: "0", MORDANT_BOOTSTRAP_SECRET: secret },
   });
   exited = new Promise((done) => child.once("exit", done));
   child.stderr!.on("data", (d: Buffer) => out.push(d.toString()));
@@ -65,10 +65,6 @@ describe("a local Mordant run as a child", () => {
     const empty = await fetch(`${url}/v1/auth/bootstrap`, { method: "POST" });
     for (const res of [wrong, missing, empty]) expect(res.status).toBe(401);
     expect(await wrong.text()).toBe(await missing.text());
-  });
-
-  it("passes the embed origins through", async () => {
-    expect(((await (await fetch(`${url}/v1/meta`)).json()) as { embed_origins: string[] }).embed_origins).toEqual(["http://127.0.0.1:5173"]);
   });
 
   it("never prints the secret", () => {

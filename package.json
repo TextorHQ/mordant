@@ -1,7 +1,7 @@
 {
   "name": "mordant",
   "version": "0.1.0",
-  "description": "Vendor-neutral memory for AI agents: every agent recalls only what every person who will see its answer may already see.",
+  "description": "Local memory for an AI agent, modeled on human memory: an MCP server and a CLI. An agent recalls only what every person who will see its answer may already see.",
   "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
@@ -21,8 +21,6 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json && node scripts/copy-assets.mjs",
-    "dev": "tsx watch src/server.ts",
-    "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "cli": "tsx src/cli.ts",
@@ -32,8 +30,7 @@
     "eval:memory-file": "tsx evals/memory-file/cli.ts",
     "prime:schema": "tsx evals/prime-check/schema.ts",
     "prime:check": "tsx evals/prime-check/cli.ts",
-    "prime:setup-mordant": "tsx evals/prime-check/setup-mordant.ts",
-    "design": "node scripts/design-tokens.mjs && node scripts/logo.mjs"
+    "prime:setup-mordant": "tsx evals/prime-check/setup-mordant.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.18.0",
@@ -41,16 +38,10 @@
     "@hono/node-server": "2.1.11",
     "@modelcontextprotocol/sdk": "1.32.2",
     "hono": "4.13.24",
-    "jose": "6.3.1",
-    "openid-client": "6.9.1",
-    "pg": "8.23.1",
-    "stripe": "23.3.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@textorhq/loom": "github:TextorHQ/loom#b7cc27867f2bdf90b3956125ae9f4dcdb73de4e3",
     "@types/node": "26.6.11",
-    "@types/pg": "8.23.1",
     "tsx": "4.23.15",
     "typescript": "7.0.2",
     "vitest": "5.1.2"

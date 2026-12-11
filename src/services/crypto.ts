@@ -6,7 +6,7 @@ const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) =>
 export const sha256 = (s: string | Uint8Array) => createHash("sha256").update(s).digest("hex");
 
 /** A random bearer token. Only its hash is stored. */
-export function newToken(prefix: "mdt_agent" | "mdt_session" | "mdt_refresh" | "mdt_code" | "mdt_client" | "mdt_scim") {
+export function newToken(prefix: "mdt_agent" | "mdt_session") {
   const token = `${prefix}_${randomBytes(32).toString("base64url")}`;
   return { token, hash: sha256(token), display: token.slice(0, prefix.length + 7) };
 }

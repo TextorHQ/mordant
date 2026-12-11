@@ -3,11 +3,7 @@ import { canonicalJson, sha256 } from "./crypto.js";
 
 export type LedgerOp =
   | "remember" | "supersede" | "promote" | "forget" | "cascade_forget" | "consolidate" | "keep_in_mind" | "release_from_mind"
-  | "grant_issued" | "grant_revoked" | "channel_members_set" | "role_holders_set" | "resource_access_set" | "plan_changed"
-  | "scim_token_set" | "scim_token_removed"
-  | "person_provisioned" | "person_updated" | "person_deactivated" | "person_removed"
-  | "role_provisioned" | "role_updated" | "role_removed"
-  | "organization_connected"
+  | "grant_issued" | "grant_revoked" | "channel_members_set" | "role_holders_set" | "resource_access_set"
   | "media_faded" | "media_restored" | "media_pinned" | "media_retention_set"
   | "mind_share" | "mind_unshare" | "grant_minds_set" | "agent_retired"
   | "mind_created" | "mind_archived" | "remember_refused" | "mind_published" | "mark_contested";

@@ -53,3 +53,15 @@ it("holds nothing of the hosted server, which is gone", async () => {
   );
   expect(columns).toEqual([]);
 });
+
+it("holds no column that nothing reads, and no status that nothing sets", async () => {
+  const columns = await ctx.db.query<{ c: string }>(
+    `select column_name as c from information_schema.columns
+     where table_name = 'memory_record' and column_name in ('label', 'content_hash', 'consent_ref', 'sensitive_tags')`,
+  );
+  expect(columns).toEqual([]);
+  const [status] = await ctx.db.query<{ def: string }>(
+    "select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'memory_record_status_check'",
+  );
+  expect([...status!.def.matchAll(/'([a-z]+)'::text/g)].map((m) => m[1]).sort()).toEqual(["active", "archived", "candidate", "tombstoned"]);
+});

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 export const MEMORY_KINDS = [
-  "episode", "fact", "belief", "schema", "skill", "trait", "adaptation", "narrative", "intent",
+  "episode", "fact", "skill", "trait", "adaptation", "narrative", "intent",
 ] as const;
 export type MemoryKind = (typeof MEMORY_KINDS)[number];
 
@@ -21,9 +21,6 @@ export const isSelfKind = (k: MemoryKind): k is (typeof SELF_KINDS)[number] => (
  * instructions the agent will later follow. Skills are read with `skills` and `skill`, not `recall`.
  */
 export const SKILL_KINDS = ["skill"] as const satisfies readonly MemoryKind[];
-
-/** Kinds the API accepts. Belief and schema arrive later (see ROADMAP.md). */
-export const WRITABLE_KINDS = [...WORLD_KINDS, ...SELF_KINDS, ...SKILL_KINDS] as const satisfies readonly MemoryKind[];
 
 export const CLASSIFICATIONS = ["public", "internal", "confidential", "restricted"] as const;
 export type Classification = (typeof CLASSIFICATIONS)[number];
@@ -94,7 +91,7 @@ export type Minds = z.infer<typeof Minds>;
 export const GrantDetails = z.object({
   type: z.literal("mordant/memory").default("mordant/memory"),
   actions: z.array(z.enum(ACTIONS)).min(1).default(["recall", "remember"]),
-  kinds: z.array(z.enum(MEMORY_KINDS)).min(1).default([...WRITABLE_KINDS]),
+  kinds: z.array(z.enum(MEMORY_KINDS)).min(1).default([...MEMORY_KINDS]),
   max_classification: z.enum(CLASSIFICATIONS).default("internal"),
   channel_kinds: z.array(z.enum(CHANNEL_KINDS)).min(1).default([...CHANNEL_KINDS]),
   minds: Minds.default("all"),

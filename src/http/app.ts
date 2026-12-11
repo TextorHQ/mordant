@@ -212,7 +212,7 @@ export function createApp(ctx: Ctx) {
     limit: z.coerce.number().int().min(1).max(500).default(50),
     offset: z.coerce.number().int().min(0).default(0),
   });
-  const MemoryStatus = z.enum(["candidate", "active", "contested", "faded", "archived"]).optional();
+  const MemoryStatus = z.enum(["candidate", "active", "archived"]).optional();
   const admin = async (c: Context<Env>, next: () => Promise<void>) => {
     requireAdmin(me(c));
     await next();

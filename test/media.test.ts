@@ -52,9 +52,8 @@ describe("a memory can hold the thing itself: a picture, a sound, a file", () =>
     expect(file.mime).toBe("image/png");
     expect([...file.data]).toEqual([...PNG]);
 
-    // The memory says it holds a picture, and the ledger says how the file came, without holding it.
-    const [exported] = (await ctx.memories.exportAll(w.olivia.tenantId) as { id: string; sensitive_tags: string[]; traces: { consent_ref: string }[] }[]).filter((e) => e.id === m.id);
-    expect(exported!.sensitive_tags).toEqual(["image"]);
+    // The ledger says how the file came, without holding it.
+    const [exported] = (await ctx.memories.exportAll(w.olivia.tenantId) as { id: string; traces: { consent_ref: string }[] }[]).filter((e) => e.id === m.id);
     expect(exported!.traces[0]!.consent_ref).toBe("sent by the person");
     expect(await verifyLedger(ctx.db, w.olivia.tenantId)).toBeNull();
   });

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Db, Queryable } from "../db/index.js";
 import {
-  BadRequest, CLASSIFICATIONS, Forbidden, MEMORY_KINDS, NotFound, SELF_KINDS, SHARED_MIND_KINDS, SKILL_KINDS, SourceRef, SOURCE_TYPES, WORLD_KINDS, WRITABLE_KINDS,
+  BadRequest, CLASSIFICATIONS, Forbidden, MEMORY_KINDS, NotFound, SELF_KINDS, SHARED_MIND_KINDS, SKILL_KINDS, SourceRef, SOURCE_TYPES, WORLD_KINDS,
   classificationRank, isSelfKind, landsAsCandidate, trustFor, type Action, type Caller, type ChannelKind, type Classification, type MemoryKind,
 } from "../domain.js";
 import { requireAdmin, type Person } from "./accounts.js";
@@ -114,7 +114,7 @@ export type Cue = { memory_id: string; dimension: (typeof CUE_DIMENSIONS)[number
 // These schemas are the one input contract for REST and MCP alike.
 export const RememberInput = z.object({
   content: z.string().min(1).max(20_000),
-  kind: z.enum(WRITABLE_KINDS).default("episode")
+  kind: z.enum(MEMORY_KINDS).default("episode")
     .describe(
       "episode: what happened. fact: a claim about the world (may supersede an older fact). intent: a commitment or reminder. " +
       "trait, adaptation, narrative: a proposal about who you are (see the `self` tool). The person approves it before it counts. " +
@@ -127,7 +127,6 @@ export const RememberInput = z.object({
   source_refs: z.array(SourceRef).max(50).default([]),
   subject_ids: z.array(z.string().uuid()).max(50).default([])
     .describe("IDs of the people or agents this memory is about, from list_channels. Set it whenever the memory is about someone."),
-  sensitive_tags: z.array(z.string().max(50)).max(20).default([]),
   valid_from: z.string().datetime().optional(),
   valid_to: z.string().datetime().optional(),
   payload: z.record(z.string(), z.unknown()).default({}),
@@ -426,7 +425,7 @@ export function passages(text: string): string[] {
 /** A person looking at their own mind. Not an agent, and not acting in a channel. */
 export type Viewer = { id: string; tenantId: string };
 
-export const MEMORY_STATUSES = ["candidate", "active", "contested", "faded", "archived"] as const;
+export const MEMORY_STATUSES = ["candidate", "active", "archived"] as const;
 
 /** One mind, for the mind view: an agent's id, a shared mind's id, or "person" for the signed-in person's own. */
 export const MindOf = z.union([z.literal("person"), z.string().uuid()]);
@@ -635,8 +634,6 @@ export class Memories {
       media.set(position, { file, info: { mime, bytes: file.bytes.byteLength, sha256: sha256(file.bytes), ...(plainName(file.name) ? { name: plainName(file.name) } : {}) }, consent: t.consent_ref ?? "sent by the person" });
     }
     if ([...files.keys()].some((k) => k >= input.traces.length)) throw new BadRequest("a file came for a trace that is not in `traces`");
-    // Faces, voices and screens are sensitive. The memory says which kinds of file it holds.
-    const sensitiveTags = [...new Set([...input.sensitive_tags, ...[...media.keys()].map((k) => input.traces[k]!.modality)])];
 
     const stored: string[] = [];
     const out = await this.db.tx(async (q) => {
@@ -717,16 +714,15 @@ export class Memories {
       const [m] = await q.query<{ id: string; recorded_at: string }>(
         `insert into memory_record (
            tenant_id, owner_id, agent_id, writer_id, kind, status, content_text, payload,
-           valid_from, valid_to, source_type, source_trust, content_hash,
-           audience_id, subject_ids, source_refs, classification, sensitive_tags, label, confidence, supersedes, derived_from, skill_name, mind_id)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::uuid[], $16, $17, $18::text[], $19, $20, $21, $22::uuid[], $23, $24)
+           valid_from, valid_to, source_type, source_trust,
+           audience_id, subject_ids, source_refs, classification, confidence, supersedes, derived_from, skill_name, mind_id)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::uuid[], $15, $16, $17, $18, $19::uuid[], $20, $21)
          returning id, recorded_at`,
         [
           caller.tenantId, caller.personId, placed.agentId, caller.actorId,
           input.kind, status, content, JSON.stringify(input.payload),
-          input.valid_from ?? null, input.valid_to ?? null, input.source_type, trust, sha256(content),
-          audienceId, input.subject_ids, JSON.stringify(sourceRefs), label, sensitiveTags,
-          JSON.stringify({ confidentiality: [label], integrity: trust }), input.confidence ?? null,
+          input.valid_from ?? null, input.valid_to ?? null, input.source_type, trust,
+          audienceId, input.subject_ids, JSON.stringify(sourceRefs), label, input.confidence ?? null,
           status === "candidate" ? supersedes : null, derivedFrom, input.skill?.name ?? null, placed.mindId,
         ],
       );
@@ -1372,8 +1368,8 @@ export class Memories {
       const rows = await q.query<{ id: string }>(
         // Erase the content and everything that describes it. Follow lineage both ways:
         // memories derived from it, and older versions it superseded.
-        `update memory_record set status = 'tombstoned', content_text = '', payload = '{}', content_hash = '',
-                source_refs = '[]', subject_ids = '{}', sensitive_tags = '{}', label = '{}', skill_name = null, kept_in_mind_at = null
+        `update memory_record set status = 'tombstoned', content_text = '', payload = '{}',
+                source_refs = '[]', subject_ids = '{}', skill_name = null, kept_in_mind_at = null
          where tenant_id = $1 and status <> 'tombstoned'
            and (id = any($2::uuid[]) or derived_from && $2::uuid[] or superseded_by = any($2::uuid[]))
          returning id`,
@@ -1649,12 +1645,11 @@ export class Memories {
         const { content, kind, format: _, ...memoryFile } = f;
         const [m] = await q.query<{ id: string }>(
           `insert into memory_record (
-             tenant_id, owner_id, agent_id, writer_id, kind, status, content_text, payload, source_type, source_trust, content_hash,
-             audience_id, subject_ids, source_refs, classification, sensitive_tags, label, derived_from, mind_id, file_id)
-           values ($1, $2, null, $2, $3, 'active', $4, $5, 'imported', 't4_untrusted', $6, $7, '{}', '[]', 'internal', '{}', $8, '{}', $9, $10)
+             tenant_id, owner_id, agent_id, writer_id, kind, status, content_text, payload, source_type, source_trust,
+             audience_id, subject_ids, source_refs, classification, derived_from, mind_id, file_id)
+           values ($1, $2, null, $2, $3, 'active', $4, $5, 'imported', 't4_untrusted', $6, '{}', '[]', 'internal', '{}', $7, $8)
            returning id`,
-          [person.tenantId, person.id, kind, content, JSON.stringify({ memory_file: memoryFile }), sha256(content), mind.audience_id,
-            JSON.stringify({ confidentiality: ["internal"], integrity: "t4_untrusted" }), mindId, f.id],
+          [person.tenantId, person.id, kind, content, JSON.stringify({ memory_file: memoryFile }), mind.audience_id, mindId, f.id],
         );
         await appendEvent(q, {
           tenantId: person.tenantId, actorId: person.id, op: "remember", recordId: m!.id,
@@ -1776,7 +1771,7 @@ export class Memories {
     return this.db.query(
       `select m.id, m.kind, m.status, m.content_text as content, m.payload, m.owner_id, m.agent_id, m.writer_id,
               m.valid_from, m.valid_to, m.recorded_at, m.superseded_by, m.source_type, m.source_trust,
-              m.subject_ids, m.source_refs, m.classification, m.sensitive_tags, m.confidence, m.derived_from, m.skill_name, m.kept_in_mind_at, m.mind_id,
+              m.subject_ids, m.source_refs, m.classification, m.confidence, m.derived_from, m.skill_name, m.kept_in_mind_at, m.mind_id,
               (select array_agg(am.principal_id) from audience_member am where am.audience_id = m.audience_id) as audience_member_ids,
               coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'modality', t.modality, 'fidelity', t.fidelity, 'origin', t.origin,
                   'content', t.content_text, 'media', t.media, 'consent_ref', t.consent_ref, 'locator', t.locator, 'derived_by', t.derived_by, 'captured_at', t.captured_at, 'pinned', t.pinned, 'faded_at', t.faded_at) order by t.position)

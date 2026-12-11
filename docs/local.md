@@ -5,7 +5,6 @@ You need [Node](https://nodejs.org) 22 or newer. There is no Docker, no account 
 ```sh
 npx mordant demo                 # load a sample mind and watch the recall rule work
 npx mordant connect claude-code  # give Claude Code its own memory here
-npx mordant open                 # look at the mind in your browser
 ```
 
 > Until the first release is on npm, run it from source: `git clone` this repo, then `npm install && npm run build && npm link`. After that the command is `mordant`.
@@ -14,7 +13,7 @@ npx mordant open                 # look at the mind in your browser
 
 Nothing runs until it is needed. The first command starts Mordant in the background. It listens on this machine only (`127.0.0.1`, port 4673), and it stops by itself after 30 quiet minutes. The next command or agent call starts it again in a second or two.
 
-The first start makes your account, so sign-up is never open to anyone else. `mordant open` signs the browser in with a code that works once. There is no password to remember.
+The first start makes your account, so sign-up is never open to anyone else. There is no password to remember.
 
 ## Where things are kept
 
@@ -37,7 +36,7 @@ A memory is a whole Mordant of its own: its own data, its own server and port, i
 ```sh
 mordant new work                  # make one
 mordant connect cursor -m work    # give Cursor a memory in it
-mordant open -m work
+mordant status -m work
 mordant memories                  # list them
 mordant use work                  # make it the default
 ```
@@ -78,7 +77,7 @@ mordant connect cursor           # writes ~/.cursor/mcp.json
 mordant connect my-script        # any other name: prints the setting to paste in
 ```
 
-Each name becomes its own agent with its own grant: it may recall and remember, not forget, in your private channel. You can see, change or revoke it under Settings in the web app. Running `connect` again after a revoke issues a new grant. Nothing else does.
+Each name becomes its own agent with its own grant: it may recall and remember, not forget, in your private channel. You can revoke it with `DELETE /v1/grants/<id>`. Running `connect` again after a revoke issues a new grant. Nothing else does.
 
 The setting tells the app to run `mordant mcp <name>`. That small program speaks MCP to the app and passes each call to the background server, starting it first if it has stopped. So the app starts Mordant itself, and several apps share the one server.
 
@@ -88,7 +87,6 @@ The setting tells the app to run `mordant mcp <name>`. That small program speaks
 | --- | --- |
 | `mordant demo` | Loads a sample mind once (you, Alice and Bob), then asks one question in two rooms to show that a private memory stays out of the group. |
 | `mordant connect <app>` | Gives an agent app its own memory here. |
-| `mordant open` | Opens the web app, signed in. |
 | `mordant ingest claude [folder...]` | Brings in Claude Code sessions. `--dry-run` only counts. |
 | `mordant memories`, `new <name>`, `use <name>` | Lists memories, makes one, sets the default. |
 | `mordant status` | Says whether Mordant is running, where its data is and which apps are connected. |
@@ -103,17 +101,15 @@ The setting tells the app to run `mordant mcp <name>`. That small program speaks
 | `MORDANT_MEMORY` | the default | The memory a command works on. |
 | `MORDANT_PORT` | `4673`, then one more for each memory | Port on `127.0.0.1`, for this run only. |
 | `MORDANT_IDLE_MINUTES` | `30` | Quiet minutes before it stops. `0` keeps it running. |
-| `MORDANT_EMBED_ORIGINS` | none | Pages that may show this memory in a frame, such as another desktop app. See [embedding](embed.md). |
 | `MORDANT_BOOTSTRAP_SECRET` | unset | For an app that starts Mordant as its child. See [child process](child-process.md). |
-| `MORDANT_THINKER_MODEL` | unset | As in [self-hosting](self-hosting.md): the Claude model that pulls ideas out of a ramble. |
+| `MORDANT_THINKER_MODEL` | unset | The Claude model that pulls ideas out of a ramble right away. The key is read from `ANTHROPIC_API_KEY`. Unset, a connected agent consolidates. |
 
 An app can also start Mordant as its own child process, with no account step. See [run Mordant as a child process](child-process.md).
 
 ## Limits
 
-- One person per memory. For a household or a team, [run it with Docker](self-hosting.md).
-- Other devices can't reach it, so the phone apps and sign-in from claude.ai or ChatGPT need a hosted or self-hosted server.
-- The embedded database allows one process per data folder. Mordant keeps a record of the running server in `run.json` and a second start leaves it alone. Don't run the server commands (`migrate`, `tenants`, `verify-ledger`) against a memory's folder while it is running.
+- One person per memory, on one machine. Other devices can't reach it.
+- The embedded database allows one process per data folder. Mordant keeps a record of the running server in `run.json` and a second start leaves it alone.
 - Anyone who can read a memory's folder as you can read that memory. The folder and its records are readable by your user only.
 - To back up, stop Mordant and copy the memory's folder. To start over, stop it, remove the folder and take the name out of `config.json`.
 - Tested on Linux. macOS should behave the same. Windows is untested.

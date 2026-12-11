@@ -17,7 +17,6 @@ import { handleMcp } from "./mcp.js";
 
 type Env = { Variables: { person: Person | null; caller: Caller } };
 
-/** What the client package (client/) sends for these three calls. Its types are checked against them in test/client.test.ts. */
 export const PrincipalBody = z.object({ kind: z.enum(["person", "agent", "role"]), display_name: z.string().min(1).max(100) });
 export const ChannelBody = z.object({ name: z.string().min(1).max(100), kind: z.enum(CHANNEL_KINDS), member_ids: z.array(z.string().uuid()).default([]) });
 export const GrantBody = z.object({
@@ -35,7 +34,7 @@ function idParam(c: Context, name = "id"): string {
   return id;
 }
 
-/** Types a browser can show without running anything in them. Every other file is handed over as a download. */
+/** Types that can be shown without running anything in them. Every other file is handed over as a download. */
 const SHOWN = /^(image\/(png|jpeg|gif|webp|avif)|audio\/[a-z0-9.+-]+|video\/[a-z0-9.+-]+)$/;
 
 /** A person's file is never run as a page: it is served under its own type, unsniffed. The sandbox is set where the other headers are. */

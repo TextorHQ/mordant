@@ -1,7 +1,7 @@
 {
   "name": "mordant",
   "version": "0.1.0",
-  "description": "Vendor-neutral memory for AI agents: every agent recalls only what every person who will see its answer may already see.",
+  "description": "Local memory for an AI agent, modeled on human memory: an MCP server and a CLI. An agent recalls only what every person who will see its answer may already see.",
   "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",

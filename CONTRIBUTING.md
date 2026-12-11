@@ -13,13 +13,13 @@ The roadmap lives in [ROADMAP.md](ROADMAP.md), GitHub milestones and the project
 
 ## Set up
 
-Node 22 or newer. No database needed: tests and `npm run dev` use embedded Postgres.
+Node 22 or newer. No database needed: tests and the `mordant` command use embedded Postgres (PGlite).
 
 ```sh
 npm install
 npm test
 npm run typecheck
-npm run dev
+npm run cli -- demo
 ```
 
 ## Rules for changes
@@ -31,11 +31,10 @@ npm run dev
 - **Every change to memory goes through the ledger** (`appendEvent`) inside the same transaction.
 - Add a migration for any schema change. Never edit a released one.
 - Keep dependencies few.
-- **The client follows the server.** A change to what an API route accepts or returns needs the same change in `client/src/types.ts`. `npm run typecheck` fails until it matches.
 
 ## Dependencies
 
-Every version in this repository is exact: npm packages (no `^` or `~`), Docker images, and GitHub Actions (a full commit hash, with the release in a comment). `.npmrc` sets `save-exact`, so `npm install <package>` does the right thing.
+Every version in this repository is exact: npm packages (no `^` or `~`) and GitHub Actions (a full commit hash, with the release in a comment). `.npmrc` sets `save-exact`, so `npm install <package>` does the right thing.
 
 Dependabot opens a pull request for each update. Don't bump versions by hand inside another change.
 
@@ -43,7 +42,7 @@ Dependabot opens a pull request for each update. Don't bump versions by hand ins
 
 - Commit messages use lowercase [Conventional Commits](https://www.conventionalcommits.org): `feat: add belief kind`, `fix: reject empty channel ids`, `docs: explain grants`. The changelog is built from them.
 - One topic per pull request. Fill in the template.
-- CI must pass: typecheck, tests, Docker build.
+- CI must pass: typecheck, tests, the leak eval and the build.
 
 ## Code of conduct
 
@@ -61,4 +60,4 @@ That adds a `Signed-off-by: Your Name <you@example.com>` line. The email must ma
 
 The `dco` check fails a pull request that has a commit without a sign-off. Fix it with `git rebase --signoff origin/main`, then push with `--force-with-lease`.
 
-Your work stays under the license of the folder it lands in: [AGPL-3.0](LICENSE) for the server and web app, [Apache 2.0](ios/LICENSE) for `ios/`, `android/` and `client/`. Textor can't relicense it without your consent.
+Your work stays under the license of the folder it lands in: [AGPL-3.0](LICENSE) for the code. Textor can't relicense it without your consent.

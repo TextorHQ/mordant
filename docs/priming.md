@@ -4,7 +4,7 @@
 
 Priming is a proposed open standard for the memory an agent reads before it thinks. Before every model turn, the harness the agent runs in asks a memory server one question: what should the model know, here, for these people? The server answers with memory in three layers, as text ready for the prompt, and it promises that every memory in the answer is one that every person who will read the reply may already see.
 
-Agents have open standards for most of what they do. They reach tools through the Model Context Protocol and sign people in with OAuth and OpenID Connect. Mordant uses those as they are and does not mean to replace them. Memory has no standard of this kind: each product decides for itself when memory is read, what comes back, and who checks that it may be shown. This page proposes one. Mordant is its first server, and every rule below is checked against Mordant's code and tests.
+Agents have open standards for most of what they do. They reach tools through the Model Context Protocol and sign people in with OAuth. Mordant uses those as they are and does not mean to replace them. Memory has no standard of this kind: each product decides for itself when memory is read, what comes back, and who checks that it may be shown. This page proposes one. Mordant is its first server, and every rule below is checked against Mordant's code and tests.
 
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be read as described in [BCP 14](https://www.rfc-editor.org/info/bcp14) when they appear in capitals.
 
@@ -27,11 +27,9 @@ What it builds on, and does not change:
 | Standard | What Priming uses it for |
 | --- | --- |
 | [Model Context Protocol](https://modelcontextprotocol.io) | The `prime` and `remember` tools. |
-| OAuth 2.1, as MCP's authorization spec uses it | Sign-in for a harness that connects over MCP. Mordant implements it: see [Connecting agents](agents.md#sign-in-oauth). |
+| OAuth 2.1, as MCP's authorization spec uses it | Sign-in for a harness that connects over MCP. A server may use it. Mordant's local server hands an agent a token instead: see [Connecting agents](agents.md). |
 | [JSON Schema](https://json-schema.org) 2020-12 | The schemas of the request and the answer. |
 | SHA-256, UTF-8, UUIDs, ISO 8601 dates | Hashes, text, ids and times. |
-
-Mordant also uses OpenID Connect and SCIM to sign people in and learn who holds which role ([Sign-in and roles](identity.md)). Priming does not depend on them, but a server can use them to know who reads a channel.
 
 ## Why it works this way
 

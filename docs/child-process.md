@@ -49,7 +49,7 @@ You never need to read `owner.json` or the other records in the data folder.
 
 ## What the owner session can do
 
-It is the person's own session, the same as a sign-in. From it:
+It is the owner's own session. From it:
 
 - `GET /v1/me` says who you are.
 - `GET /v1/channels` lists channels. The one with `kind: "owner_only"` is the owner's private one.

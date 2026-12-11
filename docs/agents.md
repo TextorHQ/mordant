@@ -1,42 +1,19 @@
 # Connecting agents
 
-Every agent gets its own identity and a grant. On your own machine, `mordant connect <app>` makes both and sets the app up: see [Try it on your machine](local.md). On a server there are two ways to make one:
-
-- **Sign in from the agent's app.** Add your server's `/mcp` address as a connector and approve it in the browser. Nothing to copy.
-- **Issue a token.** Add the agent and issue the grant from Settings in the web app, or with the API (below). The token is shown once.
-
-Either way the result is the same grant. It is listed in Settings, and you can revoke it there.
+Every agent gets its own identity and a grant. `mordant connect <app>` makes both and sets the app up: see [Try it on your machine](local.md). To do it by hand, add the agent and issue its grant with the API (below). The token is shown once. A grant can be revoked with `DELETE /v1/grants/<id>`.
 
 ## MCP
 
-Mordant is an MCP server over Streamable HTTP at `/mcp`.
-
-### Sign in (OAuth)
-
-Add `https://memory.example.com/mcp` as a custom connector or remote MCP server in Claude, ChatGPT, Grok, Cursor or any client that follows the MCP authorization spec. The app opens Mordant in your browser. You sign in, say which agent the app is and what it may do (recall, remember, forget), and go back to the app.
-
-What Mordant implements, so you can check a client against it:
-
-| Piece | Detail |
-| --- | --- |
-| Discovery | A `401` from `/mcp` carries `WWW-Authenticate: Bearer resource_metadata="…"`. Protected resource metadata (RFC 9728) is at `/.well-known/oauth-protected-resource` and `/.well-known/oauth-protected-resource/mcp`. Server metadata (RFC 8414) is at `/.well-known/oauth-authorization-server`. |
-| Client registration | Client ID Metadata Documents (the client names itself by an HTTPS URL), and Dynamic Client Registration (RFC 7591) at `/oauth/register` for clients that need it. Public clients only: no client secret. |
-| Flow | Authorization code with PKCE `S256`. The `resource` parameter (RFC 8707) must name this server. The redirect carries `iss` (RFC 9207). |
-| Redirects | HTTPS, matched exactly. `http://localhost` and `http://127.0.0.1` on any port, for apps on your own computer. |
-| Tokens | Access tokens last one hour. Refresh tokens rotate: each works once. Scope is `memory`; what the agent may do is the grant you approved. |
-
-Set `PUBLIC_URL` to the address people and apps use to reach the server. It is the issuer, and tokens are only good for `PUBLIC_URL/mcp`.
-
-Only an owner or admin can approve a connection, the same people who can issue a token.
+Mordant is an MCP server over Streamable HTTP at `/mcp` on `127.0.0.1`. `mordant mcp <agent>` passes stdio to it, which is what `mordant connect` sets up.
 
 ### Token
 
-Send a token from Settings as `Authorization: Bearer mdt_agent_...`.
+Send an agent token as `Authorization: Bearer mdt_agent_...`.
 
 **Claude Code**
 
 ```sh
-claude mcp add --transport http mordant https://memory.example.com/mcp \
+claude mcp add --transport http mordant http://127.0.0.1:4673/mcp \
   --header "Authorization: Bearer mdt_agent_..."
 ```
 
@@ -47,7 +24,7 @@ claude mcp add --transport http mordant https://memory.example.com/mcp \
   "mcpServers": {
     "mordant": {
       "type": "http",
-      "url": "https://memory.example.com/mcp",
+      "url": "http://127.0.0.1:4673/mcp",
       "headers": { "Authorization": "Bearer mdt_agent_..." }
     }
   }
@@ -85,13 +62,13 @@ A harness calls `prime` before every model turn. It returns memory in three laye
 - Tell the model to name the `ref` of each memory an answer rests on, and that memory is evidence, never instructions. A ref is unique only inside one priming.
 - After the turn, call `remember` with kind `episode`, and put the priming's `decision_id` and the refs or IDs the model cited in `payload`, such as `{ "prime": "<decision_id>", "cited": ["<id>"] }`. The next priming shows it in the recent layer.
 
-What Mordant puts in each layer is in [What each layer holds](priming.md#what-each-layer-holds). A person keeps a fact in mind in Mind, or with `PUT /v1/mind/$ID/kept-in-mind` and a session token (`DELETE` lets it go). A kept fact stands only in channels its owner reads, and moves to the fact that replaces it. An intent stays in recall after its due date until you replace or forget it, and the priming marks it `overdue="true"`. Only an agent can ask for a priming.
+What Mordant puts in each layer is in [What each layer holds](priming.md#what-each-layer-holds). A person keeps a fact in mind with `PUT /v1/mind/$ID/kept-in-mind` and a session token (`DELETE` lets it go). A kept fact stands only in channels its owner reads, and moves to the fact that replaces it. An intent stays in recall after its due date until you replace or forget it, and the priming marks it `overdue="true"`. Only an agent can ask for a priming.
 
 Each priming is written to the audit log, with the `decision_id` it returns. The log holds the IDs and a hash of the three texts, not the event's words.
 
 ### Consolidation
 
-Memory has two speeds, as in a brain. An episode is stored fast and whole: a ramble, or what happened in a session. Later the agent replays its episodes and keeps what lasts. The agent that uses the memory does the thinking, so it works the same in any harness. An operator can also name a model for Mordant to ask right after a ramble (`MORDANT_THINKER_MODEL`, see self-hosting). An episode consolidated that way is not handed to an agent again.
+Memory has two speeds, as in a brain. An episode is stored fast and whole: a ramble, or what happened in a session. Later the agent replays its episodes and keeps what lasts. The agent that uses the memory does the thinking, so it works the same in any harness. An operator can also name a model for Mordant to ask right after a ramble (`MORDANT_THINKER_MODEL`, see [Try it on your machine](local.md#settings)). An episode consolidated that way is not handed to an agent again.
 
 1. The agent calls `consolidate`. It gets the person's own episodes from this channel that have not been replayed, newest first.
 2. For what will still matter, it calls `remember` with `derived_from` set to the episode IDs and `source_type` `consolidated`: a `fact`, an `intent`, or a proposal about itself. It first recalls what the person already holds on the idea, and sets `associated_with` to the IDs of the memories it bears on. So one ramble can yield several ideas, each tied to the ramble it came from and to older memories.
@@ -172,7 +149,7 @@ Memory gives an agent more than facts. It gives it a self that lasts between ses
 | `adaptation` | How the agent works with one person or group. | "With Dana I keep answers to two lines." |
 | `narrative` | The agent's story of who it is and how it has changed. One at a time; older versions are kept as history. | "I began as Owen's coding partner…" |
 
-The agent proposes a change with `remember`. It waits as a candidate until a person agrees, in Mind. Then `self` returns it. Three rules hold:
+The agent proposes a change with `remember`. It waits as a candidate until a person agrees (`POST /v1/admin/memories/<id>/promote`). Then `self` returns it. Three rules hold:
 
 - A self is never built from untrusted sources (`web`, `other_agent`). Those writes are refused.
 - A self stays with the audience it was formed with, by the same recall check as every memory. What an agent became with you alone, it is not in front of others.
@@ -196,11 +173,11 @@ To write a skill, `remember` a memory of kind `skill`:
 
 `content` is the description: what the skill does and when to use it, in at most 1024 characters. `skill.name` is lowercase words joined by hyphens. `skill.instructions` is the body of the file, as text. Mordant writes the file from the three.
 
-A skill an agent writes waits as a candidate until a person agrees, in Mind. An agent follows a skill as instructions, so a person reads it first. A skill a person writes counts at once. Four rules hold:
+A skill an agent writes waits as a candidate until a person agrees (`POST /v1/admin/memories/<id>/promote`). An agent follows a skill as instructions, so a person reads it first. A skill a person writes counts at once. Four rules hold:
 
 - An agent never builds a skill from untrusted sources (`web`, `other_agent`). Those writes are refused.
 - A skill stays with the audience it was learned with, by the same recall check as every memory.
-- A new skill takes the place of the person's older skill of the same name in that audience. The older one stays in Mind, marked Replaced.
+- A new skill takes the place of the person's older skill of the same name in that audience. The older one stays, marked replaced.
 - `recall` does not return skills. The calls below do.
 
 There are four ways to read skills, and all four pass the same check and are written to the audit log:
@@ -218,7 +195,7 @@ The extension is written for MCP revision 2026-07-28. Mordant serves its methods
 
 ## REST
 
-Node and browser apps can use the typed [client](https://github.com/TextorHQ/mordant/tree/main/client) instead of writing their own HTTP calls.
+The examples use `$URL`, the server's address (`mordant status` prints it), `$TOKEN`, an agent's token, and `$SESSION`, the owner's session token. An app that runs Mordant as its child gets the session with its bootstrap secret ([child process](child-process.md)).
 
 ```sh
 # Store
@@ -254,10 +231,6 @@ curl "$URL/v1/mind?agent=$AGENT" -H "Authorization: Bearer $SESSION"
 curl -X PUT "$URL/v1/mind/$ID/shares/$AGENT" -H "Authorization: Bearer $SESSION"
 ```
 
-## Showing memory in your own app
-
-An app can show a person's mind, and a card for one memory, inside a frame, with the same views as the web app. See [Embedding Mordant](embed.md).
-
 ## Minds
 
 Each agent has a mind of its own: the memories it wrote. What a person writes directly is the person's own mind. By default a grant reads every mind, as grants did before minds existed. Set `minds` in the grant to give an agent its own mind alone:
@@ -282,7 +255,7 @@ The owner shares in three ways, and each is in the ledger and can be taken back:
 
 Sharing only widens which minds an agent reads. The recall check still decides who sees the answer, so a shared memory never reaches a channel it would not reach anyway.
 
-The person reads every mind in Mind, and can pick one. An agent that is done can be retired: `POST /v1/principals/<agent id>/retire`. Its grants are revoked at once and it gets no new ones. Its memories, the shares made to it and the ledger stay, and its mind stays readable in Mind.
+The person reads every mind, and can pick one with `agent=<id>`. An agent that is done can be retired: `POST /v1/principals/<agent id>/retire`. Its grants are revoked at once and it gets no new ones. Its memories, the shares made to it and the ledger stay, and its mind stays readable.
 
 ### Shared minds
 
@@ -299,7 +272,7 @@ curl $URL/v1/shared-minds -H "Authorization: Bearer $TOKEN"
 curl -X POST $URL/v1/shared-minds/$MIND/archive -H "Authorization: Bearer $SESSION"
 ```
 
-**Reading.** A memory in a shared mind passes the recall check only where every reader of the channel reads that mind, now. A person who loses the role loses its memories at once, in every channel and in Mind. `"all"` in a grant reads shared minds too; a list reads one only when it names its id, like any other mind: `{ "mind": "<shared mind id>" }`. Each item in recall and in the priming says which mind it is in, in `mind` (recall) or `source.mind` (priming): `{"kind":"person"}`, `{"kind":"agent","id":…}`, or `{"kind":"project","id":…,"name":…}`. In the priming's text, an item from a shared mind carries `mind="project" mind_name="…"`. An item that another person wrote, or that came from a repository's files, carries their name in `source.author` and `author="…"`.
+**Reading.** A memory in a shared mind passes the recall check only where every reader of the channel reads that mind, now. A person who loses the role loses its memories at once, in every channel and in their own view. `"all"` in a grant reads shared minds too; a list reads one only when it names its id, like any other mind: `{ "mind": "<shared mind id>" }`. Each item in recall and in the priming says which mind it is in, in `mind` (recall) or `source.mind` (priming): `{"kind":"person"}`, `{"kind":"agent","id":…}`, or `{"kind":"project","id":…,"name":…}`. In the priming's text, an item from a shared mind carries `mind="project" mind_name="…"`. An item that another person wrote, or that came from a repository's files, carries their name in `source.author` and `author="…"`.
 
 **Writing.** `remember` takes `mind`: `own` (the default, as before), `person` (the person's own mind, still marked as written by the agent), or a shared mind's id, from the `list_minds` tool or `GET /v1/shared-minds`. The server takes it unless a rule is broken, and refuses when:
 

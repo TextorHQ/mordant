@@ -1,20 +1,20 @@
 # Architecture
 
-Mordant is one Node.js service in front of Postgres.
+Mordant is one Node.js service on an embedded Postgres (PGlite). It runs on your own machine.
 
 ```
- MCP client / HTTP client / web app
-                │  Bearer token (agent grant or person session)
+ MCP client (mordant mcp) / mordant CLI
+                │  Bearer token (agent grant or the owner's session)
                 ▼
- ┌─────────────────────────── Hono app (src/http) ───────────────────────────┐
- │ /mcp   /v1/recall  /v1/memories   /v1/grants /v1/channels   /v1/billing   │
- └───────┬───────────────────────────────┬──────────────────────────┬────────┘
-         ▼                               ▼                          ▼
-   Memories service              Accounts service             Billing service
-   (src/services/memory.ts)      (accounts.ts)                (billing.ts, Stripe)
+ ┌────────────────────────── Hono app (src/http) ──────────────────────────┐
+ │ /mcp   /v1/recall  /v1/memories   /v1/grants /v1/channels   /v1/mind     │
+ └───────┬───────────────────────────────────────────────────┬──────────────┘
+         ▼                                                   ▼
+   Memories service                                    Accounts service
+   (src/services/memory.ts)                            (accounts.ts)
          │  every write appends to the hash-chained ledger (ledger.ts)
          ▼
-   Postgres: external (DATABASE_URL) or embedded PGlite (DATA_DIR)
+   Embedded PGlite (DATA_DIR)
 ```
 
 ## The recall check
@@ -50,9 +50,9 @@ Sharing is the owner's act, and each share is in the ledger:
 
 A share widens which minds an agent reads, and nothing else. The audience, source and grant checks still apply. `GET /v1/mind/:id` lists `shared_with`.
 
-The owner reads every mind. `GET /v1/mind` and `GET /v1/mind/summary` take `agent=<agent id>` for that agent's own mind, `agent=<shared mind id>` for a shared mind the person reads, and `agent=person` for the signed-in person's own. The web app's Mind has a row to pick one, read from `agent` in its address (`#/mind?agent=<agent id>`, or `agent=person`), so a page that frames Mind can open one mind.
+The owner reads every mind. `GET /v1/mind` and `GET /v1/mind/summary` take `agent=<agent id>` for that agent's own mind, `agent=<shared mind id>` for a shared mind the person reads, and `agent=person` for the signed-in person's own.
 
-Retiring an agent (`POST /v1/principals/:id/retire`, an owner or admin) sets it inactive and revokes its grants in one transaction, with an `agent_retired` event and a `grant_revoked` event for each grant. A retired agent's token stops at once, and it gets no new grant, by API or by OAuth. Its memories, the shares made to it and the ledger stay, and its mind stays in the mind view. Retiring it again changes nothing.
+Retiring an agent (`POST /v1/principals/:id/retire`, an owner or admin) sets it inactive and revokes its grants in one transaction, with an `agent_retired` event and a `grant_revoked` event for each grant. A retired agent's token stops at once, and it gets no new grant, by API. Its memories, the shares made to it and the ledger stay, and its mind stays in the mind view. Retiring it again changes nothing.
 
 `test/leak.test.ts` holds the mind cases, and the leak benchmark gives about half its grants a minds list and shares and unshares memories mid-scenario.
 
@@ -79,39 +79,12 @@ The mind view applies the recall rule with one viewer: the memory's audience cov
 
 Each memory in the mind view carries `recalled_on`: the days (UTC, oldest first, the latest 50) on which it was handed to an agent, read from the access log. A day counts once however many reads it held. It counts a recall, a memory brought to mind by another, and a file fetched, so it can hold more days than `recall_count` suggests.
 
-## The web app
-
-The web app is plain HTML, CSS and JavaScript modules in `src/http/public/`, served by the same process. It has no build step and no dependencies, so the Docker image and a `git clone` serve the same files.
-
-| Place | File | What it is for |
-| --- | --- | --- |
-| Ramble | `ramble.js` | Say or type what is on your mind. Each ramble is stored whole as an `episode`, with `payload.mode = "ramble"`. |
-| Mind | `mind.js` | Walk through every memory by kind and state, ask for one, and open it to see its history. Correct a memory to supersede it. |
-| Weave | `weave.js` | The second view of Mind: memories down, the people they are about across, a cell deeper the more a memory is recalled, and brackets joining memories built from or replaced by one another. |
-| Settings | `settings.js` | Account, people and agents, channels, grants, export and the recall log. |
-
-The kinds are grouped and named as the research groups them (`ui.js`): Experience (episodic), Knowledge (semantic), Capability (procedural), Self, and Future (prospective).
-
-The Speak button uses the browser's own speech recognition when it has one. Mordant does not send audio anywhere. Some browsers send it to their vendor's service, and the button says so.
-
-## Sign-in for agents
-
-An agent's app can sign a person in over OAuth 2.1, as the MCP authorization spec describes. Mordant is both the MCP server and its own authorization server (`src/services/oauth.ts`). The consent page is the web app at `/oauth/authorize`.
-
-A connection made this way is an ordinary `agent_grant`: one agent acting for one person, with the actions the person approved. OAuth adds only how the token is handed over. So the recall check, the ledger and revoking work the same for both.
-
-Three choices worth knowing:
-
-- **Tokens are opaque and stored hashed.** They mean something only to this server, so a token can't be replayed against another one.
-- **A client that names itself by URL is fetched with care** (`src/services/client-document.ts`): HTTPS only, public addresses only, no redirects, a size and time limit.
-- **Nothing is sent to a redirect address until it is proven.** A bad request shows an error on the consent page and goes nowhere.
-
 ## On a person's own machine
 
 The `mordant` command runs the same server for one person (`src/local/`, `src/serve.ts`). Three things differ, all set by `config.local`:
 
 - **It listens on `127.0.0.1` and checks the `Host` of every request**, so a page elsewhere that points its own name at this machine is turned away.
-- **It makes its owner before it listens.** The password is random and kept in `owner.json` beside the database, readable by the user only. The command signs in with it. `mordant open` asks for a one-time code with that session and the browser trades the code for a session of its own.
+- **It makes its owner before it listens.** The password is random and kept in `owner.json` beside the database, readable by the user only. The command signs in with it.
 - **One process holds the data folder.** PGlite allows one, so the server writes `run.json` (its process and port) before it opens the database, and a second server that finds a live one leaves. The record is also how every command finds the server.
 
 A machine can hold several memories. Each is a separate server on its own data folder and port, with its own owner, so nothing crosses between two of them: the separation is the process and the folder, not a filter. `~/.config/mordant/config.json` lists them. An app is connected to one by name.
@@ -128,7 +101,7 @@ The server enforces the rules on derived memory inside `remember`: every input m
 
 ### Right after a ramble
 
-A person who rambles wants the ideas in it now, not when an agent next connects. So an operator can name a model in `MORDANT_THINKER_MODEL`. Then the web app calls `POST /v1/reflect` when a ramble is kept, and `Reflection` (`src/services/reflect.ts`) consolidates that one episode:
+A person who rambles wants the ideas in it now, not when an agent next connects. So an operator can name a model in `MORDANT_THINKER_MODEL`. Then a client calls `POST /v1/reflect` when a ramble is kept, and `Reflection` (`src/services/reflect.ts`) consolidates that one episode:
 
 1. `Memories.replay()` reads the episode and the memories its passages bring up. Both pass the recall check for the people in the channel, and the read is written to the recall log as one decision.
 2. The thinker (`src/services/thinker.ts`) reads that text and names the ideas: each a `fact` or an `intent`, with the positions of the older memories it bears on. It returns positions, not IDs, so it can't name a memory it was not shown.
@@ -186,7 +159,7 @@ A trace can hold a picture, a sound, a video, a screen or a document (migration 
 - **A file is never run.** It is served under its stored type with `nosniff`, in a CSP sandbox, and as a download unless it is a plain picture, sound or video.
 - **One request, one transaction.** The memory and its files arrive together as multipart, so there are no uploads waiting for a memory. If the write fails, the bytes are taken out again.
 
-Not built yet: search by what a picture or sound holds (embeddings), dropping the bytes of a file that has faded (see below), and a limit on stored bytes for each plan in hosted mode.
+Not built yet: search by what a picture or sound holds (embeddings), dropping the bytes of a file that has faded (see below), and a limit on stored bytes.
 
 #### Fading files
 
@@ -255,7 +228,7 @@ See `src/db/migrations/`. Key tables:
 
 | Table | Holds |
 | --- | --- |
-| `tenant` | An account: a person, a family or a company. Has a plan. |
+| `tenant` | An account: one person, with their agents and contacts. |
 | `principal` | People, agents and roles. Agents are never the person they act for. |
 | `role_holder` | Which people hold which role now. Only a person can hold a role, and a role cannot hold one: the table's keys allow nothing else. |
 | `channel`, `channel_member` | Where agents talk and who is there now. |
@@ -272,4 +245,4 @@ See `src/db/migrations/`. Key tables:
 
 ## Where this is going
 
-The design follows the [schema v1 proposal](../ROADMAP.md#design-background): OAuth token exchange (`sub` = person, `act` = agent) instead of opaque tokens, an AuthZEN/OpenFGA adapter in place of the built-in relationship store, hybrid search with embeddings, a consolidation ("sleep") job that keeps labels on derived memory, and the remaining memory kinds. Each is a tracked issue.
+The design follows the [schema v1 proposal](../ROADMAP.md#design-background): an AuthZEN/OpenFGA adapter in place of the built-in relationship store, hybrid search with embeddings, a consolidation ("sleep") job that keeps labels on derived memory, and the remaining memory kinds. Each is a tracked issue.

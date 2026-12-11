@@ -125,7 +125,7 @@ export class Accounts {
     };
   }
 
-  /** A person acting directly, through the dashboard or API, holds every right over their own memory. */
+  /** A person acting directly, through the API, holds every right over their own memory. */
   callerForPerson(p: Person, channelId: string | null = null): Caller {
     return {
       tenantId: p.tenantId,

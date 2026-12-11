@@ -87,6 +87,9 @@
         },
         "src/db/migrations/0023_drop_unread_memory_columns.sql": {
           "content_hash": "6a0a7b05cbe133e9b6e944cc0e79e2a99c5e7b5e5bcad2538a7d266814b73090"
+        },
+        "src/db/migrations/0024_local_owner.sql": {
+          "content_hash": "eb715eddbfdf383d8cfc69ae5ab7f6a4617ede4ea516719be98c68d62197595e"
         }
       }
     },
@@ -135,7 +138,7 @@
       "labels": {
         "loopback-host-check": {
           "scope_hashes": [
-            "661e78b9ba131f12ef2397bd58577cd23b1d011076c5896305ffe509e697c968"
+            "e5063b855fc862bef60d590ae81be40050a6485c31ba47e20e08875d4fbaf787"
           ]
         }
       }
@@ -158,7 +161,7 @@
       "labels": {
         "loopback-listen": {
           "scope_hashes": [
-            "ed8aa0e193be728ee2fa71e5097aa28f6d9fa0130f0a6378326c4fb5e7268636"
+            "f6fd71519a35857b053bef441d6d3843970dc8e59e9953c39af32cc63441aafc"
           ]
         }
       }

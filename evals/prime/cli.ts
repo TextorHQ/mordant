@@ -36,7 +36,7 @@ if (f.category && !CATEGORIES.includes(f.category as Category)) {
   process.exit(2);
 }
 
-const ctx = await createContext({ config: loadConfig({ SIGNUP: "open" }), inMemory: true });
+const ctx = await createContext({ config: loadConfig(), inMemory: true });
 const options = { limit: f.limit ? Number(f.limit) : undefined, category: f.category as Category | undefined, repeats: f.repeats ? Number(f.repeats) : 1 };
 const { runs, errors, tasks } = await runBench(ctx, model, options, (done, total) => {
   if (done % 5 === 0 || done === total) console.error(`${done}/${total} tasks`);

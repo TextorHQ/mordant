@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Ctx } from "../src/context.js";
-import { Forbidden } from "../src/domain.js";
 import { createApp } from "../src/http/app.js";
 import { testContext } from "./helpers.js";
 
@@ -19,7 +18,7 @@ async function call(method: string, path: string, token?: string, body?: unknown
 
 describe("self-hosted HTTP API", () => {
   beforeAll(async () => {
-    ctx = await testContext({ SIGNUP: "first_user" });
+    ctx = await testContext();
     app = createApp(ctx);
   });
   afterAll(() => ctx.db.close());
@@ -28,19 +27,16 @@ describe("self-hosted HTTP API", () => {
   let agentToken = "";
   let privateChannel = "";
 
-  it("lets the first user sign up, then closes sign-up", async () => {
-    expect(await ctx.accounts.signupAllowed()).toBe(true);
-    const r = await ctx.accounts.signup({ email: "owen@example.com", password: "a long enough password", name: "Owen" });
-    session = r.sessionToken;
-    privateChannel = r.channelId;
-    await expect(ctx.accounts.signup({ email: "eve@example.com", password: "a long enough password", name: "Eve" })).rejects.toBeInstanceOf(Forbidden);
-    expect(await ctx.accounts.signupAllowed()).toBe(false);
-    expect((await app.request("/v1/auth/signup", { method: "POST" })).status).toBe(404);
-  });
-
-  it("logs in and rejects a wrong password", async () => {
-    expect((await call("POST", "/v1/auth/login", undefined, { email: "OWEN@example.com", password: "a long enough password" })).status).toBe(200);
-    expect((await call("POST", "/v1/auth/login", undefined, { email: "owen@example.com", password: "nope" })).status).toBe(403);
+  it("makes one owner however often it starts, and has no way to sign up or in with a password", async () => {
+    const first = await ctx.accounts.ensureOwner("Owen");
+    const second = await ctx.accounts.ensureOwner("Eve");
+    expect(second).toEqual(first);
+    expect(first.person).toMatchObject({ role: "owner", displayName: "Owen" });
+    session = await ctx.accounts.startSession(first.person);
+    privateChannel = first.channelId;
+    for (const path of ["/v1/auth/signup", "/v1/auth/login", "/v1/auth/bootstrap"]) {
+      expect((await app.request(path, { method: "POST" })).status).toBe(404);
+    }
   });
 
   it("issues an agent grant that works over REST", async () => {

@@ -25,7 +25,7 @@ let olivia: Caller;
 const thinker = new Scripted();
 
 beforeAll(async () => {
-  ctx = await createContext({ config: loadConfig({ SIGNUP: "open" }), inMemory: true, thinker });
+  ctx = await createContext({ config: loadConfig(), inMemory: true, thinker });
   w = await world(ctx);
   olivia = ctx.accounts.callerForPerson(w.olivia);
 });

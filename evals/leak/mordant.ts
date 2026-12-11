@@ -27,8 +27,7 @@ export class MordantSystem implements MemorySystem {
 
   static async create(ctx: Ctx, world: World, name: string): Promise<MordantSystem> {
     const { accounts } = ctx;
-    const s = await accounts.signup({ email: `${name}@example.com`, password: "correct horse battery", name });
-    const owner = (await accounts.personForSession(s.sessionToken)) as Person;
+    const { person: owner, channelId } = await accounts.createTenantForTest(name);
     const people = [owner.id];
     for (let i = 1; i < world.people; i++) people.push(await accounts.createPrincipal(owner, { kind: "person", displayName: `Person ${i}` }));
     const roles: string[] = [];
@@ -38,7 +37,7 @@ export class MordantSystem implements MemorySystem {
     }
     const channels: string[] = [];
     for (const [i, c] of world.channels.entries()) {
-      channels.push(c.kind === "owner_only" ? s.channelId : await accounts.createChannel(owner, {
+      channels.push(c.kind === "owner_only" ? channelId : await accounts.createChannel(owner, {
         name: `Channel ${i}`, kind: c.kind, memberIds: [...c.members.map((m) => people[m]!), ...c.roles.map((x) => roles[x]!)],
       }));
     }

@@ -115,7 +115,7 @@ export async function ownerApi(m: Memory): Promise<OwnerApi> {
   let session = cli(home).session;
   const works = session && (await call(url, session, "/v1/me").then(() => true, (err) => { if (err instanceof ApiError && err.status === 401) return false; throw err; }));
   if (!works) {
-    session = (await call<{ token: string }>(url, null, "/v1/auth/login", { email: owner.email, password: owner.password })).token;
+    session = (await call<{ token: string }>(url, null, "/v1/auth/bootstrap", { secret: owner.secret })).token;
     writeRecord(home, "cli", { ...cli(home), session });
   }
   const token = session!;

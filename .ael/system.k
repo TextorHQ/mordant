@@ -63,7 +63,6 @@ ael.Component("accounts") {
     uses = [
         ael.Use(ref.component("db")) { purpose = "Writes principals, channel members, role holders and grants." }
         ael.Use(ref.component("ledger")) { purpose = "Appends a ledger event for each grant, membership, role-holder and resource-access change, in the change's transaction." }
-        ael.Use(ref.component("config")) { purpose = "Reads whether sign-up is open." }
         ael.Use(ref.component("domain")) { purpose = "Callers, grants and the NotFound error." }
     ]
     preserves = [ref.invariant("not_found_for_missing_and_forbidden"), ref.invariant("ledger_in_the_same_transaction")]
@@ -441,5 +440,6 @@ impl.Bind(ref.invariant("migrations_append_only")) {
         impl.file("src/db/migrations/0021_memory_files.sql")
         impl.file("src/db/migrations/0022_drop_hosted.sql")
         impl.file("src/db/migrations/0023_drop_unread_memory_columns.sql")
+        impl.file("src/db/migrations/0024_local_owner.sql")
     ]
 }

@@ -64,17 +64,18 @@ async function claim(home: string): Promise<Run | null> {
 }
 
 /**
- * A local copy has one person. The server makes that account before it listens, so sign-up is never open to
- * anyone else. The sign-in is written down first: a crash in between leaves a record the next start uses.
+ * A local copy has one person. The server makes that account before it listens, so no one else can sign up. The
+ * secret that proves a caller is the owner is written down first, so a crash in between leaves a record the next
+ * start uses. It returns the secrets the server trades for an owner session.
  */
-async function ensureOwner(ctx: Ctx, home: string) {
-  if (!(await ctx.accounts.signupAllowed())) return;
+async function ensureOwner(ctx: Ctx, home: string): Promise<string[]> {
   let owner = readRecord(home, "owner");
   if (!owner) {
-    owner = { email: "you@mordant.local", password: randomBytes(24).toString("base64url") };
+    owner = { secret: randomBytes(32).toString("base64url") };
     writeRecord(home, "owner", owner);
   }
-  await ctx.accounts.signup({ ...owner, name: userInfo().username });
+  await ctx.accounts.ensureOwner(userInfo().username);
+  return [owner.secret, ...(ctx.config.local?.bootstrapSecret ? [ctx.config.local.bootstrapSecret] : [])];
 }
 
 /**
@@ -90,8 +91,7 @@ export async function startServer(config: Config = loadConfig()): Promise<Runnin
   };
   try {
     const ctx = await createContext({ config });
-    if (config.local) await ensureOwner(ctx, home);
-    const app = createApp(ctx);
+    const app = createApp(ctx, config.local ? await ensureOwner(ctx, home) : []);
     let lastRequest = Date.now();
     // @ael-label loopback-listen
     const server = serve({

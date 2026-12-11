@@ -6,7 +6,7 @@ import { CATEGORIES, fillers, reachText, seedsOf, stepsOf, TASKS, type Category 
 
 let ctx: Ctx;
 beforeAll(async () => {
-  ctx = await createContext({ config: loadConfig({ SIGNUP: "open" }), inMemory: true });
+  ctx = await createContext({ config: loadConfig(), inMemory: true });
 });
 afterAll(() => ctx.db.close());
 

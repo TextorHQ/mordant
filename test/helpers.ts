@@ -1,22 +1,20 @@
 import type { Caller } from "../src/domain.js";
 import { loadConfig } from "../src/config.js";
 import { createContext, type Ctx } from "../src/context.js";
-import type { Person } from "../src/services/accounts.js";
 
 export async function testContext(env: Record<string, string> = {}): Promise<Ctx> {
-  return createContext({ config: loadConfig({ SIGNUP: "open", ...env }), inMemory: true });
+  return createContext({ config: loadConfig(env), inMemory: true });
 }
 
 /** Owner Olivia, contacts Alice, Bob and Carol, one agent, and the usual channels. */
 export async function world(ctx: Ctx) {
-  const s = await ctx.accounts.signup({ email: "olivia@example.com", password: "correct horse battery", name: "Olivia" });
-  const olivia = (await ctx.accounts.personForSession(s.sessionToken)) as Person;
+  const { person: olivia, channelId } = await ctx.accounts.ensureOwner("Olivia");
   const alice = await ctx.accounts.createPrincipal(olivia, { kind: "person", displayName: "Alice" });
   const bob = await ctx.accounts.createPrincipal(olivia, { kind: "person", displayName: "Bob" });
   const carol = await ctx.accounts.createPrincipal(olivia, { kind: "person", displayName: "Carol" });
   const agent = await ctx.accounts.createPrincipal(olivia, { kind: "agent", displayName: "Helper" });
   const ch = {
-    private: s.channelId,
+    private: channelId,
     alice: await ctx.accounts.createChannel(olivia, { name: "Olivia+Alice", kind: "direct", memberIds: [alice] }),
     bob: await ctx.accounts.createChannel(olivia, { name: "Olivia+Bob", kind: "direct", memberIds: [bob] }),
     group: await ctx.accounts.createChannel(olivia, { name: "Book club", kind: "group", memberIds: [alice, bob] }),

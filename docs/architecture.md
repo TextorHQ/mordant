@@ -84,7 +84,7 @@ Each memory in the mind view carries `recalled_on`: the days (UTC, oldest first,
 The `mordant` command runs the same server for one person (`src/local/`, `src/serve.ts`). Three things differ, all set by `config.local`:
 
 - **It listens on `127.0.0.1` and checks the `Host` of every request**, so a page elsewhere that points its own name at this machine is turned away.
-- **It makes its owner before it listens.** The password is random and kept in `owner.json` beside the database, readable by the user only. The command signs in with it.
+- **It makes its owner before it listens.** A random secret is kept in `owner.json` beside the database, readable by the user only. The command trades it for a session at `POST /v1/auth/bootstrap`. There is no password and no email.
 - **One process holds the data folder.** PGlite allows one, so the server writes `run.json` (its process and port) before it opens the database, and a second server that finds a live one leaves. The record is also how every command finds the server.
 
 A machine can hold several memories. Each is a separate server on its own data folder and port, with its own owner, so nothing crosses between two of them: the separation is the process and the folder, not a filter. `~/.config/mordant/config.json` lists them. An app is connected to one by name.

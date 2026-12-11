@@ -1,71 +1,51 @@
 import type { Db, Queryable } from "../db/index.js";
-import type { Config } from "../config.js";
 import {
   BadRequest, DIRECT_PERSON_DETAILS, Forbidden, GrantDetails, mindIdsNamed, Minds, NotFound,
   type Caller, type ChannelKind,
 } from "../domain.js";
-import { hashPassword, newToken, sha256, verifyPassword } from "./crypto.js";
+import { newToken, sha256 } from "./crypto.js";
 import { appendEvent } from "./ledger.js";
 import { inChannel } from "./roles.js";
 
 const SESSION_DAYS = 30;
-const DUMMY_HASH = "scrypt$AAAAAAAAAAAAAAAAAAAAAA$" + "A".repeat(86);
 
 export type Person = { id: string; tenantId: string; role: "owner" | "admin" | "member"; displayName: string };
 
 export class Accounts {
-  constructor(private db: Db, private config: Config) {}
+  constructor(private db: Db) {}
 
-  async signupAllowed(): Promise<boolean> {
-    if (this.config.signup === "open") return true;
-    if (this.config.signup === "closed") return false;
-    const [row] = await this.db.query<{ n: number }>("select count(*)::int as n from tenant");
-    return (row?.n ?? 0) === 0;
-  }
-
-  /** Creates an account: a tenant, its owner, and a private channel only the owner sees. */
-  async signup(input: { email: string; password: string; name: string }) {
-    if (!(await this.signupAllowed())) throw new Forbidden("sign-up is closed on this server");
-    if (input.password.length < 12) throw new BadRequest("password must be at least 12 characters");
-    const email = input.email.trim().toLowerCase();
-    const passwordHash = await hashPassword(input.password);
-    const out = await this.db.tx(async (q) => {
-      if (this.config.signup === "first_user") {
-        await q.query("select pg_advisory_xact_lock(hashtext('mordant:first_user'))");
-        const [n] = await q.query<{ n: number }>("select count(*)::int as n from tenant");
-        if ((n?.n ?? 0) > 0) throw new Forbidden("sign-up is closed on this server");
-      }
-      const [taken] = await q.query("select 1 from principal where email = $1", [email]);
-      if (taken) throw new BadRequest("an account with that email already exists");
-      return this.createOwnerIn(q, { tenantName: input.name, name: input.name, email, passwordHash });
+  /**
+   * A local copy has one person. Makes the account on the first start, with a private channel only the owner sees,
+   * and finds it on every start after. Two starts at once make one account.
+   */
+  async ensureOwner(name: string): Promise<{ person: Person; channelId: string }> {
+    return this.db.tx(async (q) => {
+      await q.query("select pg_advisory_xact_lock(hashtext('mordant:owner'))");
+      const [found] = await q.query<{ id: string; tenant_id: string; display_name: string; channel_id: string }>(
+        `select p.id, p.tenant_id, p.display_name,
+                (select c.id from channel c join channel_member cm on cm.channel_id = c.id
+                  where cm.principal_id = p.id and c.kind = 'owner_only' order by c.created_at limit 1) as channel_id
+         from principal p where p.kind = 'person' and p.role = 'owner' order by p.created_at limit 1`,
+      );
+      if (found) return { person: { id: found.id, tenantId: found.tenant_id, role: "owner" as const, displayName: found.display_name }, channelId: found.channel_id };
+      return this.createOwnerIn(q, name);
     });
-    const session = await this.newSession(out.personId);
-    return { ...out, sessionToken: session };
   }
 
-  /** A tenant, its owner, and a private channel only the owner sees. The caller has checked that sign-up is allowed. */
-  private async createOwnerIn(q: Queryable, input: { tenantName: string; name: string; email: string; passwordHash: string }) {
-    const [tenant] = await q.query<{ id: string }>("insert into tenant (name) values ($1) returning id", [input.tenantName]);
+  /** A second account in the same database, so a test can check that one account cannot see another's. A local copy never has one. */
+  async createTenantForTest(name: string): Promise<{ person: Person; channelId: string }> {
+    return this.db.tx((q) => this.createOwnerIn(q, name));
+  }
+
+  /** A tenant, its owner, and a private channel only the owner sees. */
+  private async createOwnerIn(q: Queryable, name: string) {
+    const [tenant] = await q.query<{ id: string }>("insert into tenant (name) values ($1) returning id", [name]);
     const [person] = await q.query<{ id: string }>(
-      `insert into principal (tenant_id, kind, display_name, email, password_hash, role)
-       values ($1, 'person', $2, $3, $4, 'owner') returning id`,
-      [tenant!.id, input.name, input.email, input.passwordHash],
+      "insert into principal (tenant_id, kind, display_name, role) values ($1, 'person', $2, 'owner') returning id",
+      [tenant!.id, name],
     );
     const channelId = await this.createChannelIn(q, tenant!.id, "Private", "owner_only", [person!.id]);
-    return { tenantId: tenant!.id, personId: person!.id, channelId };
-  }
-
-  async login(emailRaw: string, password: string) {
-    const [p] = await this.db.query<{ id: string; password_hash: string | null }>(
-      "select id, password_hash from principal where email = $1 and kind = 'person' and active",
-      [emailRaw.trim().toLowerCase()],
-    );
-    // Hash even for unknown emails, so timing doesn't reveal which accounts exist.
-    const ok = await verifyPassword(password, p?.password_hash ?? DUMMY_HASH);
-    if (!p?.password_hash || !ok) {
-      throw new Forbidden("wrong email or password");
-    }
-    return this.newSession(p.id);
+    return { person: { id: person!.id, tenantId: tenant!.id, role: "owner" as const, displayName: name }, channelId };
   }
 
   /** Signs a person in without a password. Only for a caller that has already proved who it is. */
@@ -151,7 +131,7 @@ export class Accounts {
 
   async listPrincipals(actor: Person) {
     return this.db.query(
-      `select p.id, p.kind, p.display_name, p.role, p.email, p.active, p.created_at,
+      `select p.id, p.kind, p.display_name, p.role, p.active, p.created_at,
               case when p.kind = 'role'
                 then coalesce((select array_agg(h.principal_id order by h.principal_id) from role_holder h where h.role_id = p.id), '{}')
               end as holder_ids

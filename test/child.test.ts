@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -89,12 +89,16 @@ describe("the bootstrap secret", () => {
   });
 });
 
-describe("with no secret set", () => {
-  it("has no bootstrap route", async () => {
+describe("with no bootstrap secret set", () => {
+  it("still trades the owner's own secret, from owner.json, for a session", async () => {
     const home = join(tmp, "none");
     const s = (await startServer(localConfig({ name: "default", home, log: join(home, "log"), port: 0 }, { MORDANT_PORT: "0" })))!;
     try {
-      expect((await fetch(`http://127.0.0.1:${s.port}/v1/auth/bootstrap`, { method: "POST", body: "{}" })).status).toBe(404);
+      const { secret } = JSON.parse(readFileSync(join(home, "owner.json"), "utf8")) as { secret: string };
+      const post = (body: unknown) =>
+        fetch(`http://127.0.0.1:${s.port}/v1/auth/bootstrap`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      expect((await post({ secret })).status).toBe(200);
+      expect((await post({ secret: "x".repeat(32) })).status).toBe(401);
     } finally {
       await s.close();
     }

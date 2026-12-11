@@ -107,8 +107,11 @@ export function memory(name: string | undefined, env: NodeJS.ProcessEnv = proces
   throw new Error(`There is no memory named ${wanted}. Make it with \`mordant new ${wanted}\`.`);
 }
 
-/** Who owns this copy. Written once, by the server, when it makes the account. */
-export const Owner = z.object({ email: z.string(), password: z.string() });
+/**
+ * Who owns this copy. The server writes it when it makes the account. The secret proves to the server that a caller
+ * is the owner's own command, and the server trades it for a session at POST /v1/auth/bootstrap.
+ */
+export const Owner = z.object({ secret: z.string().min(32) });
 export type Owner = z.infer<typeof Owner>;
 
 /**

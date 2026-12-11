@@ -71,7 +71,7 @@ export async function taskSection(ctx: Ctx): Promise<Results["tasks"]> {
 
 /** Makes every number. Each part runs in its own fresh database, so no part sees another's memories. */
 export async function makeResults(o: Options = FULL, progress: (msg: string) => void = () => {}): Promise<Results> {
-  const fresh = () => createContext({ config: loadConfig({ SIGNUP: "open" }), inMemory: true });
+  const fresh = () => createContext({ config: loadConfig(), inMemory: true });
 
   let ctx = await fresh();
   const tasks = await taskSection(ctx);

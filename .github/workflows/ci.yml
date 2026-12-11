@@ -19,32 +19,6 @@ jobs:
       - run: npm test
       - run: npm run eval:leak
       - run: npm run build
-      - run: npm run build --prefix client
-      - run: scripts/check-client-install.sh
-  android:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: android
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Use the runner's Java 21
-        run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
-      - run: ./gradlew --no-daemon testDebugUnitTest assembleDebug lintDebug
-  ios:
-    runs-on: macos-26
-    defaults:
-      run:
-        working-directory: ios
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Build and test on an iPhone simulator
-        run: |
-          xcodebuild -version
-          device=$(xcrun simctl list devices available | grep -m1 -oE 'iPhone [^(]+' | sed 's/ *$//')
-          echo "Simulator: $device"
-          xcodebuild test -quiet -project Mordant.xcodeproj -scheme Mordant \
-            -destination "platform=iOS Simulator,name=$device" CODE_SIGNING_ALLOWED=NO
   docker:
     runs-on: ubuntu-latest
     steps:

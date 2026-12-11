@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-import { spawn } from "node:child_process";
-import { writeFileSync } from "node:fs";
-import { platform } from "node:os";
-import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { createContext } from "./context.js";
 import { agentToken, ensureAgent, ensureRunning, localConfig, ownerApi, running, stop } from "./local/client.js";
@@ -21,7 +16,6 @@ const usage = `mordant <command> [--memory <name>]
 On your own machine:
   connect <app>                   Give an agent app its own memory here: ${Object.keys(CLIENTS).join(", ")},
                                   or any other name to get the setting to paste in
-  open                            Open your mind in the browser, signed in
   demo                            Load a sample mind and watch the recall rule work
   ingest claude [folder...]       Bring in Claude Code sessions, from your Claude folders or the ones you name.
                                   --dry-run counts them without bringing anything in
@@ -57,11 +51,6 @@ const { positionals, values } = parseArgs({
 const [cmd, arg, ...rest] = positionals;
 /** The memory this command works on. Only `mcp` may not make the default one: an agent app never sets anything up. */
 const mem = (opts?: { create: boolean }) => memory(values.memory, process.env, opts);
-
-const openInBrowser = (url: string) => {
-  const [bin, ...args] = platform() === "darwin" ? ["open", url] : platform() === "win32" ? ["cmd", "/c", "start", "", url] : ["xdg-open", url];
-  spawn(bin!, args, { stdio: "ignore", detached: true }).on("error", () => console.log(`Open ${url} in your browser.`)).unref();
-};
 
 /** Commands for a server someone operates. They open the database themselves, so the server must not be running on an embedded one. */
 async function onDatabase(fn: (ctx: Awaited<ReturnType<typeof createContext>>) => Promise<void>) {
@@ -130,17 +119,6 @@ const commands: Record<string, () => Promise<void>> = {
     console.log(`${dry ? "Would bring in" : "Brought in"} ${r.added} sessions${r.grown ? ` and what was added to ${r.grown} more` : ""}, from ${r.files} files${skipped ? ` (${skipped})` : ""}.`);
     if (!dry && r.added + r.grown) console.log("Each is an episode in your private channel, with the exact words kept. Ask a connected agent to consolidate to turn them into lasting facts.");
   },
-  open: async () => {
-    const m = mem();
-    const api = await ownerApi(m);
-    const { code } = await api.send<{ code: string }>("/v1/auth/handoff", {});
-    // The code works once, for a minute. It goes to the browser in a page only this user can read, not on a
-    // command line, where others on the machine could see it. In the address it rides in the fragment, which is never sent to a server.
-    const page = join(m.home, "open.html");
-    writeFileSync(page, `<!doctype html><meta charset="utf-8"><title>Mordant</title><meta http-equiv="refresh" content="0;url=${api.url}/#handoff=${code}">\n`, { mode: 0o600 });
-    openInBrowser(pathToFileURL(page).href);
-    console.log(`Opening ${api.url}`);
-  },
   connect: async () => {
     if (!arg) throw new Error(`Name the app to connect: ${Object.keys(CLIENTS).join(", ")}, or any other name.`);
     const m = mem();
@@ -149,7 +127,6 @@ const commands: Record<string, () => Promise<void>> = {
   },
   demo: async () => {
     await demo(await ownerApi(mem()));
-    console.log("\nRun `mordant open` to walk through this mind in the browser.");
   },
   project: async () => {
     const say = (line: string) => console.log(line);

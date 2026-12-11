@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Generated from design/tokens.json by scripts/design-tokens.mjs. Do not edit. -->
-<resources>
-    <color name="mordant_experience">#A23B2A</color>
-    <color name="mordant_knowledge">#2F4A7A</color>
-    <color name="mordant_capability">#85741A</color>
-    <color name="mordant_self">#6D3B6E</color>
-    <color name="mordant_future">#2F6F63</color>
-</resources>

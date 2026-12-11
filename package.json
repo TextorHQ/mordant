@@ -32,8 +32,7 @@
     "eval:memory-file": "tsx evals/memory-file/cli.ts",
     "prime:schema": "tsx evals/prime-check/schema.ts",
     "prime:check": "tsx evals/prime-check/cli.ts",
-    "prime:setup-mordant": "tsx evals/prime-check/setup-mordant.ts",
-    "design": "node scripts/design-tokens.mjs && node scripts/logo.mjs"
+    "prime:setup-mordant": "tsx evals/prime-check/setup-mordant.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.18.0",
@@ -48,7 +47,6 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@textorhq/loom": "github:TextorHQ/loom#b7cc27867f2bdf90b3956125ae9f4dcdb73de4e3",
     "@types/node": "26.6.11",
     "@types/pg": "8.23.1",
     "tsx": "4.23.15",

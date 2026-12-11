@@ -28,12 +28,6 @@ describe("self-hosted HTTP API", () => {
   let agentToken = "";
   let privateChannel = "";
 
-  it("has no password-free sign-in without a code from a signed-in person", async () => {
-    expect((await call("GET", "/v1/meta")).body.local).toBe(false);
-    expect((await call("POST", "/v1/auth/handoff/redeem", undefined, { code: "mdt_code_guess" })).status).toBe(401);
-    expect((await call("POST", "/v1/auth/handoff", undefined, {})).status).toBe(401);
-  });
-
   it("lets the first user sign up, then closes sign-up", async () => {
     expect((await call("GET", "/v1/meta")).body).toMatchObject({ mode: "self_hosted", signup_open: true });
     const r = await call("POST", "/v1/auth/signup", undefined, { email: "owen@example.com", password: "a long enough password", name: "Owen" });
@@ -122,21 +116,6 @@ describe("self-hosted HTTP API", () => {
     const grants = await call("GET", "/v1/grants", session);
     expect((await call("DELETE", `/v1/grants/${grants.body[0].id}`, session)).status).toBe(204);
     expect((await call("POST", "/v1/recall", agentToken, { query: "" })).status).toBe(401);
-  });
-
-  it("serves the web app and every file it loads", async () => {
-    const res = await app.request("/");
-    expect(res.status).toBe(200);
-    const html = await res.text();
-    expect(html).toContain("<title>Mordant</title>");
-    const wanted = new Map([["/app.css", "text/css"], ["/favicon.svg", "image/svg+xml"]]);
-    for (const m of ["app", "ui", "ramble", "mind", "settings"]) wanted.set(`/${m}.js`, "text/javascript");
-    for (const [path, type] of wanted) {
-      const asset = await app.request(path);
-      expect(asset.status, path).toBe(200);
-      expect(asset.headers.get("content-type"), path).toContain(type);
-    }
-    expect((await app.request("/../../package.json")).status).toBe(404);
   });
 });
 

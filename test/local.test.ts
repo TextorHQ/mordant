@@ -68,20 +68,6 @@ describe("a local copy", () => {
     expect((await (await ownerApi(me)).get<{ role: string }>("/v1/me")).role).toBe("owner");
   });
 
-  it("signs the browser in with a code that works once", async () => {
-    const api = await ownerApi(me);
-    const { code } = await api.send<{ code: string }>("/v1/auth/handoff", {});
-    const redeem = (c: string) =>
-      fetch(`${url}/v1/auth/handoff/redeem`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: c }) });
-    const first = await redeem(code);
-    const { token } = (await first.json()) as { token: string };
-    expect((await fetch(`${url}/v1/me`, { headers: { authorization: `Bearer ${token}` } })).status).toBe(200);
-    expect((await redeem(code)).status).toBe(401);
-    expect((await redeem("mdt_code_guess")).status).toBe(401);
-    // Asking for a code takes the owner's session.
-    expect((await fetch(`${url}/v1/auth/handoff`, { method: "POST" })).status).toBe(401);
-  });
-
   it("answers only when addressed as this machine", async () => {
     const status = (host: string) =>
       new Promise<number>((resolve, reject) => {

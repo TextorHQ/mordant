@@ -54,34 +54,8 @@ const Env = z.object({
    * tenant to an organization on a server that serves many. Never read at an ordinary sign-in.
    */
   OIDC_ADMIN_CLAIM: z.string().min(1).default("org_admin"),
-  /**
-   * Pages that may show Mordant's /embed in a frame, as origins (scheme://host[:port]), comma-separated. With none
-   * set, nothing may frame it.
-   */
-  MORDANT_EMBED_ORIGINS: z.string().default("").transform(embedOrigins),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
 });
-
-/** Parses a list of origins. Each is scheme://host[:port] with no path and no wildcard, or the whole value is refused. */
-export function embedOrigins(list: string, ctx: z.RefinementCtx): string[] {
-  const out: string[] = [];
-  for (const raw of list.split(",").map((s) => s.trim()).filter(Boolean)) {
-    const origin = (() => {
-      try {
-        const u = new URL(raw);
-        return ["http:", "https:"].includes(u.protocol) && u.origin === raw && !raw.includes("*") ? u.origin : null;
-      } catch {
-        return null;
-      }
-    })();
-    if (!origin) {
-      ctx.addIssue({ code: "custom", message: `"${raw}" is not an origin. Write it as scheme://host or scheme://host:port, with no path and no wildcard` });
-      return z.NEVER;
-    }
-    if (!out.includes(origin)) out.push(origin);
-  }
-  return out;
-}
 
 export type Config = {
   port: number;
@@ -93,8 +67,6 @@ export type Config = {
   trustProxy: number;
   thinkerModel: string | undefined;
   mediaMaxBytes: number;
-  /** The pages that may frame /embed. Empty means none. */
-  embedOrigins: string[];
   /** Present on a copy that serves one person on their own machine. */
   local: { idleMinutes: number; bootstrapSecret: string | undefined } | undefined;
   /** Present when sign-in through an outside provider is on. */
@@ -134,7 +106,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     trustProxy: e.TRUST_PROXY,
     thinkerModel: e.MORDANT_THINKER_MODEL,
     mediaMaxBytes: e.MORDANT_MEDIA_MAX_MB * 1024 * 1024,
-    embedOrigins: e.MORDANT_EMBED_ORIGINS,
     local: e.MORDANT_LOCAL ? { idleMinutes: e.MORDANT_IDLE_MINUTES, bootstrapSecret: e.MORDANT_BOOTSTRAP_SECRET } : undefined,
     oidc,
     stripe,

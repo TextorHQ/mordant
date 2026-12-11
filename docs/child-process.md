@@ -2,7 +2,7 @@
 
 An app can start its own Mordant for one owner, with no account step, and talk to it as that owner. Millhand does this. The app owns the process: Mordant starts with the app and stops with it.
 
-This is local mode (see [Try it on your machine](local.md)) with four settings for a parent: its own data folder and port, a ready line, a secret for the owner's session, and the pages allowed to frame it.
+This is local mode (see [Try it on your machine](local.md)) with three settings for a parent: its own data folder and port, a ready line, and a secret for the owner's session.
 
 ## Start
 
@@ -14,7 +14,6 @@ Run `mordant serve` as a foreground child. Do not detach it. It binds to `127.0.
 | `MORDANT_PORT` | A port, or `0` to take a free one. |
 | `MORDANT_IDLE_MINUTES` | `0`, so it never stops by itself. |
 | `MORDANT_BOOTSTRAP_SECRET` | A random secret of 32 characters or more, new for each run. See below. |
-| `MORDANT_EMBED_ORIGINS` | The origins that may frame `/embed`, such as `http://127.0.0.1:5173`. See [embedding](embed.md). |
 
 From source use `node dist/cli.js serve`. With the package installed, `mordant serve`. Pass the variables in the child's environment, never in its arguments.
 
@@ -55,7 +54,6 @@ It is the person's own session, the same as a sign-in. From it:
 - `GET /v1/me` says who you are.
 - `GET /v1/channels` lists channels. The one with `kind: "owner_only"` is the owner's private one.
 - `POST /v1/principals` with `{"kind":"agent","display_name":"my-app"}` makes an agent, and `POST /v1/grants` with `{"agent_id":"…","default_channel_id":"<private channel>"}` issues its grant. The answer has the agent's token, shown once. The default grant may recall and remember, not forget.
-- `POST /v1/auth/handoff` gives a code for a frame. See [embedding](embed.md).
 
 ## Stop
 

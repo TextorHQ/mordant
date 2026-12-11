@@ -43,7 +43,7 @@ async function held(home: string): Promise<boolean> {
  * server must never open it. Returns the record written, or null when a live server already holds the folder.
  */
 async function claim(home: string): Promise<Run | null> {
-  const mine: Run = { pid: process.pid, id: randomBytes(16).toString("hex") };
+  const mine: Run = { pid: process.pid, id: randomBytes(16).toString("hex"), version: VERSION };
   const take = () => {
     try {
       writeRecord(home, "run", mine, { fresh: true });

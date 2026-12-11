@@ -39,11 +39,11 @@ A check that needs an optional field is reported as skipped when the field is le
 
 ### On Mordant
 
-`npm run prime:setup-mordant` makes all of it through Mordant's own API and prints the file. It needs an owner's or admin's session token:
+`npm run prime:setup-mordant` makes all of it through Mordant's own API and prints the file. It needs the owner's session token. A local copy trades its owner secret for one at `POST /v1/auth/bootstrap`. The secret is in `owner.json` in the memory's data folder, or is the `MORDANT_BOOTSTRAP_SECRET` the server was started with:
 
 ```sh
-SESSION=$(curl -s -X POST "$URL/v1/auth/login" -H 'content-type: application/json' \
-  -d '{"email":"you@example.com","password":"…"}' | jq -r .token)
+SESSION=$(curl -s -X POST "$URL/v1/auth/bootstrap" -H 'content-type: application/json' \
+  -d "{\"secret\":\"$SECRET\"}" | jq -r .token)
 npm run prime:setup-mordant -- --url "$URL" --session "$SESSION" > prime-check.json
 npm run prime:check -- --config prime-check.json
 ```

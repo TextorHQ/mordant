@@ -3,8 +3,9 @@ import { join, relative } from "node:path";
 import { expect, it } from "vitest";
 
 /**
- * The recall policy is the SQL in `admitted()`. A select on memory_record anywhere else is a second policy.
+ * The recall policy is the SQL in `admitted()`. Any mention of memory_record anywhere else is a second policy.
  * A file belongs here only if it reads memory_record for a reason that is not "which memories may this reader see".
+ * The check is the bare token, so a comma join, a schema prefix and a quoted name are all caught.
  */
 const MAY_SELECT_MEMORY_RECORD = new Set([
   "src/services/memory.ts",
@@ -12,31 +13,99 @@ const MAY_SELECT_MEMORY_RECORD = new Set([
   "src/services/dreaming.ts",
 ]);
 
-const SELECTS_MEMORY_RECORD = /\b(from|join)\s+memory_record\b/i;
+const MENTIONS_MEMORY_RECORD = /\bmemory_record\b/i;
+
+// A view or function body that reads memory_record is a recall path the source scan cannot see.
+const DEFINES_VIEW_OR_FUNCTION =
+  /\bcreate\s+(?:or\s+replace\s+)?(?:(?:temp|temporary|recursive|materialized)\s+)*(?:view|function)\b/gi;
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const path = join(dir, e.name);
-    return e.isDirectory() ? sourceFiles(path) : e.name.endsWith(".ts") ? [path] : [];
+    return e.isDirectory()
+      ? sourceFiles(path)
+      : e.name.endsWith(".ts")
+        ? [path]
+        : [];
   });
 }
 
-/** Returns the files that select from memory_record and are not allowed to. */
+/** Returns the files that mention memory_record and are not allowed to. */
 function offenders(root: string, allowed: ReadonlySet<string>): string[] {
   return sourceFiles(join(root, "src"))
     .map((f) => relative(root, f))
-    .filter((f) => !allowed.has(f) && SELECTS_MEMORY_RECORD.test(readFileSync(join(root, f), "utf8")));
+    .filter(
+      (f) =>
+        !allowed.has(f) &&
+        MENTIONS_MEMORY_RECORD.test(readFileSync(join(root, f), "utf8")),
+    );
 }
 
-it("selects from memory_record only in the files that own the recall policy", () => {
+it("mentions memory_record only in the files that own the recall policy", () => {
   const bad = offenders(process.cwd(), MAY_SELECT_MEMORY_RECORD);
   expect(
     bad,
-    `${bad.join(", ")} selects from memory_record. Read memories through Memories.admitted() in src/services/memory.ts, or add the file to MAY_SELECT_MEMORY_RECORD with the reason it never decides what a reader may see.`,
+    `${bad.join(", ")} mentions memory_record. Read memories through Memories.admitted() in src/services/memory.ts, or add the file to MAY_SELECT_MEMORY_RECORD with the reason it never decides what a reader may see.`,
   ).toEqual([]);
 });
 
 it("keeps every allowlisted file real, so the list cannot drift", () => {
-  const stale = [...MAY_SELECT_MEMORY_RECORD].filter((f) => !SELECTS_MEMORY_RECORD.test(readFileSync(f, "utf8")));
+  const stale = [...MAY_SELECT_MEMORY_RECORD].filter(
+    (f) => !MENTIONS_MEMORY_RECORD.test(readFileSync(f, "utf8")),
+  );
   expect(stale).toEqual([]);
+});
+
+/** Returns the view and function definitions in `sql` that mention memory_record. */
+function viewsAndFunctionsReadingMemoryRecord(sql: string): string[] {
+  const starts = [...sql.matchAll(DEFINES_VIEW_OR_FUNCTION)].map(
+    (m) => m.index,
+  );
+  return starts
+    .map((start) => {
+      const rest = sql.slice(start + 1);
+      const next = rest.search(/^\s*(?:create|alter|drop)\b/im);
+      return sql.slice(start, next === -1 ? undefined : start + 1 + next);
+    })
+    .filter((definition) => MENTIONS_MEMORY_RECORD.test(definition));
+}
+
+it("never creates a view or function that reads memory_record", () => {
+  const dir = join(process.cwd(), "src/db/migrations");
+  const bad = readdirSync(dir)
+    .filter((f) => f.endsWith(".sql"))
+    .filter(
+      (f) =>
+        viewsAndFunctionsReadingMemoryRecord(readFileSync(join(dir, f), "utf8"))
+          .length > 0,
+    );
+  expect(
+    bad,
+    `${bad.join(", ")} defines a view or function that reads memory_record. That is a recall policy outside Memories.admitted().`,
+  ).toEqual([]);
+});
+
+it("catches each way of writing memory_record that a from/join pattern missed", () => {
+  for (const text of [
+    "from memory_fact f, memory_record m",
+    "from public.memory_record",
+    'from "memory_record"',
+  ]) {
+    expect(MENTIONS_MEMORY_RECORD.test(text), text).toBe(true);
+  }
+  expect(
+    viewsAndFunctionsReadingMemoryRecord(
+      "create view v as select * from memory_record;\ncreate table t (a int);",
+    ),
+  ).toHaveLength(1);
+  expect(
+    viewsAndFunctionsReadingMemoryRecord(
+      "create function f() returns int as $$ select count(*) from public.memory_record $$ language sql;",
+    ),
+  ).toHaveLength(1);
+  expect(
+    viewsAndFunctionsReadingMemoryRecord(
+      "create view v as select 1;\ncreate table t as select * from memory_record;",
+    ),
+  ).toEqual([]);
 });

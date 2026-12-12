@@ -9,7 +9,7 @@ import { expect, it } from "vitest";
  */
 const MAY_SELECT_MEMORY_RECORD = new Set([
   "src/access/admitted.ts",
-  // The expand readers (traces, cues, associations, authors, skills) and the writes. Each reads by ids that admitted() minted.
+  // The expand readers (traces, cues, associations, authors, skills, files) and the writes. An agent's reads use ids admitted() minted; mindItem and mindMedia use ownerAdmitted() after VISIBLE_TO_PERSON until PR 6.
   "src/services/memory.ts",
   // Joins memory_record to find a file's owner and state. It never returns a memory's content.
   "src/services/dreaming.ts",
@@ -131,6 +131,14 @@ it("mints AdmittedId only in src/access/admitted.ts", () => {
     bad,
     `${bad.join(", ")} casts to AdmittedId or Admitted. Only ${ADMITTED_FILE} mints one. Get the id from admitted(), then pass it on.`,
   ).toEqual([]);
+});
+
+it("lets only src/services/memory.ts use ownerAdmitted, the owner's temporary mint", () => {
+  const root = process.cwd();
+  const bad = sourceFiles(join(root, "src"))
+    .map((f) => relative(root, f))
+    .filter((f) => f !== ADMITTED_FILE && f !== "src/services/memory.ts" && /\bownerAdmitted\b/.test(readFileSync(join(root, f), "utf8")));
+  expect(bad, `${bad.join(", ")} uses ownerAdmitted. Only the owner's own view may, until PR 6 deletes it.`).toEqual([]);
 });
 
 it("catches each way of minting an AdmittedId and lets annotations through", () => {

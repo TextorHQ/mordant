@@ -465,7 +465,7 @@ export class Memories {
   }
 
   /** The row of one file trace of one memory. The caller has already shown that the memory may be seen. */
-  private async fileOf(q: Queryable, tenantId: string, memoryId: string, traceId: string): Promise<Media> {
+  private async fileOf(q: Queryable, tenantId: string, memoryId: AdmittedId, traceId: string): Promise<Media> {
     const [t] = await q.query<{ media: MediaInfo | null }>(
       "select media from memory_trace where tenant_id = $1 and memory_id = $2 and id = $3", [tenantId, memoryId, traceId]);
     const data = t?.media ? await this.store.get(tenantId, traceId) : null;
@@ -487,7 +487,7 @@ export class Memories {
       const reader: Reader = { via: "channel", caller, channel };
       const items = await admitted(q, reader, { query: "", ids: [input.memory_id], kinds: WORLD_KINDS, limit: 1 });
       if (!items.length) throw new NotFound();
-      const file = await this.fileOf(q, caller.tenantId, input.memory_id, input.trace_id);
+      const file = await this.fileOf(q, caller.tenantId, items[0]!.id, input.trace_id);
       await opened(q, { tenantId: caller.tenantId, memoryId: input.memory_id, traceId: input.trace_id, actorId: caller.actorId });
       await logDecision(q, reader, "(file)", items, { trace_id: input.trace_id, sha256: file.sha256 });
       return file;
@@ -503,7 +503,7 @@ export class Memories {
         [person.tenantId, person.id, memoryId],
       );
       if (!seen) throw new NotFound();
-      const file = await this.fileOf(q, person.tenantId, memoryId, traceId);
+      const file = await this.fileOf(q, person.tenantId, ownerAdmitted(seen.id), traceId);
       await opened(q, { tenantId: person.tenantId, memoryId, traceId, actorId: person.id });
       return file;
     });

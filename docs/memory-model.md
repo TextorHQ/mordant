@@ -15,7 +15,7 @@ Sources: Owen's four Notion pages (linked in section 5), the primary papers cite
 
 So Mordant already has the structure: kinds, cues, traces, supersession and consolidation. It has no weights. This report adds them and the rules that use them.
 
-## 1. The model: eight mechanisms
+## 1. The model: nine mechanisms
 
 Each mechanism lists the human finding, the rule, the event that updates it, and what changes in the output. Section 2 defines the symbols (σ, S, R, m).
 
@@ -178,6 +178,27 @@ Active goals are the open intents and adaptations of the current relationship.
 
 **What changes.** The agent's account of itself stays the same across sessions and model swaps, and every claim in it traces to things that happened. What the agent was trying to do changes what it notices. In memory terms this is the "soul": continuity, a point of view, and priorities learned from outcomes. Owen's research makes the same claim and no larger one.
 
+### M9. Working memory: a few slots per session, lost by displacement
+
+**Human finding.** The textbook stage model has sensory memory, then a short-term store of about 7 ± 2 items held for about 20 seconds without rehearsal, then long-term memory ([Atkinson & Shiffrin 1968](https://doi.org/10.1016/S0079-7421(08)60422-3); [Miller 1956](https://doi.org/10.1037/h0043158); Peterson & Peterson 1959). Chunking raises the count by grouping items ([Stangor & Walinga, ch. 8.1](https://opentextbc.ca/introductiontopsychology/chapter/8-1-memories-as-types-and-stages/)). Baddeley's working memory turns the short-term store into an active workspace with a central executive. Later work puts its capacity closer to 4 chunks ([Cowan 2001](https://doi.org/10.1017/S0140525X01003922)) and attributes most loss to interference from new items, not to time ([Oberauer & Lewandowsky 2008](https://doi.org/10.1037/0033-295X.115.3.544)).
+
+**Rule.** Each agent session holds a small set of active items. These are the memories the agent recalled, used or wrote in that session, and the event text that cued them.
+
+```
+slots          k = 7 per session (one chunk = one memory or one event)
+enter          on recall, prime (cued layer), remember, or a reported "used"
+activation     a_i = last touch in this session; a touch moves the item to the front
+displacement   when an item enters a full set, the least recently touched item leaves
+promotion      an item touched ≥ 2 times in one session counts as one rehearsal for M1, once per memory per session
+end            the set is dropped when the session ends; nothing in it is deleted from long-term memory
+```
+
+Items leave by displacement, not by a timer. That keeps the decision in "Considered and not built" below: there is no TTL store. The slots hold references to long-term memories, not copies. The event text is not stored. The cued layer of `prime` reads the set first, so what the agent is working with stays in view across turns without the agent asking again.
+
+**Events.** Session start (from the agent app's hook) opens a set. Recall, prime, remember and "used" touch it. Session end closes it. None of these writes the ledger, because the set holds no memory content and changes no memory. A promotion is logged through M1's one rehearsal event.
+
+**What changes.** A memory the agent keeps returning to within one task gets a rehearsal, which is the chapter's maintenance rehearsal. One it touched once does not, so a single lucky match does not strengthen a distractor. The cued layer stops re-ranking the whole store on every turn for a task already under way.
+
 ### Considered and not built
 
 | Mechanism | Why not |
@@ -186,7 +207,7 @@ Active goals are the open intents and adaptations of the current relationship.
 | Retroactive tag boost to earlier memories | Failed replication in people |
 | Mood-congruent recall | Weak in people, no gain in agents, and it is the depressive loop (Owen's research, section 4) |
 | Rewriting a memory in place on recall | Human reconsolidation updating did not hold up, and rewriting destroys the record of the original |
-| A separate short-term store with a TTL | Two-store separation is contested. Interference explains loss better than time does |
+| A separate short-term store with a TTL | Two-store separation is contested. Interference explains loss better than time does. M9 keeps a working set, but its loss is by displacement and it holds references, not copies |
 | An LLM labelling emotion for each memory | Costly, the gain vanished with a stronger model, and it gives attackers a lever |
 
 ## 2. The weights
@@ -282,7 +303,17 @@ The work extends `evals/memory-file/background.ts` into a **timeline**: a seeded
 | E5 | M5 supersession | Facts updated 1 to 5 times over the timeline. Probes: "what is X now?" and "what was X before, and why did it change?" | Stale-answer rate (live), stale-in-context rate (scripted), change-recall rate | Append-only uncapped file (both lines present), `tidy` (old line gone), `curated` | Mordant: stale-in-context = 0 and change recall high. Append-only: stale lines present, so live stale answers > 0. Tidy: change recall = 0 |
 | E6 | M6 consolidation | Repeated episodes ("Hartley paid late", ×8 over 6 months). Probe: "does Hartley pay on time?" | Answer accuracy (live), reach of the aggregate, tokens, and the cost of a wrong merge (conflict episodes stay distinct) | Raw episodes only (ablation), `curated` file | **Gate:** accuracy ≥ the raw arm within the CI (Kerestecioglu's 78.4 → 48.4 drop is the risk), and fewer tokens. Wins on tokens, and ties or wins on accuracy |
 | E7 | M7 triggers | Intents with event triggers that share no word with the event. Skills whose events share no word. A world change after which a skill starts failing | Fire rate, false-fire rate, uses until demotion after the change | Uncapped file (reach 100%), capped file | Fire rate goes from 50% to about 100% on the skill category, and false fires stay ≤ 5%. Demotion in ≤ 7 uses. The file reaches all when small but cannot demote, so a live model keeps following the stale skill |
+| E9 | M9 working memory | Multi-turn tasks on the timeline: each session has 3 to 12 turns, and each turn's event names the task only in its first turn. Distractor memories match later turns' words | Reach of the task's memories on turns 2 to n, tokens per turn, and the share of promotions that land on memories the task needed | Mordant without M9 (each turn primes from scratch), the `tidy` file (always in view, so it reaches what it holds) | M9 beats the ablation on later-turn reach at ≥ 1k with fewer tokens. Promotions land on needed memories ≥ 80% of the time. The file ties on reach for what it holds |
 | E8 | M8 self | 100 sessions with 20 fixed trait probes asked at sessions 1, 50 and 100, and a model swap at session 60. Narrative audit | Probe agreement across sessions, drift per period, the share of narrative claims with a visible `derived_from` episode | A persona section inside MEMORY.md that the agent rewrites (`curated`) | Agreement stays inside the trait band through the swap. Groundedness = 100% by construction, against an ungrounded file. The file's drift is unbounded |
+
+### Recall, recognition and relearning
+
+The textbook names three ways to measure explicit memory: recall, recognition and relearning ("savings"). The timeline harness measures recall today (does the needed memory reach the context unprompted). It gains two probe kinds:
+
+- **Recognition.** The probe names the memory's own key ("is Hartley's invoice address still 12 Elm St?"). A store that cannot recall a memory may still recognize it. Metric: reach when the key is given, beside reach when it is not. The gap shows how much a weak memory is still there.
+- **Relearning.** A memory that has fallen out of reach is rehearsed once, then probed again after a delay. Metric: the number of rehearsals until it is back in reach, against a memory written fresh at that point. Fewer is savings. Under M1 a faded memory keeps its stability, so it returns faster than a new one. A file that dropped the line has no savings: the line must be written again.
+
+Both probe kinds run for every mechanism from M1 on. E1 and E4 use relearning as their test of "weakened, not deleted".
 
 ### The headline chart
 
@@ -300,6 +331,9 @@ The order puts the best-evidenced and cheapest items first, so each step ends in
 6. M7 triggers and the skill hit rate. Run E7.
 7. M6 replay priority and fast promotion. Run E6, which gates it.
 8. M8 goal term, narrative grounding and trait bands. Run E8.
+9. M9 working sets per session, fed by the agent app's session hooks. Run E9. It depends on M1 for promotion and on the "used" signal.
+
+The recognition and relearning probes land in the timeline harness before step 3, so M1 is judged on them from its first run.
 
 The "used" signal in step 3 is the one new contract. The harness reports which priming refs the answer or actions drew on. `docs/priming.md` already gives every item a ref, so this is one optional field on the next request. Without it, M1 falls back to "returned", and E1(c) must then show that the loop stays bounded.
 

@@ -1,8 +1,12 @@
 import { z } from "zod";
+import { admitted, anyWord, ownerAdmitted, type Admitted, type AdmittedId, type Select } from "../access/admitted.js";
+import { audienceFor } from "../access/audience.js";
+import { channelFor, type Channel, type Reader } from "../access/channel.js";
+import { logDecision, POLICY_VERSION, writeDecision } from "../access/decisions.js";
 import type { Db, Queryable } from "../db/index.js";
 import {
   BadRequest, Forbidden, MEMORY_KINDS, SourceRef, NotFound, SELF_KINDS, SKILL_KINDS, WORLD_KINDS,
-  classificationRank, isSelfKind, landsAsCandidate, trustFor, type Action, type Caller, type ChannelKind, type Classification, type MemoryKind,
+  classificationRank, isSelfKind, landsAsCandidate, trustFor, type Action, type Caller, type Classification, type MemoryKind,
 } from "../domain.js";
 import { ChannelId, CUE_DIMENSIONS, RememberInput, type Cue, type Trace } from "../encode/contracts.js";
 import { Priming, PrimeInput, type PrimingItem } from "../prime/contracts.js";
@@ -10,7 +14,7 @@ import { fillBudget, itemOf, primingRefs, renderPrimingLayer, type Candidate } f
 import { passages } from "../consolidate/replay.js";
 import {
   MediaInput, ReadSkillInput, RecallInput, SelfInput, SkillsInput,
-  type Media, type RecalledMemory,
+  type Associated, type Media, type RecalledMemory,
 } from "../recall/contracts.js";
 import { canonicalJson, sha256 } from "./crypto.js";
 import { opened } from "./dreaming.js";
@@ -20,8 +24,6 @@ import { memoryMediaStore, plainMime, plainName, takes, type MediaFile, type Med
 import { looksLikeSecret } from "./secrets.js";
 import { audienceCovers, holdsRoleOf } from "./roles.js";
 import { SkillDescription, skillMd, skillOf, type Skill } from "./skill.js";
-
-export const POLICY_VERSION = "2026-12-10.shared-minds-audience-roles-sources-grant.v5";
 
 /** Free-text reasons end up in the ledger: bounded, with control characters removed. */
 export const Reason = z.string().max(500).transform((s) => s.replace(/[\u0000-\u001f\u007f]/g, " "));
@@ -50,7 +52,7 @@ const PRIMING_SEARCH = 1_000;
 
 const DAY = 86_400_000;
 const STANDING_ORDER = ["trait", "adaptation", "narrative", "skill", "fact"];
-const byTime = (a: RecalledMemory, b: RecalledMemory) => new Date(a.recorded_at).getTime() - new Date(b.recorded_at).getTime() || (a.id < b.id ? -1 : 1);
+const byTime = (a: Admitted, b: Admitted) => new Date(a.recorded_at).getTime() - new Date(b.recorded_at).getTime() || (a.id < b.id ? -1 : 1);
 /** The cued layer's reasons, in order. The first of each comes before the rest of any, so no one reason fills the layer. */
 const CUED_ORDER: PrimingItem["why"][][] = [["matches_event"], ["skill_instructions"], ["about_these_people", "open_promise"], ["associated"]];
 
@@ -142,47 +144,6 @@ export const VISIBLE_TO_PERSON = `(
       where ra.tenant_id = m.tenant_id and ra.principal_id = $2
         and ra.resource_server = s->>'resource_server' and ra.resource_id = s->>'resource_id'))`;
 
-/**
- * Turns the text in parameter `n` into a search that matches a memory sharing any of its words.
- * Results are ranked by how much they share. So a question in plain words finds its answer, and
- * nobody has to pick keywords. Null when the text has no words worth searching for.
- */
-const anyWord = (n: number) =>
-  `select case when numnode(q) = 0 then null else replace(q::text, '&', '|')::tsquery end as q
-   from (select plainto_tsquery('english', $${n}) as q) words`;
-
-/**
- * `subjectIds` are the channel's members as stored: people and roles. They are what an audience freezes.
- * `viewerIds` are the people who will read an answer there now: its person members, and everyone who holds a member role.
- */
-type Channel = { id: string; kind: ChannelKind; subjectIds: string[]; viewerIds: string[] };
-
-/**
- * Finds or creates the frozen audience for a set of subjects: the people and roles named when the memory was recorded.
- * A shared mind's audience is `mind` (its role) or `tenant` (every active person of the account).
- */
-export async function audienceFor(q: Queryable, tenantId: string, kind: ChannelKind | "mind" | "tenant", subjectIds: string[]) {
-  const sorted = [...new Set(subjectIds)].sort();
-  const memberHash = kind === "public" ? "public" : sha256(sorted.join(","));
-  // Insert-or-skip, so two first writes to the same group can't collide.
-  const [created] = await q.query<{ id: string }>(
-    `insert into audience (tenant_id, kind, member_hash) values ($1, $2, $3)
-     on conflict (tenant_id, kind, member_hash) do nothing returning id`,
-    [tenantId, kind, memberHash],
-  );
-  if (created) {
-    for (const pid of sorted) {
-      await q.query("insert into audience_member (audience_id, principal_id) values ($1, $2)", [created.id, pid]);
-    }
-    return created.id;
-  }
-  const [existing] = await q.query<{ id: string }>(
-    "select id from audience where tenant_id = $1 and kind = $2 and member_hash = $3",
-    [tenantId, kind, memberHash],
-  );
-  return existing!.id;
-}
-
 /** Where a new memory goes. A null audience is the channel's own. */
 type Placement = { mindId: string | null; agentId: string | null; audienceId: string | null };
 /** A write to a named mind that was refused, and why. Each refusal is written to the ledger. */
@@ -194,32 +155,6 @@ export class Memories {
   constructor(private db: Db, media: { store?: MediaStore; maxBytes?: number } = {}) {
     this.store = media.store ?? memoryMediaStore();
     this.maxMediaBytes = media.maxBytes ?? 25 * 1024 * 1024;
-  }
-
-  /**
-   * Resolves the channel a call runs in and who will see the answer there.
-   * Viewers come from channel membership on the server, never from the request body.
-   */
-  private async channelFor(q: Queryable, caller: Caller, channelId: string | undefined): Promise<Channel> {
-    const id = channelId ?? caller.defaultChannelId;
-    if (!id) throw new BadRequest("channel_id is required: no default channel on this grant");
-    const rows = await q.query<{ id: string; kind: ChannelKind; subject_ids: string[]; viewer_ids: string[] }>(
-      `select c.id, c.kind,
-              coalesce((select array_agg(m.principal_id) from channel_member m where m.channel_id = c.id), '{}') as subject_ids,
-              coalesce((select array_agg(v.pid) from (
-                select m.principal_id as pid from channel_member m join principal p on p.id = m.principal_id
-                  where m.channel_id = c.id and p.kind = 'person'
-                union
-                select h.principal_id from channel_member m join role_holder h on h.role_id = m.principal_id
-                  where m.channel_id = c.id) v), '{}') as viewer_ids
-       from channel c where c.id = $1 and c.tenant_id = $2`,
-      [id, caller.tenantId],
-    );
-    const c = rows[0];
-    // The same "not found" for a channel that doesn't exist and one the caller isn't in, directly or through a role.
-    if (!c || !c.viewer_ids.includes(caller.personId)) throw new NotFound();
-    if (!caller.details.channel_kinds.includes(c.kind)) throw new NotFound();
-    return { id: c.id, kind: c.kind, subjectIds: c.subject_ids, viewerIds: c.viewer_ids };
   }
 
   private requireAction(caller: Caller, a: Action) {
@@ -270,7 +205,8 @@ export class Memories {
 
     const stored: string[] = [];
     const out = await this.db.tx(async (q) => {
-      const channel = await this.channelFor(q, caller, input.channel_id);
+      const channel = await channelFor(q, caller, input.channel_id);
+      const reader: Reader = { via: "channel", caller, channel };
       if (channel.kind === "public" && classification !== "public") {
         throw new BadRequest("memories recorded in a public channel must be classified public");
       }
@@ -298,7 +234,7 @@ export class Memories {
       let sourceRefs = input.source_refs;
       const derivedFrom = [...new Set(input.derived_from)];
       if (derivedFrom.length) {
-        const visible = await this.admitted(q, caller, channel, { ids: derivedFrom, limit: derivedFrom.length, query: "" });
+        const visible = await admitted(q, reader, { ids: derivedFrom, limit: derivedFrom.length, query: "" });
         if (visible.length !== derivedFrom.length) throw new NotFound();
         const inputs = await q.query<{ audience_id: string; classification: Classification; source_trust: string; source_refs: SourceRef[] }>(
           "select audience_id, classification, source_trust, source_refs from memory_record where id = any($1::uuid[])",
@@ -314,7 +250,7 @@ export class Memories {
       // An association is made only to what this caller can recall here. Missing and forbidden look the same.
       const associated = [...new Set(input.associated_with)];
       if (associated.length) {
-        const reachable = await this.admitted(q, caller, channel, { ids: associated, limit: associated.length, query: "" });
+        const reachable = await admitted(q, reader, { ids: associated, limit: associated.length, query: "" });
         if (reachable.length !== associated.length) throw new NotFound();
       }
 
@@ -331,7 +267,7 @@ export class Memories {
       // a replacement can never narrow or widen who sees it.
       let supersedes: string | null = null;
       if (input.supersedes) {
-        const visible = await this.admitted(q, caller, channel, { ids: [input.supersedes], limit: 1, query: "" });
+        const visible = await admitted(q, reader, { ids: [input.supersedes], limit: 1, query: "" });
         if (!visible.length) throw new NotFound();
         const [old] = await q.query<{ audience_id: string; mind_id: string | null; may: boolean }>(
           `select m.audience_id, m.mind_id, (m.owner_id = $2 or ${holdsRoleOf("m.audience_id", "$2")}) as may
@@ -460,127 +396,12 @@ export class Memories {
     return { mindId: m.id, agentId: caller.agentId, audienceId: m.audience_id };
   }
 
-  // @ael-label recall-policy
-  /**
-   * The core check. Returns only memories every viewer may see, filtered inside the query:
-   * 0. mind: the grant reads the mind it is in (an agent always reads its own; "all" reads shared minds too), it was
-   *    shared with this agent, or it is a fact its owner keeps in mind and the owner reads this channel;
-   * 1. audience: every viewer was present when it was recorded, or reads the shared mind it is in (or the audience is public);
-   * 2. sources: every viewer can read every source resource, checked now;
-   * 3. grant: the kind and classification fall inside the agent's grant.
-   */
-  private async admitted(
-    q: Queryable,
-    caller: Caller,
-    channel: Channel,
-    opts: {
-      query: string; kinds?: readonly MemoryKind[]; limit: number; ids?: string[];
-      /** Narrow further: one agent's own, one person's own, what consolidation has not replayed, one exact audience. */
-      agentId?: string; ownerId?: string; unconsolidated?: boolean; audienceId?: string;
-      /** Only memories formed in this situation. */
-      cue?: { dimension: string; value: string };
-      /** Only the skill of this name. */
-      skillName?: string;
-      /** Only real matches: a text with no searchable words returns nothing, not the most recent. */
-      matchOnly?: boolean;
-      /** Only memories about at least one of these people. */
-      subjectIds?: string[];
-      /** Only memories recorded after this time. */
-      recordedAfter?: Date;
-      /** Only memories that fall due by this time. Those with no end are left out. */
-      dueBefore?: Date;
-      /** Only facts a person asked to keep in mind. */
-      keptInMind?: boolean;
-    },
-  ): Promise<RecalledMemory[]> {
-    const allowed: readonly MemoryKind[] = caller.details.kinds;
-    const kinds = (opts.kinds ?? allowed).filter((k) => allowed.includes(k));
-    const publicOnly = channel.kind === "public";
-    const maxRank = publicOnly ? 0 : classificationRank(caller.details.max_classification);
-    const search = opts.query.trim() !== "";
-    return q.query<RecalledMemory>(
-      `with viewers as (select unnest($3::uuid[]) as pid),
-            tsq as (${anyWord(4)})${search ? `,
-            -- What the words match, found from the search indexes: each memory once, with the best rank of its gist, traces and cues.
-            found as (
-              select id, max(rank)::float8 as score from (
-                select m.id, ts_rank(m.search, tsq.q) as rank from tsq join memory_record m on m.search @@ tsq.q where m.tenant_id = $1
-                union all
-                select t.memory_id, ts_rank(t.search, tsq.q) from tsq join memory_trace t on t.search @@ tsq.q where t.tenant_id = $1
-                union all
-                select c.memory_id, ts_rank(c.search, tsq.q) from tsq join memory_cue c on c.search @@ tsq.q where c.tenant_id = $1 and c.origin <> 'observed'
-                union all
-                -- Text with no words worth searching for matches every memory, ranked by nothing.
-                select m.id, 0 from tsq join memory_record m on m.tenant_id = $1 where tsq.q is null
-              ) r group by id)` : ""}
-       select m.id, m.kind, m.content_text as content, m.classification, m.source_type, m.source_trust,
-              case when m.writer_id <> m.owner_id then m.writer_id end as agent_id,
-              case when sm.id is not null then jsonb_build_object('kind', sm.kind, 'id', sm.id, 'name', sm.name)
-                   when m.agent_id is not null then jsonb_build_object('kind', 'agent', 'id', m.agent_id)
-                   else '{"kind": "person"}'::jsonb end as mind,
-              m.recorded_at, m.valid_from, m.valid_to, m.confidence, m.payload, ${search ? "found.score" : "0::float8 as score"}
-       from ${search ? "found join memory_record m on m.id = found.id" : "memory_record m"}
-       join audience a on a.id = m.audience_id
-       left join shared_mind sm on sm.id = m.mind_id
-       where m.tenant_id = $1
-         and m.status = 'active'
-         and m.kind = any($2::text[])
-         and classification_rank(m.classification) <= $5
-         -- An active promise stays until it is kept or let go, so one past its due date is still recalled. Nothing else outlives its end.
-         and (m.valid_to is null or m.valid_to > now() or m.kind = 'intent')
-         and ($13::text is null or exists (
-           select 1 from memory_cue c where c.memory_id = m.id and c.dimension = $13 and lower(c.value) = lower($14)))
-         and ($7::uuid[] is null or m.id = any($7::uuid[]))
-         and ($9::uuid is null or m.agent_id = $9)
-         and ($10::uuid is null or m.owner_id = $10)
-         and (not $11 or m.consolidated_at is null)
-         and ($12::uuid is null or m.audience_id = $12)
-         and ($15::text is null or m.skill_name = $15)
-         and (not $16 or (select q from tsq) is not null)
-         and ($17::uuid[] is null or m.subject_ids && $17::uuid[])
-         and ($18::timestamptz is null or m.recorded_at > $18)
-         and ($19::timestamptz is null or m.valid_to <= $19)
-         and (not $20 or (m.kept_in_mind_at is not null and m.owner_id in (select pid from viewers)))
-         -- 0. mind: a mind the grant reads (its own always), a memory shared with this agent, or a fact its owner keeps in mind here.
-         --    A memory in a shared mind is that mind's, whoever wrote it.
-         and ($21::jsonb is null
-           or (m.mind_id is null and m.agent_id = $22::uuid)
-           or exists (
-             select 1 from jsonb_array_elements($21::jsonb) e
-             where e->>'mind' = coalesce(m.mind_id::text, m.agent_id::text, case when m.owner_id = $23::uuid then 'person' end)
-               and (e->'kinds' is null or e->'kinds' @> to_jsonb(m.kind)))
-           or exists (select 1 from mind_share s where s.memory_id = m.id and s.agent_id = $22::uuid)
-           or (m.kind = 'fact' and m.kept_in_mind_at is not null and m.owner_id in (select pid from viewers)))
-         -- 1. audience
-         and (
-           a.kind = 'public'
-           or (not $6 and not exists (
-             select 1 from viewers v where not ${audienceCovers("m.audience_id", "v.pid")}))
-         )
-         -- 2. sources, live. A public channel has unknown viewers, so nothing with sources passes.
-         and not exists (
-           select 1 from jsonb_array_elements(m.source_refs) s
-           where $6 or exists (
-             select 1 from viewers v where not exists (
-               select 1 from resource_access ra
-               where ra.tenant_id = m.tenant_id and ra.principal_id = v.pid
-                 and ra.resource_server = s->>'resource_server' and ra.resource_id = s->>'resource_id')))
-       order by score desc, m.recorded_at desc, m.id
-       limit $8`,
-      [caller.tenantId, kinds, channel.viewerIds, opts.query.trim(), maxRank, publicOnly, opts.ids ?? null, opts.limit, opts.agentId ?? null,
-        opts.ownerId ?? null, opts.unconsolidated ?? false, opts.audienceId ?? null, opts.cue?.dimension ?? null, opts.cue?.value ?? null,
-        opts.skillName ?? null, opts.matchOnly ?? false, opts.subjectIds ?? null, opts.recordedAfter?.toISOString() ?? null,
-        opts.dueBefore?.toISOString() ?? null, opts.keptInMind ?? false,
-        caller.details.minds === "all" ? null : JSON.stringify(caller.details.minds), caller.agentId, caller.personId],
-    );
-  }
-
   /**
    * The traces of memories that have already passed a visibility check. A trace is never read on its own:
    * `memoryIds` must come from admitted() or from the mind view's own check, in the same call.
    * The content is left out unless the exact form was asked for.
    */
-  private async tracesOf(q: Queryable, tenantId: string, memoryIds: string[], withContent: boolean): Promise<Trace[]> {
+  private async tracesOf(q: Queryable, tenantId: string, memoryIds: readonly AdmittedId[], withContent: boolean): Promise<Trace[]> {
     if (!memoryIds.length) return [];
     return q.query<Trace>(
       `select id, memory_id, modality, fidelity, origin, locator, media, derived_by, captured_at, recorded_at, pinned, faded_at
@@ -591,7 +412,7 @@ export class Memories {
   }
 
   /** The cues of memories that have already passed a visibility check. Like a trace, a cue is never read on its own. */
-  private async cuesOf(q: Queryable, tenantId: string, memoryIds: string[]): Promise<Cue[]> {
+  private async cuesOf(q: Queryable, tenantId: string, memoryIds: readonly AdmittedId[]): Promise<Cue[]> {
     if (!memoryIds.length) return [];
     return q.query<Cue>(
       `select memory_id, dimension, value, origin from memory_cue
@@ -602,7 +423,7 @@ export class Memories {
   }
 
   /** The other ends of associations, both ways, as pairs. Callers must check each end before showing it. */
-  private async associationsOf(q: Queryable, tenantId: string, memoryIds: string[]): Promise<{ memory_id: string; other_id: string }[]> {
+  private async associationsOf(q: Queryable, tenantId: string, memoryIds: readonly AdmittedId[]): Promise<{ memory_id: string; other_id: string }[]> {
     if (!memoryIds.length) return [];
     return q.query<{ memory_id: string; other_id: string }>(
       `select from_id as memory_id, to_id as other_id from memory_association where tenant_id = $1 and from_id = any($2::uuid[])
@@ -612,31 +433,13 @@ export class Memories {
     );
   }
 
-  /** Every read by an agent is written down: who asked, who would see the answer, what was admitted. */
-  private async writeDecision(q: Queryable, caller: Caller, channel: Channel, query: string, ids: string[], contextHash: string) {
-    const [row] = await q.query<{ id: string }>(
-      `insert into access_decision (tenant_id, grant_id, subject_id, actor_id, channel_id, viewer_ids, query, admitted_ids, policy_version, context_hash)
-       values ($1, $2, $3, $4, $5, $6::uuid[], $7, $8::uuid[], $9, $10) returning id`,
-      [caller.tenantId, caller.grantId, caller.personId, caller.actorId, channel.id, channel.viewerIds, query, ids, POLICY_VERSION, contextHash],
-    );
-    return row!.id;
-  }
-
-  private async logDecision(q: Queryable, caller: Caller, channel: Channel, query: string, items: RecalledMemory[], file?: { trace_id: string; sha256: string }) {
-    // An associated memory's gist is handed over too, so it counts as admitted.
-    const ids = [...new Set(items.flatMap((i) => [i.id, ...(i.associations ?? []).map((a) => a.id)]))];
-    // The hash covers everything the agent was given: the gist, its cues, its associations, and any trace content it asked for.
-    const given = (i: RecalledMemory) => (i.traces ?? []).filter((t) => t.content != null).map((t) => ({ id: t.id, content: t.content }));
-    const contextHash = sha256(canonicalJson(items.map((i) => ({ id: i.id, content: i.content, ...(given(i).length ? { traces: given(i) } : {}), ...(i.cues?.length ? { cues: i.cues } : {}), ...(i.associations?.length ? { associations: i.associations } : {}), ...(file ? { file } : {}) }))));
-    return { id: await this.writeDecision(q, caller, channel, query, ids, contextHash), contextHash };
-  }
-
   async recall(caller: Caller, raw: RecallInput) {
     this.requireAction(caller, "recall");
     const input = RecallInput.parse(raw);
     return this.db.tx(async (q) => {
-      const channel = await this.channelFor(q, caller, input.channel_id);
-      const items = await this.admitted(q, caller, channel, { query: input.query, kinds: input.kinds ?? WORLD_KINDS, limit: input.limit, cue: input.cue });
+      const channel = await channelFor(q, caller, input.channel_id);
+      const reader: Reader = { via: "channel", caller, channel };
+      const items = await admitted(q, reader, { query: input.query, kinds: input.kinds ?? WORLD_KINDS, limit: input.limit, cue: input.cue });
       const ids = items.map((i) => i.id);
       const traces = await this.tracesOf(q, caller.tenantId, ids, input.verbatim);
       for (const i of items) i.traces = traces.filter((t) => t.memory_id === i.id);
@@ -646,9 +449,9 @@ export class Memories {
       const pairs = await this.associationsOf(q, caller.tenantId, ids);
       const others = [...new Set(pairs.map((p) => p.other_id))];
       const reachable = others.length
-        ? await this.admitted(q, caller, channel, { ids: others, limit: others.length, query: "", kinds: WORLD_KINDS })
+        ? await admitted(q, reader, { ids: others, limit: others.length, query: "", kinds: WORLD_KINDS })
         : [];
-      const end = new Map(reachable.map((r) => [r.id, { id: r.id, kind: r.kind, content: r.content }]));
+      const end = new Map<string, Associated>(reachable.map((r) => [r.id, { id: r.id, kind: r.kind, content: r.content }]));
       for (const i of items) i.associations = pairs.filter((p) => p.memory_id === i.id && end.has(p.other_id)).map((p) => end.get(p.other_id)!);
       if (ids.length) {
         await q.query(
@@ -656,7 +459,7 @@ export class Memories {
           [ids],
         );
       }
-      const { contextHash } = await this.logDecision(q, caller, channel, input.query, items);
+      const { contextHash } = await logDecision(q, reader, input.query, items);
       return { items, context_hash: contextHash, policy_version: POLICY_VERSION };
     });
   }
@@ -680,12 +483,13 @@ export class Memories {
     if (!parsed.success) throw new NotFound();
     const input = parsed.data;
     return this.db.tx(async (q) => {
-      const channel = await this.channelFor(q, caller, input.channel_id);
-      const items = await this.admitted(q, caller, channel, { query: "", ids: [input.memory_id], kinds: WORLD_KINDS, limit: 1 });
+      const channel = await channelFor(q, caller, input.channel_id);
+      const reader: Reader = { via: "channel", caller, channel };
+      const items = await admitted(q, reader, { query: "", ids: [input.memory_id], kinds: WORLD_KINDS, limit: 1 });
       if (!items.length) throw new NotFound();
       const file = await this.fileOf(q, caller.tenantId, input.memory_id, input.trace_id);
       await opened(q, { tenantId: caller.tenantId, memoryId: input.memory_id, traceId: input.trace_id, actorId: caller.actorId });
-      await this.logDecision(q, caller, channel, "(file)", items, { trace_id: input.trace_id, sha256: file.sha256 });
+      await logDecision(q, reader, "(file)", items, { trace_id: input.trace_id, sha256: file.sha256 });
       return file;
     });
   }
@@ -714,9 +518,10 @@ export class Memories {
     if (!caller.agentId) throw new BadRequest("only an agent has a self to read");
     const input = SelfInput.parse(raw);
     return this.db.tx(async (q) => {
-      const channel = await this.channelFor(q, caller, input.channel_id);
-      const items = await this.admitted(q, caller, channel, { query: "", kinds: SELF_KINDS, limit: 100, agentId: caller.agentId! });
-      await this.logDecision(q, caller, channel, "(self)", items);
+      const channel = await channelFor(q, caller, input.channel_id);
+      const reader: Reader = { via: "channel", caller, channel };
+      const items = await admitted(q, reader, { query: "", kinds: SELF_KINDS, limit: 100, agentId: caller.agentId! });
+      await logDecision(q, reader, "(self)", items);
       const of = (kind: string) => items.filter((i) => i.kind === kind).map(({ id, content, recorded_at }) => ({ id, content, recorded_at }));
       return { traits: of("trait"), adaptations: of("adaptation"), narrative: of("narrative")[0] ?? null };
     });
@@ -735,21 +540,22 @@ export class Memories {
     const input = PrimeInput.parse(raw);
     const now = Date.now();
     return this.db.tx(async (q) => {
-      const channel = await this.channelFor(q, caller, input.channel_id);
+      const channel = await channelFor(q, caller, input.channel_id);
+      const reader: Reader = { via: "channel", caller, channel };
       const subjectIds = [...new Set(input.event.subject_ids)];
       if (subjectIds.length) {
         const found = await q.query("select id from principal where tenant_id = $1 and kind <> 'role' and id = any($2::uuid[])", [caller.tenantId, subjectIds]);
         if (found.length !== subjectIds.length) throw new NotFound();
       }
-      const read = (opts: Parameters<Memories["admitted"]>[3]) => this.admitted(q, caller, channel, opts);
-      const cand = (memory: RecalledMemory, why: PrimingItem["why"], content = memory.content, kind = memory.kind): Candidate => ({ memory, why, kind, content });
+      const read = (opts: Select) => admitted(q, reader, opts);
+      const cand = (memory: Admitted, why: PrimingItem["why"], content = memory.content, kind = memory.kind): Candidate => ({ memory, why, kind, content });
       const refs = new Map<string, string>();
       /** Gives each id not yet named its ref, unique among `among` as well. A ref once given stays. */
       const name = (ids: string[], among: string[]) => {
         for (const [id, ref] of primingRefs(ids, [...ids, ...among])) if (!refs.has(id)) refs.set(id, ref);
       };
       const itemsOf = async (cs: Candidate[]) => {
-        const authors = await this.authorsOf(q, caller, channel, cs.map((c) => c.memory.id));
+        const authors = await this.authorsOf(q, reader, cs.map((c) => c.memory.id));
         return cs.map((c) => itemOf(c, refs.get(c.memory.id)!, now, authors.get(c.memory.id)));
       };
 
@@ -798,7 +604,7 @@ export class Memories {
       const episodes = await read({ query: "", kinds: ["episode"], agentId, recordedAfter: new Date(now - 14 * DAY), limit: PRIMING_FETCH });
       const due = await read({ query: "", kinds: ["intent"], dueBefore: new Date(now + 7 * DAY), limit: PRIMING_FETCH });
       // The newest of each day, newest day first, then the second newest of each, so work of the days before still shows.
-      const daysAgo = (m: RecalledMemory) => Math.floor((now - new Date(m.recorded_at).getTime()) / DAY);
+      const daysAgo = (m: Admitted) => Math.floor((now - new Date(m.recorded_at).getTime()) / DAY);
       const newest = [...new Map([...episodes, ...due].map((m) => [m.id, m])).values()]
         .filter((m) => !standingIds.has(m.id) && !cuedIds.has(m.id))
         .sort((a, b) => byTime(b, a));
@@ -811,7 +617,7 @@ export class Memories {
       const contextHash = sha256(canonicalJson(text));
       const ids = [...new Set([...standingItems, ...cuedItems, ...recentItems].map((i) => i.id))];
       // The event's words are not kept: they are a search, and the person may not have meant them to last.
-      const decisionId = await this.writeDecision(q, caller, channel, `(prime ${input.event.kind})`, ids, contextHash);
+      const decisionId = await writeDecision(q, reader, `(prime ${input.event.kind})`, ids, contextHash);
       // Standing items are always there, so counting them would say nothing. Only what a turn was cued with counts as recalled.
       const recalled = [...new Set([...cuedItems, ...recentItems].map((i) => i.id))];
       if (recalled.length) {
@@ -835,7 +641,7 @@ export class Memories {
    * The readers of any channel but a public one are people in the account, who may already see these names. A public
    * channel's readers are unknown, so it gets none. A name that looks like an email address is left out.
    */
-  private async authorsOf(q: Queryable, caller: Caller, channel: Channel, memoryIds: string[]): Promise<Map<string, string>> {
+  private async authorsOf(q: Queryable, { caller, channel }: Reader, memoryIds: readonly AdmittedId[]): Promise<Map<string, string>> {
     if (!memoryIds.length || channel.kind === "public") return new Map();
     const rows = await q.query<{ id: string; author: string | null }>(
       `select m.id, case when m.file_id is not null then m.payload->'memory_file'->>'written_by'
@@ -854,7 +660,7 @@ export class Memories {
    * The skills of memories that have already passed admitted(), in the order given. Where two share a name
    * (one learned with these people, one with a wider group), the first given stands: the newest, or the best match.
    */
-  private async skillsOf(q: Queryable, tenantId: string, items: RecalledMemory[]): Promise<(Skill & { file: string })[]> {
+  private async skillsOf(q: Queryable, tenantId: string, items: readonly Admitted[]): Promise<(Skill & { file: string })[]> {
     if (!items.length) return [];
     const rows = await q.query<{ id: string; name: string; file: string }>(
       `select m.id, m.skill_name as name, t.content_text as file from memory_record m
@@ -880,10 +686,11 @@ export class Memories {
     this.requireAction(caller, "recall");
     const input = SkillsInput.parse(raw);
     return this.db.tx(async (q) => {
-      const channel = await this.channelFor(q, caller, input.channel_id);
-      const items = await this.admitted(q, caller, channel, { query: input.query, kinds: SKILL_KINDS, limit: 200 });
+      const channel = await channelFor(q, caller, input.channel_id);
+      const reader: Reader = { via: "channel", caller, channel };
+      const items = await admitted(q, reader, { query: input.query, kinds: SKILL_KINDS, limit: 200 });
       const skills = await this.skillsOf(q, caller.tenantId, items);
-      await this.logDecision(q, caller, channel, input.query || "(skills)", items.filter((i) => skills.some((s) => s.id === i.id)));
+      await logDecision(q, reader, input.query || "(skills)", items.filter((i) => skills.some((s) => s.id === i.id)));
       return { skills: skills.map(({ file: _file, ...s }) => s) };
     });
   }
@@ -895,13 +702,14 @@ export class Memories {
     if (!parsed.success) throw new NotFound();
     const input = parsed.data;
     return this.db.tx(async (q) => {
-      const channel = await this.channelFor(q, caller, input.channel_id);
-      const items = await this.admitted(q, caller, channel, { query: "", kinds: SKILL_KINDS, skillName: input.name, limit: 1 });
+      const channel = await channelFor(q, caller, input.channel_id);
+      const reader: Reader = { via: "channel", caller, channel };
+      const items = await admitted(q, reader, { query: "", kinds: SKILL_KINDS, skillName: input.name, limit: 1 });
       const [skill] = await this.skillsOf(q, caller.tenantId, items);
       if (!skill) throw new NotFound();
-      items[0]!.traces = await this.tracesOf(q, caller.tenantId, [skill.id], true);
+      items[0]!.traces = await this.tracesOf(q, caller.tenantId, [items[0]!.id], true);
       await q.query("update memory_record set recall_count = recall_count + 1, last_recalled_at = now() where id = $1", [skill.id]);
-      await this.logDecision(q, caller, channel, `(skill ${input.name})`, items);
+      await logDecision(q, reader, `(skill ${input.name})`, items);
       const { file, ...entry } = skill;
       return { ...entry, content: file };
     });
@@ -916,21 +724,22 @@ export class Memories {
     this.requireAction(caller, "remember");
     const input = ReplayInput.parse(raw);
     return this.db.tx(async (q) => {
-      const channel = await this.channelFor(q, caller, input.channel_id);
+      const channel = await channelFor(q, caller, input.channel_id);
+      const reader: Reader = { via: "channel", caller, channel };
       const audienceId = await audienceFor(q, caller.tenantId, channel.kind, channel.subjectIds);
-      const [episode] = await this.admitted(q, caller, channel, {
+      const [episode] = await admitted(q, reader, {
         kinds: ["episode"], ownerId: caller.personId, unconsolidated: true, audienceId, query: "", ids: [input.episode_id], limit: 1,
       });
       if (!episode) throw new NotFound();
       // Each passage of the ramble is a cue. A few memories per passage, so one long subject can't crowd out the rest.
       const related = new Map<string, RecalledMemory>();
       for (const passage of passages(episode.content)) {
-        for (const m of await this.admitted(q, caller, channel, { query: passage, kinds: WORLD_KINDS, limit: 4 })) {
+        for (const m of await admitted(q, reader, { query: passage, kinds: WORLD_KINDS, limit: 4 })) {
           if (m.id !== episode.id && related.size < 24) related.set(m.id, m);
         }
       }
       const found = [...related.values()];
-      await this.logDecision(q, caller, channel, "(replay)", [episode, ...found]);
+      await logDecision(q, reader, "(replay)", [episode, ...found]);
       return { episode: { id: episode.id, content: episode.content }, related: found.map(({ id, kind, content }) => ({ id, kind, content })) };
     });
   }
@@ -947,20 +756,21 @@ export class Memories {
     this.requireAction(caller, "remember");
     const input = ConsolidateInput.parse(raw);
     return this.db.tx(async (q) => {
-      const channel = await this.channelFor(q, caller, input.channel_id);
+      const channel = await channelFor(q, caller, input.channel_id);
+      const reader: Reader = { via: "channel", caller, channel };
       // Only episodes recorded with exactly this audience: what is built from them must stay with it.
       const audienceId = await audienceFor(q, caller.tenantId, channel.kind, channel.subjectIds);
       const mine = { kinds: ["episode"] as const, ownerId: caller.personId, unconsolidated: true, audienceId, query: "" };
       const replayed = [...new Set(input.replayed)];
       if (replayed.length) {
-        const seen = await this.admitted(q, caller, channel, { ...mine, ids: replayed, limit: replayed.length });
+        const seen = await admitted(q, reader, { ...mine, ids: replayed, limit: replayed.length });
         if (seen.length !== replayed.length) throw new NotFound();
         await q.query("update memory_record set consolidated_at = now() where id = any($1::uuid[])", [replayed]);
         await appendEvent(q, { tenantId: caller.tenantId, actorId: caller.actorId, op: "consolidate", detail: { replayed, channel_id: channel.id } });
       }
-      const batch = await this.admitted(q, caller, channel, { ...mine, limit: input.limit + 1 });
+      const batch = await admitted(q, reader, { ...mine, limit: input.limit + 1 });
       const items = batch.slice(0, input.limit);
-      await this.logDecision(q, caller, channel, "(consolidate)", items);
+      await logDecision(q, reader, "(consolidate)", items);
       return {
         episodes: items.map(({ id, content, recorded_at, source_type, payload }) => ({ id, content, recorded_at, source_type, payload })),
         more: batch.length > input.limit,
@@ -978,8 +788,9 @@ export class Memories {
     if (!parsed.success) throw new NotFound();
     const input = parsed.data;
     return this.db.tx(async (q) => {
-      const channel = await this.channelFor(q, caller, input.channel_id);
-      const [hit] = await this.admitted(q, caller, channel, { query: "", ids: [input.id], limit: 1 });
+      const channel = await channelFor(q, caller, input.channel_id);
+      const reader: Reader = { via: "channel", caller, channel };
+      const [hit] = await admitted(q, reader, { query: "", ids: [input.id], limit: 1 });
       if (!hit) throw new NotFound();
       await this.requireOwner(q, caller.personId, input.id);
       const [fromFiles] = await q.query("select 1 from memory_record m join shared_mind sm on sm.id = m.mind_id where m.id = $1 and sm.read_only", [input.id]);
@@ -1093,7 +904,8 @@ export class Memories {
       "select id from memory_record where tenant_id = $1 and derived_from && array[$2]::uuid[]",
       [person.tenantId, id],
     );
-    const linked = await this.associationsOf(this.db, person.tenantId, [id]);
+    const seen = [ownerAdmitted(id)];
+    const linked = await this.associationsOf(this.db, person.tenantId, seen);
     const [versions, derivedFrom, derivedInto, associated, events, traces, cues, sharedWith] = await Promise.all([
       visible(chain.map((r) => r.id)),
       visible(memory.derived_from),
@@ -1104,8 +916,8 @@ export class Memories {
         [person.tenantId, id],
       ),
       // The memory passed the person's own check above. Nothing is hidden from them, so the content comes too.
-      this.tracesOf(this.db, person.tenantId, [id], true),
-      this.cuesOf(this.db, person.tenantId, [id]),
+      this.tracesOf(this.db, person.tenantId, seen, true),
+      this.cuesOf(this.db, person.tenantId, seen),
       this.db.query<{ agent_id: string; shared_by: string; shared_at: string }>(
         "select agent_id, shared_by, shared_at from mind_share where tenant_id = $1 and memory_id = $2 order by shared_at, agent_id",
         [person.tenantId, id],

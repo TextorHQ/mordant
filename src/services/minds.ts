@@ -3,7 +3,7 @@ import type { Db } from "../db/index.js";
 import { BadRequest, NotFound, SHARED_MIND_KINDS, type Caller, type SharedMindKind } from "../domain.js";
 import { requireAdmin, type Person } from "./accounts.js";
 import { appendEvent } from "./ledger.js";
-import { audienceFor } from "./memory.js";
+import { audienceFor } from "../access/audience.js";
 import { audienceCovers } from "./roles.js";
 
 export const SharedMindInput = z.object({

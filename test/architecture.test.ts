@@ -3,11 +3,13 @@ import { join, relative } from "node:path";
 import { expect, it } from "vitest";
 
 /**
- * The recall policy is the SQL in `admitted()`. Any mention of memory_record anywhere else is a second policy.
+ * The recall policy is the SQL in `admitted()` (src/access/admitted.ts). Any mention of memory_record anywhere else is a second policy.
  * A file belongs here only if it reads memory_record for a reason that is not "which memories may this reader see".
  * The check is the bare token, so a comma join, a schema prefix and a quoted name are all caught.
  */
 const MAY_SELECT_MEMORY_RECORD = new Set([
+  "src/access/admitted.ts",
+  // The expand readers (traces, cues, associations, authors, skills) and the writes. Each reads by ids that admitted() minted.
   "src/services/memory.ts",
   // Joins memory_record to find a file's owner and state. It never returns a memory's content.
   "src/services/dreaming.ts",
@@ -47,7 +49,7 @@ it("mentions memory_record only in the files that own the recall policy", () => 
   const bad = offenders(process.cwd(), MAY_SELECT_MEMORY_RECORD);
   expect(
     bad,
-    `${bad.join(", ")} mentions memory_record. Read memories through Memories.admitted() in src/services/memory.ts, or add the file to MAY_SELECT_MEMORY_RECORD with the reason it never decides what a reader may see.`,
+    `${bad.join(", ")} mentions memory_record. Read memories through admitted() in src/access/admitted.ts, or add the file to MAY_SELECT_MEMORY_RECORD with the reason it never decides what a reader may see.`,
   ).toEqual([]);
 });
 
@@ -83,7 +85,7 @@ it("never creates a view or function that reads memory_record", () => {
     );
   expect(
     bad,
-    `${bad.join(", ")} defines a view or function that reads memory_record. That is a recall policy outside Memories.admitted().`,
+    `${bad.join(", ")} defines a view or function that reads memory_record. That is a recall policy outside admitted() in src/access/admitted.ts.`,
   ).toEqual([]);
 });
 
@@ -110,4 +112,41 @@ it("catches each way of writing memory_record that a from/join pattern missed", 
       "create view v as select 1;\ncreate table t as select * from memory_record;",
     ),
   ).toEqual([]);
+});
+
+const ADMITTED_FILE = "src/access/admitted.ts";
+
+/**
+ * Casting to AdmittedId or Admitted, or typing a query's rows as one, makes an id that admitted() never saw look as if it had.
+ * Only src/access/admitted.ts may do that.
+ */
+const MINTS_ADMITTED = /\bas\s+(?:readonly\s+)?Admitted(?:Id)?\b|\bquery\s*<[^()]*\bAdmitted(?:Id)?\b/;
+
+it("mints AdmittedId only in src/access/admitted.ts", () => {
+  const root = process.cwd();
+  const bad = sourceFiles(join(root, "src"))
+    .map((f) => relative(root, f))
+    .filter((f) => f !== ADMITTED_FILE && MINTS_ADMITTED.test(readFileSync(join(root, f), "utf8")));
+  expect(
+    bad,
+    `${bad.join(", ")} casts to AdmittedId or Admitted. Only ${ADMITTED_FILE} mints one. Get the id from admitted(), then pass it on.`,
+  ).toEqual([]);
+});
+
+it("catches each way of minting an AdmittedId and lets annotations through", () => {
+  for (const text of [
+    "const ids = rows as AdmittedId[];",
+    "return rows as unknown as Admitted[];",
+    "q.query<{ id: AdmittedId }>(sql)",
+    "q.query<Admitted>(sql)",
+  ]) {
+    expect(MINTS_ADMITTED.test(text), text).toBe(true);
+  }
+  for (const text of [
+    "async function f(ids: readonly AdmittedId[]) {}",
+    "const end = new Map<AdmittedId, string>();",
+    "q.query<{ id: string }>(sql, [ids as string[]])",
+  ]) {
+    expect(MINTS_ADMITTED.test(text), text).toBe(false);
+  }
 });

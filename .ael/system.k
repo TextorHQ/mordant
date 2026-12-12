@@ -41,7 +41,7 @@ ael.Component("core") {
 ael.Component("memories") {
     parent = ref.component("core")
     title = "Memories"
-    statement = "Stores, recalls, primes and consolidates memories. Every read by an agent passes the recall check in Memories.admitted()."
+    statement = "Stores, recalls, primes and consolidates memories. Every read by an agent passes the recall check in admitted()."
     uses = [
         ael.Use(ref.component("db")) { purpose = "Runs the recall check and every write as SQL inside one transaction." }
         ael.Use(ref.component("ledger")) { purpose = "Appends one ledger event per memory change, in the change's transaction." }
@@ -101,7 +101,7 @@ ael.Component("http") {
     forbids = [
         ael.Forbid(ref.component("db")) {
             per = [ref.invariant("recall_filters_inside_the_query")]
-            reason = "A handler that queries the database itself has a path around Memories.admitted()."
+            reason = "A handler that queries the database itself has a path around admitted()."
         }
     ]
     preserves = [ref.invariant("loopback_only")]
@@ -174,7 +174,7 @@ ael.State(ref.component("memories"), "memory_record") {
     persistence = "disk"
     access = "owner_only"
     title = "Memory records"
-    statement = "memory_record and its traces, cues and audiences. Read only through Memories.admitted() or the owner's mind view."
+    statement = "memory_record and its traces, cues and audiences. Read only through admitted() or the owner's mind view."
     preserves = [ref.invariant("recall_filters_inside_the_query")]
 }
 
@@ -203,7 +203,7 @@ ael.Operation(ref.component("accounts"), "set_channel_members") {
 
 ael.Operation(ref.component("memories"), "recall") {
     title = "Recall and prime"
-    statement = "Answers recall, self and priming from memories that pass Memories.admitted() for the channel's viewers, and writes one access_decision row."
+    statement = "Answers recall, self and priming from memories that pass admitted() for the channel's viewers, and writes one access_decision row."
     reads = [ref.component("memories").state("memory_record"), ref.component("accounts").state("channel_members")]
     effects = ["io"]
     pre = ["The caller is an agent grant resolved from a bearer token on the server."]
@@ -226,7 +226,7 @@ ael.Operation(ref.component("memories"), "write") {
     reads = [ref.component("memories").state("memory_record"), ref.component("accounts").state("channel_members")]
     writes = [ref.component("memories").state("memory_record")]
     effects = ["io"]
-    pre = ["A memory named by id (supersedes, derived_from, associations) passes Memories.admitted() for the caller first."]
+    pre = ["A memory named by id (supersedes, derived_from, associations) passes admitted() for the caller first."]
     post = ["The memory change and its ledger event commit together or not at all."]
     errors = {
         NotFound = "A named memory is missing or not admitted for the caller; the two are not told apart."
@@ -244,7 +244,7 @@ ael.Operation(ref.component("memories"), "write") {
 ael.Invariant("recall_filters_inside_the_query") {
     category = "security"
     title = "Recall filters inside the query"
-    statement = "The recall policy is the SQL in Memories.admitted(): mind, audience, live sources, grant and state are checked inside one query. Code never fetches memories and then drops the forbidden ones."
+    statement = "The recall policy is the SQL in admitted(): mind, audience, live sources, grant and state are checked inside one query. Code never fetches memories and then drops the forbidden ones."
     description = "Any edit to admitted() changes the locked recall-policy label and needs `ael lock`. CONTRIBUTING.md also asks that a change to recall, self, remember, promote or forget update evals/leak/model.ts in the same pull request; AEL locks that file but cannot require the two to change together."
     scope = [ref.component("memories")]
 }
@@ -291,7 +291,7 @@ ael.Invariant("loopback_only") {
 ael.Decision("local_first_clients_use_the_api") {
     title = "Local first; clients use the API"
     statement = "Mordant is an MCP server and the mordant command on one machine. Every client, ingest and the MCP pass-through included, reaches memory through the local server's API with a grant."
-    rationale = "One process holds the data folder (PGlite allows one), and one code path, Memories.admitted(), decides what is recalled."
+    rationale = "One process holds the data folder (PGlite allows one), and one code path, admitted(), decides what is recalled."
     governs = [ref.component("local"), ref.component("server"), ref.component("http")]
     motivated_by = [ref.invariant("recall_filters_inside_the_query"), ref.invariant("loopback_only")]
     rejected_alternatives = {
@@ -319,6 +319,7 @@ impl.Bind(ref.component("db")) {
 impl.Bind(ref.component("memories")) {
     owns = [
         impl.glob("src/services/memory.ts")
+        impl.glob("src/access/**")
         impl.glob("src/encode/**")
         impl.glob("src/recall/**")
         impl.glob("src/prime/**")
@@ -373,8 +374,8 @@ impl.Bind(ref.component("accounts").operation("set_channel_members")) {
 impl.Bind(ref.component("memories").operation("recall")) {
     code = [
         impl.label("recall-policy")
-        impl.symbol("Memories::admitted", file="src/services/memory.ts")
-        impl.symbol("Memories::channelFor", file="src/services/memory.ts")
+        impl.symbol("admitted", file="src/access/admitted.ts")
+        impl.symbol("channelFor", file="src/access/channel.ts")
         impl.symbol("Memories::recall", file="src/services/memory.ts")
         impl.symbol("Memories::self", file="src/services/memory.ts")
         impl.symbol("Memories::prime", file="src/services/memory.ts")

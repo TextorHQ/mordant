@@ -13,7 +13,7 @@ npm run eval:leak -- --seed 137 --scenarios 1  # replay one scenario
 
 The benchmark generates small worlds of people, roles, channels, grants and resources from a seed. Each scenario writes memories, builds memories from other memories, changes channel members, changes who holds a role, grants and revokes access to sources, promotes candidates, supersedes and erases. About half the grants read every mind. The rest read their own mind and the minds they name, some only for a few kinds. Each world has one or two shared minds, a project's or the organization's, read by one role's holders or by every person, and some writes name one, or the person's own mind. The owner shares memories with agents and takes shares back. Some writes are ones the rule must refuse, such as building a memory from one recorded for another audience, sharing a memory its owner can no longer see, or placing a memory in a shared mind its person does not read, its grant does not name or may not write to, from a channel someone else reads, about a person, or holding a key. At four points it asks what every grant may read in every channel, by `recall` (the world), by `self` (what the agent holds about itself) and by `prime` (the three layers an agent reads before a model turn).
 
-The recall rule is written twice: once as the SQL in `Memories.admitted()`, and once as plain TypeScript in `leak/model.ts`. The benchmark replays each scenario through both and counts the differences.
+The recall rule is written twice: once as the SQL in `admitted()` in `src/access/admitted.ts`, and once as plain TypeScript in `leak/model.ts`. The benchmark replays each scenario through both and counts the differences.
 
 | Metric | Meaning | Target |
 | --- | --- | --- |

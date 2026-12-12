@@ -112,7 +112,7 @@ export async function runCell(size: number, seed: number, o: CellOptions): Promi
   const sims: [Variant, Arm, Arm][] = [["base", "mordant_prime", "mordant"], ["blind", "mordant_prime_blind", "mordant_blind"], ["nopin", "mordant_prime_nopin", "mordant_nopin"]];
   for (const [variant, prime, full] of sims) {
     if (!o.arms.includes(prime) && !o.arms.includes(full)) continue;
-    const ctx = await createContext({ config: loadConfig({ SIGNUP: "open" }), inMemory: true });
+    const ctx = await createContext({ config: loadConfig({}), inMemory: true });
     try {
       const t0 = performance.now();
       const both = await runMordant(ctx, tl, { variant });

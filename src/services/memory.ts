@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { admitted, anyWord, ownerAdmitted, type Admitted, type AdmittedId, type Select } from "../access/admitted.js";
+import { admitted, anyWord, type Admitted, type AdmittedId, type Select } from "../access/admitted.js";
 import { audienceFor } from "../access/audience.js";
-import { channelFor, type Channel, type Reader } from "../access/channel.js";
+import { channelFor, type Channel, type ChannelReader, type OwnerReader, type Viewer } from "../access/channel.js";
 import { logDecision, POLICY_VERSION, writeDecision } from "../access/decisions.js";
 import type { Db, Queryable } from "../db/index.js";
 import {
@@ -63,19 +63,11 @@ function takeTurns<T>(lists: T[][]): T[] {
   return out;
 }
 
-/** A person looking at their own mind. Not an agent, and not acting in a channel. */
-export type Viewer = { id: string; tenantId: string };
-
 export const MEMORY_STATUSES = ["candidate", "active", "archived"] as const;
 
 /** One mind, for the mind view: an agent's id, a shared mind's id, or "person" for the signed-in person's own. */
 export const MindOf = z.union([z.literal("person"), z.string().uuid()]);
 export type MindOf = z.infer<typeof MindOf>;
-
-/** Only memories of one mind: an agent's own, a shared mind's, or the person's own. */
-const OF_MIND = (n: number) => `($${n}::text is null
-    or (case when $${n}::text = 'person' then m.mind_id is null and m.agent_id is null and m.owner_id = $2
-        else m.mind_id::text = lower($${n}::text) or (m.mind_id is null and m.agent_id::text = lower($${n}::text)) end))`;
 
 export const MindInput = z.object({
   query: z.string().max(1_000).default(""),
@@ -133,16 +125,6 @@ const MIND_COLUMNS = `m.id, m.kind, m.status, m.content_text as content, m.paylo
   (select coalesce(array_agg(to_char(d, 'YYYY-MM-DD') order by d), '{}') from (
      select distinct (ad.at at time zone 'UTC')::date as d from access_decision ad
      where ad.tenant_id = m.tenant_id and ad.admitted_ids @> array[m.id] order by d desc limit ${RECALL_DAYS}) days) as recalled_on`;
-
-/** The recall rule for one viewer, $2: the audience covers them (they were in it, or hold a role it names now), and they can read every source now. */
-export const VISIBLE_TO_PERSON = `(
-    a.kind = 'public'
-    or ${audienceCovers("m.audience_id", "$2")})
-  and not exists (
-    select 1 from jsonb_array_elements(m.source_refs) s where not exists (
-      select 1 from resource_access ra
-      where ra.tenant_id = m.tenant_id and ra.principal_id = $2
-        and ra.resource_server = s->>'resource_server' and ra.resource_id = s->>'resource_id'))`;
 
 /** Where a new memory goes. A null audience is the channel's own. */
 type Placement = { mindId: string | null; agentId: string | null; audienceId: string | null };
@@ -206,7 +188,7 @@ export class Memories {
     const stored: string[] = [];
     const out = await this.db.tx(async (q) => {
       const channel = await channelFor(q, caller, input.channel_id);
-      const reader: Reader = { via: "channel", caller, channel };
+      const reader: ChannelReader = { via: "channel", caller, channel };
       if (channel.kind === "public" && classification !== "public") {
         throw new BadRequest("memories recorded in a public channel must be classified public");
       }
@@ -438,7 +420,7 @@ export class Memories {
     const input = RecallInput.parse(raw);
     return this.db.tx(async (q) => {
       const channel = await channelFor(q, caller, input.channel_id);
-      const reader: Reader = { via: "channel", caller, channel };
+      const reader: ChannelReader = { via: "channel", caller, channel };
       const items = await admitted(q, reader, { query: input.query, kinds: input.kinds ?? WORLD_KINDS, limit: input.limit, cue: input.cue });
       const ids = items.map((i) => i.id);
       const traces = await this.tracesOf(q, caller.tenantId, ids, input.verbatim);
@@ -484,7 +466,7 @@ export class Memories {
     const input = parsed.data;
     return this.db.tx(async (q) => {
       const channel = await channelFor(q, caller, input.channel_id);
-      const reader: Reader = { via: "channel", caller, channel };
+      const reader: ChannelReader = { via: "channel", caller, channel };
       const items = await admitted(q, reader, { query: "", ids: [input.memory_id], kinds: WORLD_KINDS, limit: 1 });
       if (!items.length) throw new NotFound();
       const file = await this.fileOf(q, caller.tenantId, items[0]!.id, input.trace_id);
@@ -497,13 +479,9 @@ export class Memories {
   /** The file of a trace, for a person looking at their own mind. */
   async mindMedia(person: Viewer, memoryId: string, traceId: string): Promise<Media> {
     return this.db.tx(async (q) => {
-      const [seen] = await q.query<{ id: string }>(
-        `select m.id from memory_record m join audience a on a.id = m.audience_id
-         where m.tenant_id = $1 and m.id = $3 and m.status <> 'tombstoned' and ${VISIBLE_TO_PERSON}`,
-        [person.tenantId, person.id, memoryId],
-      );
+      const [seen] = await admitted(q, { via: "owner", person }, { ids: [memoryId] });
       if (!seen) throw new NotFound();
-      const file = await this.fileOf(q, person.tenantId, ownerAdmitted(seen.id), traceId);
+      const file = await this.fileOf(q, person.tenantId, seen.id, traceId);
       await opened(q, { tenantId: person.tenantId, memoryId, traceId, actorId: person.id });
       return file;
     });
@@ -519,7 +497,7 @@ export class Memories {
     const input = SelfInput.parse(raw);
     return this.db.tx(async (q) => {
       const channel = await channelFor(q, caller, input.channel_id);
-      const reader: Reader = { via: "channel", caller, channel };
+      const reader: ChannelReader = { via: "channel", caller, channel };
       const items = await admitted(q, reader, { query: "", kinds: SELF_KINDS, limit: 100, agentId: caller.agentId! });
       await logDecision(q, reader, "(self)", items);
       const of = (kind: string) => items.filter((i) => i.kind === kind).map(({ id, content, recorded_at }) => ({ id, content, recorded_at }));
@@ -541,7 +519,7 @@ export class Memories {
     const now = Date.now();
     return this.db.tx(async (q) => {
       const channel = await channelFor(q, caller, input.channel_id);
-      const reader: Reader = { via: "channel", caller, channel };
+      const reader: ChannelReader = { via: "channel", caller, channel };
       const subjectIds = [...new Set(input.event.subject_ids)];
       if (subjectIds.length) {
         const found = await q.query("select id from principal where tenant_id = $1 and kind <> 'role' and id = any($2::uuid[])", [caller.tenantId, subjectIds]);
@@ -641,7 +619,7 @@ export class Memories {
    * The readers of any channel but a public one are people in the account, who may already see these names. A public
    * channel's readers are unknown, so it gets none. A name that looks like an email address is left out.
    */
-  private async authorsOf(q: Queryable, { caller, channel }: Reader, memoryIds: readonly AdmittedId[]): Promise<Map<string, string>> {
+  private async authorsOf(q: Queryable, { caller, channel }: ChannelReader, memoryIds: readonly AdmittedId[]): Promise<Map<string, string>> {
     if (!memoryIds.length || channel.kind === "public") return new Map();
     const rows = await q.query<{ id: string; author: string | null }>(
       `select m.id, case when m.file_id is not null then m.payload->'memory_file'->>'written_by'
@@ -687,7 +665,7 @@ export class Memories {
     const input = SkillsInput.parse(raw);
     return this.db.tx(async (q) => {
       const channel = await channelFor(q, caller, input.channel_id);
-      const reader: Reader = { via: "channel", caller, channel };
+      const reader: ChannelReader = { via: "channel", caller, channel };
       const items = await admitted(q, reader, { query: input.query, kinds: SKILL_KINDS, limit: 200 });
       const skills = await this.skillsOf(q, caller.tenantId, items);
       await logDecision(q, reader, input.query || "(skills)", items.filter((i) => skills.some((s) => s.id === i.id)));
@@ -703,7 +681,7 @@ export class Memories {
     const input = parsed.data;
     return this.db.tx(async (q) => {
       const channel = await channelFor(q, caller, input.channel_id);
-      const reader: Reader = { via: "channel", caller, channel };
+      const reader: ChannelReader = { via: "channel", caller, channel };
       const items = await admitted(q, reader, { query: "", kinds: SKILL_KINDS, skillName: input.name, limit: 1 });
       const [skill] = await this.skillsOf(q, caller.tenantId, items);
       if (!skill) throw new NotFound();
@@ -725,7 +703,7 @@ export class Memories {
     const input = ReplayInput.parse(raw);
     return this.db.tx(async (q) => {
       const channel = await channelFor(q, caller, input.channel_id);
-      const reader: Reader = { via: "channel", caller, channel };
+      const reader: ChannelReader = { via: "channel", caller, channel };
       const audienceId = await audienceFor(q, caller.tenantId, channel.kind, channel.subjectIds);
       const [episode] = await admitted(q, reader, {
         kinds: ["episode"], ownerId: caller.personId, unconsolidated: true, audienceId, query: "", ids: [input.episode_id], limit: 1,
@@ -757,7 +735,7 @@ export class Memories {
     const input = ConsolidateInput.parse(raw);
     return this.db.tx(async (q) => {
       const channel = await channelFor(q, caller, input.channel_id);
-      const reader: Reader = { via: "channel", caller, channel };
+      const reader: ChannelReader = { via: "channel", caller, channel };
       // Only episodes recorded with exactly this audience: what is built from them must stay with it.
       const audienceId = await audienceFor(q, caller.tenantId, channel.kind, channel.subjectIds);
       const mine = { kinds: ["episode"] as const, ownerId: caller.personId, unconsolidated: true, audienceId, query: "" };
@@ -789,7 +767,7 @@ export class Memories {
     const input = parsed.data;
     return this.db.tx(async (q) => {
       const channel = await channelFor(q, caller, input.channel_id);
-      const reader: Reader = { via: "channel", caller, channel };
+      const reader: ChannelReader = { via: "channel", caller, channel };
       const [hit] = await admitted(q, reader, { query: "", ids: [input.id], limit: 1 });
       if (!hit) throw new NotFound();
       await this.requireOwner(q, caller.personId, input.id);
@@ -845,32 +823,32 @@ export class Memories {
    */
   async mind(person: Viewer, raw: MindInput = {}): Promise<MindMemory[]> {
     const input = MindInput.parse(raw);
-    return this.db.query<MindMemory>(
-      `with tsq as (${anyWord(3)})
-       select ${MIND_COLUMNS}
-       from memory_record m cross join tsq
-       join audience a on a.id = m.audience_id
-       where m.tenant_id = $1 and m.status <> 'tombstoned' and ${VISIBLE_TO_PERSON}
-         and ($4::text[] is null or m.kind = any($4::text[]))
-         and ($5::text[] is null or m.status = any($5::text[]))
-         and ${OF_MIND(8)}
-         and (tsq.q is null or m.search @@ tsq.q
-           or exists (select 1 from memory_trace t where t.memory_id = m.id and t.search @@ tsq.q)
-           or exists (select 1 from memory_cue c where c.memory_id = m.id and c.origin <> 'observed' and c.search @@ tsq.q))
-       order by coalesce(ts_rank(m.search, tsq.q), 0) desc, m.recorded_at desc
-       limit $6 offset $7`,
-      [person.tenantId, person.id, input.query.trim(), input.kinds ?? null, input.statuses ?? null, input.limit, input.offset, input.agent ?? null],
-    );
+    const seen = await admitted(this.db, { via: "owner", person }, {
+      query: input.query, kinds: input.kinds, statuses: input.statuses, mind: input.agent, limit: input.limit, offset: input.offset,
+    });
+    const rows = new Map((await this.mindRows(this.db, person.tenantId, seen.map((s) => s.id))).map((r) => [r.id, r]));
+    return seen.flatMap((s) => rows.get(s.id) ?? []);
   }
 
   /** How many memories the person may see, by kind and state, of every mind or of one. The map of the mind. */
   async mindSummary(person: Viewer, agent?: MindOf) {
-    return this.db.query<{ kind: string; status: string; n: number }>(
-      `select m.kind, m.status, count(*)::int as n
-       from memory_record m join audience a on a.id = m.audience_id
-       where m.tenant_id = $1 and m.status <> 'tombstoned' and ${VISIBLE_TO_PERSON} and ${OF_MIND(3)}
-       group by m.kind, m.status order by m.kind, m.status`,
-      [person.tenantId, person.id, agent ?? null],
+    const counts = new Map<string, { kind: string; status: string; n: number }>();
+    for (const { kind, status } of await admitted(this.db, { via: "owner", person }, { mind: agent })) {
+      const row = counts.get(`${kind}/${status}`) ?? { kind, status, n: 0 };
+      row.n++;
+      counts.set(`${kind}/${status}`, row);
+    }
+    return [...counts.values()].sort((a, b) => (a.kind === b.kind ? (a.status < b.status ? -1 : 1) : a.kind < b.kind ? -1 : 1));
+  }
+
+  /** The mind view's rows for memories `admitted()` named, oldest first. */
+  private async mindRows(q: Queryable, tenantId: string, ids: readonly AdmittedId[]): Promise<MindMemory[]> {
+    if (!ids.length) return [];
+    return q.query<MindMemory>(
+      `select ${MIND_COLUMNS} from memory_record m join audience a on a.id = m.audience_id
+       where m.tenant_id = $1 and m.id = any($2::uuid[])
+       order by m.recorded_at`,
+      [tenantId, ids],
     );
   }
 
@@ -880,15 +858,13 @@ export class Memories {
    * Missing and not-visible both answer "not found".
    */
   async mindItem(person: Viewer, id: string) {
-    const visible = (ids: string[]) =>
-      this.db.query<MindMemory>(
-        `select ${MIND_COLUMNS} from memory_record m join audience a on a.id = m.audience_id
-         where m.tenant_id = $1 and m.id = any($3::uuid[]) and ${VISIBLE_TO_PERSON}
-         order by m.recorded_at`,
-        [person.tenantId, person.id, ids],
-      );
-    const [memory] = await visible([id]);
-    if (!memory || memory.status === "tombstoned") throw new NotFound();
+    const reader: OwnerReader = { via: "owner", person };
+    // A version, a parent or a child that was erased is listed too, with its content blank: the person sees that it existed.
+    const visible = async (ids: string[]) => this.mindRows(this.db, person.tenantId, await admitted(this.db, reader, { ids, erased: true }).then((r) => r.map((x) => x.id)));
+    const [seen] = await admitted(this.db, reader, { ids: [id] });
+    if (!seen) throw new NotFound();
+    const [memory] = await this.mindRows(this.db, person.tenantId, [seen.id]);
+    if (!memory) throw new NotFound();
 
     // Every version in this memory's chain, older and newer, through superseded_by.
     const chain = await this.db.query<{ id: string }>(
@@ -904,8 +880,7 @@ export class Memories {
       "select id from memory_record where tenant_id = $1 and derived_from && array[$2]::uuid[]",
       [person.tenantId, id],
     );
-    const seen = [ownerAdmitted(id)];
-    const linked = await this.associationsOf(this.db, person.tenantId, seen);
+    const linked = await this.associationsOf(this.db, person.tenantId, [seen.id]);
     const [versions, derivedFrom, derivedInto, associated, events, traces, cues, sharedWith] = await Promise.all([
       visible(chain.map((r) => r.id)),
       visible(memory.derived_from),
@@ -916,8 +891,8 @@ export class Memories {
         [person.tenantId, id],
       ),
       // The memory passed the person's own check above. Nothing is hidden from them, so the content comes too.
-      this.tracesOf(this.db, person.tenantId, seen, true),
-      this.cuesOf(this.db, person.tenantId, seen),
+      this.tracesOf(this.db, person.tenantId, [seen.id], true),
+      this.cuesOf(this.db, person.tenantId, [seen.id]),
       this.db.query<{ agent_id: string; shared_by: string; shared_at: string }>(
         "select agent_id, shared_by, shared_at from mind_share where tenant_id = $1 and memory_id = $2 order by shared_at, agent_id",
         [person.tenantId, id],
@@ -936,11 +911,9 @@ export class Memories {
    */
   async keepInMind(person: Viewer, id: string, on: boolean) {
     return this.db.tx(async (q) => {
-      const [m] = await q.query<{ owner_id: string; kind: string; status: string; kept_in_mind_at: string | null }>(
-        `select m.owner_id, m.kind, m.status, m.kept_in_mind_at from memory_record m join audience a on a.id = m.audience_id
-         where m.tenant_id = $1 and m.id = $3 and m.status <> 'tombstoned' and ${VISIBLE_TO_PERSON}`,
-        [person.tenantId, person.id, id],
-      );
+      const [seen] = await admitted(q, { via: "owner", person }, { ids: [id] });
+      if (!seen) throw new NotFound();
+      const [m] = await this.mindRows(q, person.tenantId, [seen.id]);
       if (!m) throw new NotFound();
       await this.requireOwner(q, person.id, id);
       // Letting go is always allowed, so a mark can never be stuck on a fact that is no longer current.
@@ -963,13 +936,10 @@ export class Memories {
    */
   async share(person: Viewer, id: string, agentId: string, on: boolean) {
     return this.db.tx(async (q) => {
-      const [m] = await q.query<{ owner_id: string; seen: boolean }>(
-        `select m.owner_id, (${VISIBLE_TO_PERSON}) as seen from memory_record m join audience a on a.id = m.audience_id
-         where m.tenant_id = $1 and m.id = $3 and m.status <> 'tombstoned'`,
-        [person.tenantId, person.id, id],
-      );
+      const [m] = await q.query<{ owner_id: string }>("select owner_id from memory_record where tenant_id = $1 and id = $2 and status <> 'tombstoned'", [person.tenantId, id]);
+      const seen = on ? (await admitted(q, { via: "owner", person }, { ids: [id] })).length > 0 : true;
       // Someone else's memory, one the owner can no longer see, and one that does not exist all look the same.
-      if (!m || m.owner_id !== person.id || (on && !m.seen)) throw new NotFound();
+      if (!m || m.owner_id !== person.id || !seen) throw new NotFound();
       const [agent] = await q.query("select 1 from principal where id = $1 and tenant_id = $2 and kind = 'agent'", [agentId, person.tenantId]);
       if (!agent) throw new NotFound();
       const changed = on

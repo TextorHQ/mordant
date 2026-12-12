@@ -374,6 +374,7 @@ impl.Bind(ref.component("accounts").operation("set_channel_members")) {
 impl.Bind(ref.component("memories").operation("recall")) {
     code = [
         impl.label("recall-policy")
+        impl.label("person-view-policy")
         impl.symbol("admitted", file="src/access/admitted.ts")
         impl.symbol("channelFor", file="src/access/channel.ts")
         impl.symbol("Memories::recall", file="src/services/memory.ts")

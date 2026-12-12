@@ -75,7 +75,7 @@ Recall is for agents: it returns only current memories, in one channel. The mind
 
 Nothing is hidden from the person a memory belongs to. A memory that was replaced is still there, marked `archived`, with a link to what replaced it. This is why correcting a memory supersedes it and does not delete it.
 
-The mind view applies the recall rule with one viewer: the memory's audience covers the person, and they can still read every source. `Memories.mind()` and `Memories.mindItem()` filter inside the query. It takes a person's session, never an agent token. `test/mind.test.ts` covers it.
+The mind view applies the recall rule with one viewer: the memory's audience covers the person, and they can still read every source. `mind()` and `mindItem()` read through `admitted()` with an owner reader (`src/access/admitted.ts`), the same policy agents recall through. It takes a person's session, never an agent token. `test/mind.test.ts` covers it.
 
 Each memory in the mind view carries `recalled_on`: the days (UTC, oldest first, the latest 50) on which it was handed to an agent, read from the access log. A day counts once however many reads it held. It counts a recall, a memory brought to mind by another, and a file fetched, so it can hold more days than `recall_count` suggests.
 

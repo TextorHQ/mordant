@@ -7,7 +7,8 @@ import {
   type FileKind, type PublishRefusal,
 } from "../services/memory-files.js";
 import { audienceCovers } from "../services/roles.js";
-import { supersede, VISIBLE_TO_PERSON } from "../services/memory.js";
+import { admitted } from "../access/admitted.js";
+import { supersede } from "../services/memory.js";
 import { dayOf } from "../prime/render.js";
 
 /**
@@ -25,16 +26,17 @@ export async function publishFiles(db: Db, person: Person, mindId: string, raw: 
     if (!mind) throw new NotFound();
     if (mind.kind !== "project") throw new BadRequest("only a project's mind goes in a repository");
     if (mind.read_only) throw new BadRequest("this mind was read from a repository's files, so its memories are there already");
+    const seen = await admitted(q, { via: "owner", person: { id: person.id, tenantId: person.tenantId } }, { mind: mindId });
     const rows = await q.query<{
       id: string; kind: MemoryKind; status: string; content: string; subject_ids: string[]; source_refs: unknown[];
       classification: string; recorded_at: string; superseded_by: string | null; writer: string;
     }>(
       `select m.id, m.kind, m.status, m.content_text as content, m.subject_ids, m.source_refs, m.classification, m.recorded_at,
               m.superseded_by, p.display_name as writer
-       from memory_record m join audience a on a.id = m.audience_id join principal p on p.id = m.owner_id
-       where m.tenant_id = $1 and m.mind_id = $3 and m.status <> 'tombstoned' and ${VISIBLE_TO_PERSON}
+       from memory_record m join principal p on p.id = m.owner_id
+       where m.tenant_id = $1 and m.id = any($2::uuid[])
        order by m.recorded_at, m.id`,
-      [person.tenantId, person.id, mindId],
+      [person.tenantId, seen.map((s) => s.id)],
     );
     const held = new Set(have);
     const olderOf = new Map(rows.flatMap((r) => (r.superseded_by ? [[r.superseded_by, r.id] as const] : [])));

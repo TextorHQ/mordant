@@ -7,8 +7,15 @@ import { BadRequest, NotFound, type Caller, type ChannelKind } from "../domain.j
  */
 export type Channel = { id: string; kind: ChannelKind; subjectIds: string[]; viewerIds: string[] };
 
-/** Who a read is for: an agent or a person acting in a channel. */
-export type Reader = { via: "channel"; caller: Caller; channel: Channel };
+/** A signed-in person, looking at their own mind: not an agent, and not acting in a channel. */
+export type Viewer = { id: string; tenantId: string };
+
+/** An agent, or a person acting in a channel: every viewer of the channel must be able to see what is returned. */
+export type ChannelReader = { via: "channel"; caller: Caller; channel: Channel };
+/** A person alone, reading their own mind. */
+export type OwnerReader = { via: "owner"; person: Viewer };
+/** Who a read is for. `admitted()` is the one place that decides what each may see. */
+export type Reader = ChannelReader | OwnerReader;
 
 /**
  * Resolves the channel a call runs in and who will see the answer there.

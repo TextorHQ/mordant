@@ -26,19 +26,19 @@ export const STORE = {
   intents: 0,
 } as const;
 
-const NAMES = [
+export const NAMES = [
   "Hartley", "Penrose", "Ellis", "Ford", "Okafor", "Dube", "Walsh", "Fenn", "Ahmed", "Lee", "Reyes", "Penn", "Marsh", "Quinn", "Moss", "Vale",
   "Abbott", "Barker", "Bishop", "Brennan", "Carver", "Chandra", "Doyle", "Evans", "Fischer", "Garcia", "Gill", "Hughes", "Ito", "Jensen",
   "Kaur", "Kowalski", "Lambert", "Lopez", "Mensah", "Murphy", "Nash", "Novak", "Osei", "Patel", "Price", "Rahman", "Russo", "Santos",
   "Shaw", "Silva", "Stone", "Tanaka", "Turner", "Usher", "Varga", "Wade", "Webb", "Wright", "Young", "Zhang", "Holt", "Iqbal", "Keane", "Pryce",
 ];
-const JOBS = ["kitchen", "bathroom", "loft", "fence", "shed", "garage roof", "boiler", "patio", "driveway", "gutters", "porch", "hallway", "garden wall", "sink", "staircase"];
-const MATERIALS = ["timber", "tiles", "plasterboard", "copper pipe", "slate", "paving slabs", "sand and cement", "paint", "insulation", "sealant"];
-const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const SUPPLIERS = ["the timber yard", "Jewson", "the tile shop", "the plumbers' merchant", "Screwfix", "the builders' merchant", "the electrical wholesaler"];
+export const JOBS = ["kitchen", "bathroom", "loft", "fence", "shed", "garage roof", "boiler", "patio", "driveway", "gutters", "porch", "hallway", "garden wall", "sink", "staircase"];
+export const MATERIALS = ["timber", "tiles", "plasterboard", "copper pipe", "slate", "paving slabs", "sand and cement", "paint", "insulation", "sealant"];
+export const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+export const SUPPLIERS = ["the timber yard", "Jewson", "the tile shop", "the plumbers' merchant", "Screwfix", "the builders' merchant", "the electrical wholesaler"];
 const CONTACT = ["a text", "an email", "a phone call after six", "WhatsApp", "a letter", "a call in the morning"];
-const ROOMS = ["the garden room", "the big room", "the small hall", "the upstairs room", "the main hall"];
-const EXTRAS = [
+export const ROOMS = ["the garden room", "the big room", "the small hall", "the upstairs room", "the main hall"];
+export const EXTRAS = [
   "Keep the receipt in the blue folder.",
   "They said to ring before ten.",
   "The side gate sticks, so lift it as you open it.",

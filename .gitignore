@@ -6,4 +6,6 @@ data/
 coverage/
 evals/results/*
 !evals/results/memory-file.json
+!evals/results/timeline.json
+!evals/results/timeline.md
 .verify-evidence/

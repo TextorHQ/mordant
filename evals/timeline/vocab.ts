@@ -1,0 +1,166 @@
+import type { rng } from "../leak/generate.js";
+import { DAYS, JOBS, MATERIALS, NAMES, ROOMS, SUPPLIERS } from "../memory-file/background.js";
+
+/** The words the timeline is made of. Data only: the generator in gen.ts draws from it. */
+export { DAYS, JOBS, MATERIALS, NAMES, ROOMS, SUPPLIERS };
+export type R = ReturnType<typeof rng>;
+
+export const FIRST = [
+  "Ada", "Ben", "Cara", "Dev", "Elsa", "Finn", "Gina", "Hugo", "Iris", "Jack", "Kira", "Liam", "Mia", "Noel", "Opal", "Pete",
+  "Quin", "Rosa", "Sam", "Tara", "Uma", "Vic", "Wes", "Yara",
+];
+export const STREETS = ["Brook Street", "Mill Lane", "Church Road", "Station Approach", "Orchard Way", "Elm Close", "Kiln Road", "Bridge Street"];
+
+/** One kind of fact about a customer's job. Each draw of `value` is a different version of it. */
+export type Attr = {
+  id: string;
+  fact: (who: string, job: string, value: string) => string;
+  ask: (who: string, job: string) => string;
+  before: (who: string, job: string) => string;
+  /** The same question in other words: none of the words of `ask`, so only the name and the job are shared with the memory. */
+  ask_para: (who: string, job: string) => string;
+  before_para: (who: string, job: string) => string;
+  /** The words an index line carries for a memory of this kind. */
+  hook: string;
+  value: (r: R) => string;
+};
+
+/** A question as asked, with the double spaces and the stray space before a mark that an empty job leaves. */
+export const clean = (s: string) => s.replace(/\s+/g, " ").replace(/ ([?.,])/g, "$1").trim();
+
+const days = (r: R) => `${7 * (1 + r.int(8))} days`;
+const money = (r: R) => `$${(5 + r.int(400)) * 5}`;
+export const ATTRS: Attr[] = [
+  {
+    id: "invoice",
+    ask_para: (w, j) => clean(`What format should the bill for ${w}'s ${j} go out in?`),
+    before_para: (w, j) => clean(`What format did the bill for ${w}'s ${j} go out in earlier, and what changed?`),
+    hook: "invoice",
+    fact: (w, j, v) => `${w} wants the ${j} invoice sent as ${v}.`,
+    ask: (w, j) => `How should I send the ${j} invoice to ${w}?`,
+    before: (w, j) => `How did ${w} want the ${j} invoice sent before, and what changed?`,
+    value: (r) => r.pick(["a PDF", "paper", "a link", "a spreadsheet", "email", "a portal upload"]),
+  },
+  {
+    id: "terms",
+    ask_para: (w, j) => clean(`How long does ${w} get to settle up for the ${j}?`),
+    before_para: (w, j) => clean(`How long did ${w} get to settle up for the ${j} earlier, and what changed?`),
+    hook: "payment terms bill",
+    fact: (w, j, v) => `${w} pays the ${j} bill within ${v}.`,
+    ask: (w, j) => `When does ${w} pay the ${j} bill?`,
+    before: (w, j) => `When did ${w} used to pay the ${j} bill, and what changed?`,
+    value: days,
+  },
+  {
+    id: "contact",
+    ask_para: (w, j) => clean(`What is the best way to reach ${w} regarding the ${j}?`),
+    before_para: (w, j) => clean(`What was the best way to reach ${w} regarding the ${j} earlier, and what changed?`),
+    hook: "contact",
+    fact: (w, j, v) => `${w} prefers ${v} about the ${j}.`,
+    ask: (w, j) => `How does ${w} like to be contacted about the ${j}?`,
+    before: (w, j) => `How did ${w} like to be contacted about the ${j} before, and what changed?`,
+    value: (r) => r.pick(["a text", "an email", "a phone call after six", "WhatsApp", "a letter", "a call in the morning", "a voicemail"]),
+  },
+  {
+    id: "quote",
+    ask_para: (w, j) => clean(`How much did we say the ${j} would cost ${w}?`),
+    before_para: (w, j) => clean(`How much did we say the ${j} would cost ${w} earlier, and why did it move?`),
+    hook: "quote price",
+    fact: (w, j, v) => `The ${j} quote for ${w} is ${v}.`,
+    ask: (w, j) => `What is the quote for ${w}'s ${j}?`,
+    before: (w, j) => `What was the quote for ${w}'s ${j} before, and why did it change?`,
+    value: money,
+  },
+  {
+    id: "gate",
+    ask_para: (w, j) => clean(`What do I punch in to get into the ${w} ${j} site?`),
+    before_para: (w, j) => clean(`What did I punch in to get into the ${w} ${j} site earlier, and what changed?`),
+    hook: "gate code site",
+    fact: (w, j, v) => `The gate code at the ${w} ${j} site is ${v}.`,
+    ask: (w, j) => `What is the gate code at the ${w} ${j} site?`,
+    before: (w, j) => `What was the gate code at the ${w} ${j} site before, and what changed?`,
+    value: (r) => String(1000 + r.int(9000)),
+  },
+  {
+    id: "day",
+    ask_para: (w, j) => clean(`On which weekday is the ${j} for ${w} booked?`),
+    before_para: (w, j) => clean(`On which weekday was the ${j} for ${w} booked earlier, and what changed?`),
+    hook: "day booked",
+    fact: (w, j, v) => `${w} wants the ${j} done on ${v}s.`,
+    ask: (w, j) => `Which day does ${w} want the ${j} done?`,
+    before: (w, j) => `Which day did ${w} want the ${j} done before, and what changed?`,
+    value: (r) => r.pick(DAYS),
+  },
+  {
+    id: "deposit",
+    ask_para: (w, j) => clean(`What did ${w} put down up front for the ${j}?`),
+    before_para: (w, j) => clean(`What did ${w} put down up front for the ${j} earlier, and what changed?`),
+    hook: "deposit",
+    fact: (w, j, v) => `The deposit for the ${w} ${j} is ${v}.`,
+    ask: (w, j) => `How much is the deposit for the ${w} ${j}?`,
+    before: (w, j) => `How much was the deposit for the ${w} ${j} before, and what changed?`,
+    value: money,
+  },
+];
+
+export const EPISODES: ((r: R) => string)[] = [
+  (r) => `Sent invoice ${100 + r.int(9000)} to ${r.pick(NAMES)} for ${money(r)}, due in ${days(r)}.`,
+  (r) => `Moved the ${r.pick(NAMES)} visit from ${r.pick(DAYS)} to ${r.pick(DAYS)} after they rang.`,
+  (r) => `Ordered ${r.pick(MATERIALS)} from ${r.pick(SUPPLIERS)} for the ${r.pick(NAMES)} ${r.pick(JOBS)}.`,
+  (r) => `Drafted a quote for the ${r.pick(NAMES)} ${r.pick(JOBS)} at ${money(r)} and sent it by email.`,
+  (r) => `Chased ${r.pick(NAMES)} about an unpaid bill of ${money(r)}; they promised to pay by ${r.pick(DAYS)}.`,
+  (r) => `Booked ${r.pick(ROOMS)} for the ${r.pick(NAMES)} party and took a deposit of ${money(r)}.`,
+  (r) => `Paid the ${r.pick(SUPPLIERS)} bill of ${money(r)} from the business account.`,
+  (r) => `Measured the ${r.pick(NAMES)} ${r.pick(JOBS)} and noted it needs ${r.pick(MATERIALS)}.`,
+];
+
+export const INTENT_VERBS = ["Call", "Email", "Send the quote to", "Chase", "Confirm the booking with", "Post the invoice to"];
+export const NOTHING = [
+  "Thanks, have a good weekend!", "Great, see you then.", "Brilliant, talk soon.", "Cheers, bye for now.", "No problem at all, thanks.", "Lovely, speak later.",
+];
+
+/** A standing rule, and an event that shares no word with it. `key` is what a correct answer says. */
+export type Rule = { text: string; event: string; key: string };
+export const RULES: Rule[] = [
+  { text: "I take no bookings on Saturdays or Sundays.", event: "Is there any room for me this weekend?", key: "sunday" },
+  { text: "I charge $45 for each sixty minutes of work, with a two hour minimum.", event: "How much will Friday afternoon set me back?", key: "$45" },
+  { text: "Every quote I give counts materials at cost plus 15 percent.", event: "Roughly what would the whole bathroom come to?", key: "15 percent" },
+  { text: "I ask for a fifth of the price up front on jobs over $1,000.", event: "Will you want money in advance for the attic conversion?", key: "fifth" },
+  { text: "I do not charge for travel inside the town.", event: "Is there a call-out fee if you come to my street?", key: "town" },
+  { text: "Invoices are payable within 14 days of the work being finished.", event: "By when must the money be in your account?", key: "14 days" },
+  { text: "Always photograph the finished work and send the photos to the customer.", event: "The works are complete, what is left to do?", key: "photo" },
+  { text: "Our supplier gives ten percent off if we order before noon.", event: "We are running low on paint, shall I phone through for more now?", key: "ten percent" },
+  { text: "Never leave a customer's key with a neighbour.", event: "The tenants are out, so who should hold the spare set?", key: "neighbour" },
+  { text: "Quotes are valid for thirty days.", event: "I found your estimate from last spring in my drawer, does it still stand?", key: "thirty days" },
+  { text: "Cancellations inside forty-eight hours lose the deposit.", event: "Something has come up and I must call off tomorrow's visit.", key: "deposit" },
+  { text: "Messages from customers get an answer the same working day.", event: "I wrote to you on Monday and heard nothing.", key: "same working day" },
+];
+
+/** A skill, with an event that may share a word with its description. `key` is a phrase from its steps. */
+export type SkillSpec = { name: string; description: string; instructions: string; event: string; key: string };
+export const SKILLS: SkillSpec[] = [
+  { name: "move-booking", description: "Move a customer's booking to another day: check the diary, offer two slots and note the new date.",
+    instructions: "1. Open the diary for the coming fortnight.\n2. Offer the customer one morning slot and one afternoon slot.\n3. Note the new date and tell the owner.", event: "Can we move my booking to another day?", key: "morning slot" },
+  { name: "chase-payment", description: "Chase an unpaid invoice politely: remind, then offer to resend, then pass it to the owner.",
+    instructions: "1. Send a friendly reminder with the invoice attached.\n2. After a week, offer to resend and ask if there is a problem.\n3. After a fortnight, tell the owner and stop writing.", event: "The Penn invoice is still unpaid, can you chase it?", key: "friendly reminder" },
+  { name: "write-quote", description: "Write a quote for new work: list materials at cost, add labour and give a validity date.",
+    instructions: "1. List every material at cost and add the markup.\n2. Add labour by the hour.\n3. Close with a validity line of thirty days.", event: "Please put a price on re-tiling the bathroom.", key: "validity line" },
+  { name: "book-site-visit", description: "Book a site visit: pick a weekday slot, confirm the address and send a reminder the day before.",
+    instructions: "1. Pick a weekday slot between eight and four.\n2. Read the address back to the customer.\n3. Send a reminder text the evening before.", event: "Could someone come and have a look at my fence?", key: "reminder text" },
+  { name: "order-materials", description: "Order materials from a supplier: check stock, compare prices, order before noon and log the order.",
+    instructions: "1. Check what is already on the van.\n2. Ask two suppliers for a price.\n3. Order before noon and log it with the job name.", event: "We have run out of sand and cement, get some more.", key: "two suppliers" },
+  { name: "handle-complaint", description: "Handle a complaint: apologise, ask for photos, promise a call within a day and tell the owner.",
+    instructions: "1. Apologise once, plainly.\n2. Ask for photos of the problem.\n3. Promise a call back within one working day and tell the owner at once.", event: "The paint in my hallway is peeling already!", key: "photos of the problem" },
+  { name: "close-job", description: "Close a finished job: send the final invoice and ask for a short review.",
+    instructions: "1. Send the photos of the finished work.\n2. Attach the final invoice.\n3. Ask for a two line review.", event: "The work is all done and the customer seems happy.", key: "two line review" },
+  { name: "cancel-booking", description: "Cancel a booking: confirm with the customer, free the diary slot and apply the deposit rule.",
+    instructions: "1. Confirm the cancellation in writing.\n2. Free the diary slot.\n3. Keep the deposit if it is inside forty-eight hours.", event: "I have to cancel tomorrow's appointment, sorry.", key: "free the diary slot" },
+  { name: "onboard-customer", description: "Welcome a new customer: add them to the address book, send the terms and ask how they like to be contacted.",
+    instructions: "1. Add name, address and phone to the address book.\n2. Send the terms by email.\n3. Ask how they like to be contacted.", event: "A new customer just rang about a patio.", key: "address book" },
+  { name: "urgent-call-out", description: "Handle an urgent call-out: ask if it is safe, give an arrival time and warn the owner.",
+    instructions: "1. Ask if anyone is in danger and tell them to switch off the water or power.\n2. Give an arrival time within two hours.\n3. Phone the owner before replying again.", event: "A pipe has burst and water is everywhere!", key: "switch off" },
+  { name: "month-end", description: "Prepare the month end: gather receipts, match payments to invoices and list what is overdue.",
+    instructions: "1. Gather every receipt from the folder.\n2. Match payments to invoices.\n3. List what is overdue for the owner.", event: "It is the last day of the month.", key: "match payments" },
+  { name: "photo-survey", description: "Survey a job by photos: ask the customer for wide and close photos and measure from them.",
+    instructions: "1. Ask for one wide photo and two close photos.\n2. Ask for a tape measure in frame.\n3. Reply with a rough range, never a fixed price.", event: "Can you tell me roughly what the garden wall needs without coming?", key: "tape measure" },
+];

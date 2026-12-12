@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg width="640" height="690" viewBox="0 0 640 690" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="timeline-crossover-title timeline-crossover-desc">
+<title id="timeline-crossover-title">Where Mordant overtakes a memory file</title>
+<desc id="timeline-crossover-desc">Two line charts against memories written, on a log axis. Top: reach with every family weighing the same, for Mordant and for MEMORY.md as one uncapped, fifo or tidy file and as an index with topic files. Bottom: memory tokens in each prompt.</desc>
+<rect width="100%" height="100%" fill="#f5f4f2"/>
+<text x="24" y="36" fill="#0b0a0a" font-size="16" font-family="ui-serif, 'Iowan Old Style', 'Palatino Linotype', Georgia, serif" font-weight="700">Where Mordant overtakes a memory file</text>
+<text x="24" y="48" fill="#0b0a0a" font-size="11" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-weight="600">Headline reach: every family weighing the same</text>
+<line x1="64" y1="292" x2="400" y2="292" stroke="#d6d2ce" stroke-width="1"/>
+<text x="56" y="295" fill="#45413f" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="end">0%</text>
+<line x1="64" y1="242" x2="400" y2="242" stroke="#d6d2ce" stroke-width="1"/>
+<text x="56" y="245" fill="#45413f" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="end">25%</text>
+<line x1="64" y1="192" x2="400" y2="192" stroke="#d6d2ce" stroke-width="1"/>
+<text x="56" y="195" fill="#45413f" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="end">50%</text>
+<line x1="64" y1="142" x2="400" y2="142" stroke="#d6d2ce" stroke-width="1"/>
+<text x="56" y="145" fill="#45413f" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="end">75%</text>
+<line x1="64" y1="92" x2="400" y2="92" stroke="#d6d2ce" stroke-width="1"/>
+<text x="56" y="95" fill="#45413f" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="end">100%</text>
+<text x="64" y="306" fill="#45413f" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">100</text>
+<text x="188.5" y="306" fill="#45413f" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">1k</text>
+<text x="313" y="306" fill="#45413f" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">10k</text>
+<text x="400" y="306" fill="#45413f" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">50k</text>
+<text x="232" y="322" fill="#45413f" font-size="10" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" text-anchor="middle">Memories written (log scale)</text>
+<polyline points="64,146.5 188.5,171.5 313,191.7 400,192.2" fill="none" stroke="#45413f" stroke-width="1.2" stroke-dasharray="8,2,2,2" stroke-linejoin="round"/>
+<circle cx="64" cy="146.5" r="2.4" fill="#f5f4f2" stroke="#45413f" stroke-width="1.2"/>
+<circle cx="188.5" cy="171.5" r="2.4" fill="#f5f4f2" stroke="#45413f" stroke-width="1.2"/>
+<circle cx="313" cy="191.7" r="2.4" fill="#f5f4f2" stroke="#45413f" stroke-width="1.2"/>
+<circle cx="400" cy="192.2" r="2.4" fill="#f5f4f2" stroke="#45413f" stroke-width="1.2"/>
+<polyline points="64,122.5 188.5,152.4 313,166.8 400,169.7" fill="none" stroke="#45413f" stroke-width="1.2" stroke-dasharray="3,3" stroke-linejoin="round"/>
+<circle cx="64" cy="122.5" r="2.4" fill="#f5f4f2" stroke="#45413f" stroke-width="1.2"/>
+<circle cx="188.5" cy="152.4" r="2.4" fill="#f5f4f2" stroke="#45413f" stroke-width="1.2"/>
+<circle cx="313" cy="166.8" r="2.4" fill="#f5f4f2" stroke="#45413f" stroke-width="1.2"/>
+<circle cx="400" cy="169.7" r="2.4" fill="#f5f4f2" stroke="#45413f" stroke-width="1.2"/>
+<polyline points="64,92 188.5,213.8 313,224.2 400,230.5" fill="none" stroke="#45413f" stroke-width="1.2" stroke-dasharray="6,3" stroke-linejoin="round"/>
+<circle cx="64" cy="92" r="2.4" fill="#f5f4f2" stroke="#45413f" stroke-width="1.2"/>
+<circle cx="188.5" cy="213.8" r="2.4" fill="#f5f4f2" stroke="#45413f" stroke-width="1.2"/>
+<circle cx="313" cy="224.2" r="2.4" fill="#f5f4f2" stroke="#45413f" stroke-width="1.2"/>
+<circle cx="400" cy="230.5" r="2.4" fill="#f5f4f2" stroke="#45413f" stroke-width="1.2"/>
+<polyline points="64,92 188.5,92 313,92 400,186.4" fill="none" stroke="#45413f" stroke-width="1.4" stroke-linejoin="round"/>
+<circle cx="64" cy="92" r="2.4" fill="#f5f4f2" stroke="#45413f" stroke-width="1.2"/>
+<circle cx="188.5" cy="92" r="2.4" fill="#f5f4f2" stroke="#45413f" stroke-width="1.2"/>
+<circle cx="313" cy="92" r="2.4" fill="#f5f4f2" stroke="#45413f" stroke-width="1.2"/>
+<circle cx="400" cy="186.4" r="2.4" fill="#f5f4f2" stroke="#45413f" stroke-width="1.2"/>
+<polyline points="64,164.8 188.5,177.3 313,176.6 400,180.7" fill="none" stroke="#161414" stroke-width="1.2" stroke-dasharray="2,3" stroke-linejoin="round"/>
+<circle cx="64" cy="164.8" r="2.4" fill="#f5f4f2" stroke="#161414" stroke-width="1.2"/>
+<circle cx="188.5" cy="177.3" r="2.4" fill="#f5f4f2" stroke="#161414" stroke-width="1.2"/>
+<circle cx="313" cy="176.6" r="2.4" fill="#f5f4f2" stroke="#161414" stroke-width="1.2"/>
+<circle cx="400" cy="180.7" r="2.4" fill="#f5f4f2" stroke="#161414" stroke-width="1.2"/>
+<line x1="64" y1="172.5" x2="64" y2="156.7" stroke="#161414" stroke-width="1"/>
+<line x1="188.5" y1="181.9" x2="188.5" y2="172.4" stroke="#161414" stroke-width="1"/>
+<line x1="313" y1="181.9" x2="313" y2="171.6" stroke="#161414" stroke-width="1"/>
+<line x1="400" y1="186.4" x2="400" y2="174.9" stroke="#161414" stroke-width="1"/>
+<polyline points="64,164.8 188.5,177.3 313,176.6 400,180.7" fill="none" stroke="#161414" stroke-width="2.6" stroke-linejoin="round"/>
+<circle cx="64" cy="164.8" r="3.6" fill="#161414" stroke="#161414" stroke-width="1.2"/>
+<circle cx="188.5" cy="177.3" r="3.6" fill="#161414" stroke="#161414" stroke-width="1.2"/>
+<circle cx="313" cy="176.6" r="3.6" fill="#161414" stroke="#161414" stroke-width="1.2"/>
+<circle cx="400" cy="180.7" r="3.6" fill="#161414" stroke="#161414" stroke-width="1.2"/>
+<text x="410" y="220.7" fill="#45413f" font-size="10" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-weight="400">index + topic files</text>
+<text x="410" y="172.7" fill="#45413f" font-size="10" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-weight="400">single file, tidy</text>
+<text x="410" y="233.5" fill="#45413f" font-size="10" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-weight="400">single file, fifo</text>
+<text x="410" y="208.7" fill="#45413f" font-size="10" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-weight="400">single file, uncapped</text>
+<text x="410" y="184.7" fill="#45413f" font-size="10" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-weight="400">Mordant, priming and recall</text>
+<text x="410" y="196.7" fill="#0b0a0a" font-size="10" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-weight="600">Mordant, priming alone</text>
+<text x="24" y="352" fill="#0b0a0a" font-size="11" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-weight="600">Memory tokens in each prompt (log scale)</text>
+<line x1="64" y1="590" x2="400" y2="590" stroke="#d6d2ce" stroke-width="1"/>
+<text x="56" y="593" fill="#45413f" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="end">1k</text>
+<line x1="64" y1="520" x2="400" y2="520" stroke="#d6d2ce" stroke-width="1"/>
+<text x="56" y="523" fill="#45413f" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="end">10k</text>
+<line x1="64" y1="450" x2="400" y2="450" stroke="#d6d2ce" stroke-width="1"/>
+<text x="56" y="453" fill="#45413f" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="end">100k</text>
+<line x1="64" y1="380" x2="400" y2="380" stroke="#d6d2ce" stroke-width="1"/>
+<text x="56" y="383" fill="#45413f" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="end">1M</text>
+<text x="64" y="604" fill="#45413f" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">100</text>
+<text x="188.5" y="604" fill="#45413f" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">1k</text>
+<text x="313" y="604" fill="#45413f" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">10k</text>
+<text x="400" y="604" fill="#45413f" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">50k</text>
+<text x="232" y="620" fill="#45413f" font-size="10" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" text-anchor="middle">Memories written (log scale)</text>
+<polyline points="64,589.1 188.5,551.4 313,551.4 400,551.5" fill="none" stroke="#45413f" stroke-width="1.2" stroke-dasharray="8,2,2,2" stroke-linejoin="round"/>
+<circle cx="64" cy="589.1" r="2.4" fill="#f5f4f2" stroke="#45413f" stroke-width="1.2"/>
+<circle cx="188.5" cy="551.4" r="2.4" fill="#f5f4f2" stroke="#45413f" stroke-width="1.2"/>
+<circle cx="313" cy="551.4" r="2.4" fill="#f5f4f2" stroke="#45413f" stroke-width="1.2"/>
+<circle cx="400" cy="551.5" r="2.4" fill="#f5f4f2" stroke="#45413f" stroke-width="1.2"/>
+<polyline points="64,578.9 188.5,561.5 313,562 400,561.8" fill="none" stroke="#45413f" stroke-width="1.2" stroke-dasharray="3,3" stroke-linejoin="round"/>
+<circle cx="64" cy="578.9" r="2.4" fill="#f5f4f2" stroke="#45413f" stroke-width="1.2"/>
+<circle cx="188.5" cy="561.5" r="2.4" fill="#f5f4f2" stroke="#45413f" stroke-width="1.2"/>
+<circle cx="313" cy="562" r="2.4" fill="#f5f4f2" stroke="#45413f" stroke-width="1.2"/>
+<circle cx="400" cy="561.8" r="2.4" fill="#f5f4f2" stroke="#45413f" stroke-width="1.2"/>
+<polyline points="64,577.4 188.5,557 313,556.3 400,557.6" fill="none" stroke="#45413f" stroke-width="1.2" stroke-dasharray="6,3" stroke-linejoin="round"/>
+<circle cx="64" cy="577.4" r="2.4" fill="#f5f4f2" stroke="#45413f" stroke-width="1.2"/>
+<circle cx="188.5" cy="557" r="2.4" fill="#f5f4f2" stroke="#45413f" stroke-width="1.2"/>
+<circle cx="313" cy="556.3" r="2.4" fill="#f5f4f2" stroke="#45413f" stroke-width="1.2"/>
+<circle cx="400" cy="557.6" r="2.4" fill="#f5f4f2" stroke="#45413f" stroke-width="1.2"/>
+<polyline points="64,577.4 188.5,514.2 313,445 400,428.9" fill="none" stroke="#45413f" stroke-width="1.4" stroke-linejoin="round"/>
+<circle cx="64" cy="577.4" r="2.4" fill="#f5f4f2" stroke="#45413f" stroke-width="1.2"/>
+<circle cx="188.5" cy="514.2" r="2.4" fill="#f5f4f2" stroke="#45413f" stroke-width="1.2"/>
+<circle cx="313" cy="445" r="2.4" fill="#f5f4f2" stroke="#45413f" stroke-width="1.2"/>
+<circle cx="400" cy="428.9" r="2.4" fill="#f5f4f2" stroke="#45413f" stroke-width="1.2"/>
+<polyline points="64,564.9 188.5,549.1 313,547.6 400,547.5" fill="none" stroke="#161414" stroke-width="1.2" stroke-dasharray="2,3" stroke-linejoin="round"/>
+<circle cx="64" cy="564.9" r="2.4" fill="#f5f4f2" stroke="#161414" stroke-width="1.2"/>
+<circle cx="188.5" cy="549.1" r="2.4" fill="#f5f4f2" stroke="#161414" stroke-width="1.2"/>
+<circle cx="313" cy="547.6" r="2.4" fill="#f5f4f2" stroke="#161414" stroke-width="1.2"/>
+<circle cx="400" cy="547.5" r="2.4" fill="#f5f4f2" stroke="#161414" stroke-width="1.2"/>
+<line x1="64" y1="582.2" x2="64" y2="580.8" stroke="#161414" stroke-width="1"/>
+<line x1="188.5" y1="566.4" x2="188.5" y2="565.9" stroke="#161414" stroke-width="1"/>
+<line x1="313" y1="564.2" x2="313" y2="563.8" stroke="#161414" stroke-width="1"/>
+<line x1="400" y1="564" x2="400" y2="563.6" stroke="#161414" stroke-width="1"/>
+<polyline points="64,581.5 188.5,566.1 313,564 400,563.8" fill="none" stroke="#161414" stroke-width="2.6" stroke-linejoin="round"/>
+<circle cx="64" cy="581.5" r="3.6" fill="#161414" stroke="#161414" stroke-width="1.2"/>
+<circle cx="188.5" cy="566.1" r="3.6" fill="#161414" stroke="#161414" stroke-width="1.2"/>
+<circle cx="313" cy="564" r="3.6" fill="#161414" stroke="#161414" stroke-width="1.2"/>
+<circle cx="400" cy="563.8" r="3.6" fill="#161414" stroke="#161414" stroke-width="1.2"/>
+<text x="410" y="562.5" fill="#45413f" font-size="10" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-weight="400">index + topic files</text>
+<text x="410" y="586.5" fill="#45413f" font-size="10" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-weight="400">single file, tidy</text>
+<text x="410" y="574.5" fill="#45413f" font-size="10" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-weight="400">single file, fifo</text>
+<text x="410" y="431.9" fill="#45413f" font-size="10" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-weight="400">single file, uncapped</text>
+<text x="410" y="550.5" fill="#45413f" font-size="10" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-weight="400">Mordant, priming and recall</text>
+<text x="410" y="598.5" fill="#0b0a0a" font-size="10" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif" font-weight="600">Mordant, priming alone</text>
+<line x1="64" y1="428.9" x2="400" y2="428.9" stroke="#45413f" stroke-width="1" stroke-dasharray="4,3"/>
+<text x="68" y="424.9" fill="#45413f" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">200k window</text>
+<text x="24" y="674" fill="#45413f" font-size="9" font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace">evals/results/timeline.json, commit 2e75ee8, 20 to 20 seeds, whiskers: 95% bootstrap interval</text>
+</svg>

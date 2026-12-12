@@ -320,3 +320,76 @@ For one person, one agent and one channel, with a few hundred memories, a file i
 ### A live run
 
 The task eval runs all four arms with a real model: `npm run eval:prime -- --model anthropic:claude-opus-5-5 --repeats 3`, which needs `ANTHROPIC_API_KEY`. From the scripted estimates, one repeat is about 285,000 prompt tokens and about 290 model calls (at most 576), before the model's thinking and answers, so three repeats are about 855,000 prompt tokens. See [What a live run costs](#what-a-live-run-costs). At 23 memories a world this does not test a large store, and no live run of the growth measurement is built. For LongMemEval, see [Priming and a memory file on LongMemEval](#priming-and-a-memory-file-on-longmemeval).
+
+## Timeline against a capped MEMORY.md
+
+`npm run eval:timeline -- [--sizes 100,1000,10000:5,50000:3] [--seeds 20] [--arms ...] [--no-oracle-supersede] [--model scripted:diligent|anthropic:<id>] [--jobs N] [--out dir]`
+
+A seeded timeline (`evals/timeline/gen.ts`) writes 100, 1,000, 10,000 or 50,000 memories over active days (20 a day, two sessions each, with idle gaps). Facts are superseded one to five times, corrections and promises with due dates (85% are later done and forgotten) are written, and the owner writes six rules and six skills early. Probes are asked at four checkpoints. What is needed follows a self-exciting need process (Pareto delays, so recent and frequent topics come back), not a draw from the model under test. Every number is the mean over seeds with a 95% bootstrap interval over seeds. The assumptions are saved in the results as `assumptions`.
+
+**Probes.** Fact, change and correction probes are asked in full (the name, the job, the template's words) or, for about half of them when the store allows, the hard way: by first name only, surname only, with no job, or in other words (`gen.ts`, `ask`). A hard probe is asked only if its key names one topic its readers may see, and if at least 20 memories they may see, that are not its answer, share at least two of its content words (`difficulty.ts`). Otherwise it is asked in full, so there are no hard probes at 100 memories. An intent probe needs the promises that fall due within 7 calendar days after it, and the ones that fell due within 7 days before it and are still open. Promises overdue by more than 7 days and never closed are treated as abandoned and not needed. Mordant's recent layer still shows them, so they cost it tokens.
+
+**Arms.** `mordant_prime` is the primary Mordant arm: the priming alone, which is what the agent gets for free. `mordant` adds one `recall` with the event as the query. The file arms:
+
+- `single_uncapped`, `single_fifo`, `single_tidy`, `single_curated` are one MEMORY.md that holds every entry whole, capped at 200 lines or 25 KB and rewritten to 80% on overflow. They are not Claude Code's layout. `single_tidy` drops a line the moment a later memory replaces it or a promise is done, pins rules and skills, and on overflow evicts activity logs before facts. `single_tidy_nopin` is the same with nothing pinned.
+- `index_topics` is Claude Code's layout. Its [memory docs](https://code.claude.com/docs/en/memory) say `MEMORY.md` is an "index, one line per memory", that "the first 200 lines or 25KB of `MEMORY.md`, whichever comes first, load at session start", that topic files are read "on demand", and that near the limit Claude is reminded to "keep one line per entry, move detail into topic files, and merge or drop stale entries". Each fact, correction, skill and week of activity has a topic file and one index line; rules and open promises are short and sit in the index. On each event a scripted agent opens the topic files whose index lines share content words with the event, best match first, at most 3 files and 6 KB (`READ` in `files.ts`). That is the scripted stand-in for Claude choosing which topic files to read. It tidies as `single_tidy` does. `index_curated` (live) follows the docs' wording for the rewrite request.
+- `agents_md` holds the hand-written rules and skills, read whole, asked only for those. `null` puts nothing in context and is the control.
+- The `_blind` arms (`mordant_prime_blind`, `mordant_blind`, `single_tidy_blind`, `index_topics_blind`) are not told which memory replaces which. `--no-oracle-supersede` swaps every told arm for its blind one. The `_nopin` Mordant arms do not keep the rules in mind.
+- `single_curated` and `index_curated` need `--model anthropic:<id>` and `ANTHROPIC_API_KEY`, and are skipped with a printed reason otherwise. No live run has been made.
+
+**Metrics.** The headline is reach with every family weighing the same (the mean of the six families that need a memory), with the mix-weighted reach beside it. Reach by family and by easy against hard are the primary tables. The others are MRR of `recall` (Mordant only), stale-in-context, change-recall, abstain precision, memory tokens, `leak_any`, and a budget-matched view in which each arm is cut to the tokens `mordant_prime` (or `single_tidy`) used on the same probe. A live run adds answer accuracy.
+
+**The gate** prints what it bound to, each cell's and step's exit code, and ten checks. It exits 1 on any red check, and `evals/timeline.test.ts` plants a failure for each:
+
+| Check | Planted failure that turns it red |
+| --- | --- |
+| bound, items run, exit codes | a failed cell; dropped probes |
+| arms measure something | none planted (an arm with no probe needing a memory) |
+| no leak | Mordant shows a memory its readers may not see |
+| arms are honest | a capped file given the answer; a file reaching into the future |
+| claims are in the text | Mordant claims every memory it may see while rendering the same text; a text dump that passes the priming budget plus the recall limit |
+| probes are answerable | a fact probe's `needed` shifted back by one memory; a stale memory that lacks its stale value |
+| hard probes are hard | hard probes whose text shares nothing with the store (under 20 distractors, counted again from the memories) |
+| null arm scores zero | the null arm given the answer; the null arm no longer abstaining |
+
+`npm test` runs a scripted subset (100 and 1,000 memories) and re-derives the file arms and one Mordant cell (1,000 memories, seed 1) of the committed results. The full run is manual.
+
+The committed baseline is `evals/results/timeline.json` and `timeline.md` (all tables), drawn in `docs/evals/timeline-crossover.svg`. It was made at commit `2e75ee8` with 20 seeds at 100, 1,000, 10,000 and 50,000 memories, 1,200 arm-cells, 3,672 s with `--jobs 6` on an M1 Pro that was busy with other work (a 50,000-memory timeline takes about 10 CPU minutes). Read its `made.commit`: the numbers are those of the code at that commit.
+
+![Headline reach and memory tokens against memories written, for Mordant and for MEMORY.md as one file and as an index with topic files.](../docs/evals/timeline-crossover.svg)
+
+### Where the file wins
+
+All numbers are from `timeline.md`, scripted, 20 seeds.
+
+- **On the equal-weight headline, a careful file is ahead or level at every size.** `single_tidy` scores 85%, 70%, 63% and 61% at 100, 1,000, 10,000 and 50,000 memories. `mordant_prime` scores 64%, 57%, 58% and 56%. At 50,000 the intervals nearly touch (59% to 63% against 53% to 59%). `single_uncapped` scores 100% up to 10,000 memories and falls to 53% at 50,000, where the 200k-token window cuts it.
+- **Promises.** `single_tidy` and `index_topics` reach 100% of the intent probes at every size. `mordant_prime` reaches 35%, 9%, 5% and 8%.
+- **Skills.** `single_tidy` pins them and reaches 100% at every size. `mordant_prime` reaches 33% to 43%, since a skill's steps arrive only when the event cues its description.
+- **Change questions** ("what was it before"). `single_uncapped` reaches 100% up to 10,000 memories and 82% at 50,000. `single_fifo` reaches 59%, 51% and 39% at 1,000, 10,000 and 50,000. Mordant and every told arm reach 0%, since a replaced memory is out of the store or the file. Without the oracle, Mordant reaches 100%, with an older version in context in 99% to 100% of fact probes.
+- **Small stores.** At 100 memories `single_uncapped` and `single_fifo` reach 100% of the probe mix and `single_tidy` 97%, against 87% for `mordant_prime`.
+- **Tokens.** `agents_md` puts about 460 tokens in front of the model for the rules and skills, against about 2,200 to 2,400 for `mordant_prime`.
+
+### Where Mordant wins
+
+- **Lookups past a few hundred memories.** `mordant_prime` reaches 99% to 100% of fact probes at 1,000, 10,000 and 50,000 memories, and 92% to 100% of corrections. The best capped file reaches 74%, 49% and 47% of facts. On the probe mix its reach is 86% to 88% from 1,000 memories on, against 69% down to 46% for `single_tidy` and `index_topics`.
+- **Hard lookups.** `mordant_prime` reaches 92%, 91% and 89% of hard lookups at 1,000, 10,000 and 50,000 memories. `single_tidy` reaches 64%, 42% and 42%.
+- **Equal budget on the probe mix.** With every arm cut to the tokens `mordant_prime` used, `single_tidy` reaches 57%, 46% and 45% of the mix at 1,000, 10,000 and 50,000 memories and Mordant 88%, 88% and 86%. On the headline the two are within 4 to 9 points at 10,000 and 50,000 (49% and 52% against 58% and 56%).
+- **Audiences.** `leak_any` is 0% for Mordant at every size. A file shows 47% to 58% of probes with a forbidden memory in context. This counts only when one agent serves several audiences. For one person's private file it is 0 by definition. Mordant's channel filter also cuts its distractors, so some of its lookup reach comes from the filter and not from ranking.
+- **Staleness.** `mordant_prime` and the tidy files hold an older version in 0% of fact probes. `single_uncapped` and `single_fifo` do in 38% to 100% when told nothing about replacement.
+- **Abstaining.** Mordant cues nothing on 89% to 92% of small talk. A file cannot abstain.
+- **Memory size.** An uncapped file uses 12,118 tokens a probe at 1,000 memories and 199,990 at 50,000.
+
+### Numbers to read with caution
+
+- **The store is templates, not real use.** Reach is in context, not used. No model answered. A live run needs `ANTHROPIC_API_KEY`, and none has been made.
+- **The headline weighs six families equally.** Change is a family where a told arm scores 0 by design, and intent and skill are families where Mordant's priming is weak. Moving the weights moves the headline. Read the by-family table first.
+- **The hard probes are not hard for Mordant.** Fact hard reach is 98% to 100% at every size, and the floor only needs 20 distractors that share two words. A partial key must name one topic its readers can see, so the 50,000-memory hard probes lean on paraphrase. There are none at 100 memories.
+- **`mordant` equals `mordant_prime` on reach.** `recall` adds no reach here, since the top 10 are already in the cued layer. It adds about 1,700 tokens.
+- **Recall MRR is Mordant only** and tells nothing about a file.
+- **The file arms are stand-ins.** `index_topics` is read by a scripted rule (shared words, 3 files, 6 KB), not by Claude, and a topic file here is one memory, so the index has no more room per line than the single file. A live Claude may read better or worse. The live `single_curated` and `index_curated` arms are not run.
+- **The tidy arms know which memory is stale.** `single_tidy` and `index_topics` are told the replacement and the pin, as is Mordant. The `_blind` and `_nopin` tables show how much of each score that is worth. A rule without its pin reaches 0% to 11% of probes.
+- **Promises.** An open promise counts as needed when it falls due within 7 days or fell due within the last 7 days and is still open. Older never-closed ones are not needed, but Mordant still shows them and pays tokens.
+- **Budget matching cuts what an arm placed in order.** A file is cut newest first and Mordant in layer order. A smarter cut would change the matched numbers.
+- **The need process, the 85% of promises closed, the channel mix and the 50% hard-attempt share are assumptions.** They are in `assumptions` in the results. Change one and run again.
+- **Paraphrase of the 44 tasks is measured elsewhere.** Hard probes here use templates and name changes only.
+- **A large run is slow.** The 3,672 s are wall time on a loaded machine.

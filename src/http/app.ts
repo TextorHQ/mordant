@@ -7,7 +7,7 @@ import { z, ZodError } from "zod";
 import type { Ctx } from "../context.js";
 import { BadRequest, CHANNEL_KINDS, Forbidden, NotFound, type Caller } from "../domain.js";
 import { requireAdmin, type Person } from "../services/accounts.js";
-import { keepInMind, MEDIA_POLICIES, pinFile, retention, setRetention } from "../review/pin.js";
+import { pin, MEDIA_POLICIES, pinFile, retention, setRetention } from "../review/pin.js";
 import type { MediaFile } from "../services/media.js";
 import { ForgetInput, Reason } from "../revise/contracts.js";
 import { MindOf, type MindInput } from "../review/contracts.js";
@@ -20,7 +20,7 @@ import { handleMcp } from "./mcp.js";
 import { consolidate } from "../consolidate/cursor.js";
 import { reflect, reflectionReader } from "../consolidate/replay.js";
 import { deleteAsOwner, forget } from "../revise/forget.js";
-import { promote } from "../revise/approve.js";
+import { approve } from "../revise/approve.js";
 import { mindItem, mindMedia, mindSummary, mindView } from "../review/browse.js";
 import { decisions, exportAll, listForOwner } from "../review/audit.js";
 import { share } from "../review/share.js";
@@ -226,7 +226,7 @@ export function createApp(ctx: Ctx, ownerSecrets: readonly string[] = []) {
     limit: z.coerce.number().int().min(1).max(500).default(50),
     offset: z.coerce.number().int().min(0).default(0),
   });
-  const MemoryStatus = z.enum(["candidate", "active", "archived"]).optional();
+  const MemoryStatus = z.enum(["proposed", "active", "superseded"]).optional();
   const admin = async (c: Context<Env>, next: () => Promise<void>) => {
     requireAdmin(me(c));
     await next();
@@ -236,8 +236,8 @@ export function createApp(ctx: Ctx, ownerSecrets: readonly string[] = []) {
     const page = Page.parse(c.req.query());
     return c.json(await listForOwner(ctx, me(c).tenantId, { ...page, status: MemoryStatus.parse(c.req.query("status")) }));
   });
-  app.post("/v1/admin/memories/:id/promote", async (c) => {
-    await promote(ctx, me(c).tenantId, me(c).id, idParam(c));
+  app.post("/v1/admin/memories/:id/approve", async (c) => {
+    await approve(ctx, me(c).tenantId, me(c).id, idParam(c));
     return c.body(null, 204);
   });
   app.delete("/v1/admin/memories/:id", async (c) =>
@@ -268,8 +268,8 @@ export function createApp(ctx: Ctx, ownerSecrets: readonly string[] = []) {
   app.get("/v1/mind/summary", authPerson, async (c) => c.json(await mindSummary(ctx, me(c), MindOf.optional().parse(c.req.query("agent")))));
   app.get("/v1/mind/:id", authPerson, async (c) => c.json(await mindItem(ctx, me(c), idParam(c))));
   // A person keeps one of their own facts in mind: it then stands in the priming agents read before each turn.
-  app.put("/v1/mind/:id/kept-in-mind", authPerson, async (c) => c.json(await keepInMind(ctx, me(c), idParam(c), true)));
-  app.delete("/v1/mind/:id/kept-in-mind", authPerson, async (c) => c.json(await keepInMind(ctx, me(c), idParam(c), false)));
+  app.put("/v1/mind/:id/kept-in-mind", authPerson, async (c) => c.json(await pin(ctx, me(c), idParam(c), true)));
+  app.delete("/v1/mind/:id/kept-in-mind", authPerson, async (c) => c.json(await pin(ctx, me(c), idParam(c), false)));
   // The owner shares one memory with one agent, or takes it back. Anyone else is told it is not found.
   app.put("/v1/mind/:id/shares/:agent", authPerson, async (c) => c.json(await share(ctx, me(c), idParam(c), idParam(c, "agent"), true)));
   app.delete("/v1/mind/:id/shares/:agent", authPerson, async (c) => c.json(await share(ctx, me(c), idParam(c), idParam(c, "agent"), false)));

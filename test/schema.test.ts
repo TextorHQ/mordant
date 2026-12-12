@@ -63,5 +63,5 @@ it("holds no column that nothing reads, and no status that nothing sets", async 
   const [status] = await ctx.db.query<{ def: string }>(
     "select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'memory_record_status_check'",
   );
-  expect([...status!.def.matchAll(/'([a-z]+)'::text/g)].map((m) => m[1]).sort()).toEqual(["active", "archived", "candidate", "tombstoned"]);
+  expect([...status!.def.matchAll(/'([a-z]+)'::text/g)].map((m) => m[1]).sort()).toEqual(["active", "erased", "proposed", "superseded"]);
 });

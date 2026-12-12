@@ -3,7 +3,7 @@ import type { Ctx } from "../src/context.js";
 import { BadRequest, Forbidden } from "../src/domain.js";
 import { testContext, world } from "./helpers.js";
 import { mindItem } from "../src/review/browse.js";
-import { promote } from "../src/revise/approve.js";
+import { approve as approveMemory } from "../src/revise/approve.js";
 import { recall, self as selfOf } from "../src/recall/recall.js";
 import { remember } from "../src/encode/remember.js";
 
@@ -19,7 +19,7 @@ beforeAll(async () => {
 });
 afterAll(() => ctx.db.close());
 
-const approve = (id: string) => promote(ctx, w.olivia.tenantId, w.olivia.id, id);
+const approve = (id: string) => approveMemory(ctx, w.olivia.tenantId, w.olivia.id, id);
 const propose = (kind: "trait" | "adaptation" | "narrative", content: string, channel = w.ch.private) =>
   remember(ctx, w.caller, { channel_id: channel, kind, content, source_type: "inferred" });
 
@@ -30,7 +30,7 @@ describe("an agent's self", () => {
 
   it("changes only when a person approves the agent's proposal", async () => {
     const trait = await propose("trait", "I say plainly when I am not sure.");
-    expect(trait.status).toBe("candidate");
+    expect(trait.status).toBe("proposed");
     expect((await selfOf(ctx, w.caller, { channel_id: w.ch.private })).traits).toEqual([]);
     await approve(trait.id);
     const self = await selfOf(ctx, w.caller, { channel_id: w.ch.private });
@@ -46,7 +46,7 @@ describe("an agent's self", () => {
     await approve(second.id);
     expect((await selfOf(ctx, w.caller, { channel_id: w.ch.private })).narrative?.id).toBe(second.id);
     const story = await mindItem(ctx, { id: w.olivia.id, tenantId: w.olivia.tenantId }, first.id);
-    expect(story.memory).toMatchObject({ status: "archived", superseded_by: second.id });
+    expect(story.memory).toMatchObject({ status: "superseded", superseded_by: second.id });
   });
 
   it("stays with the audience it was formed with", async () => {

@@ -78,7 +78,7 @@ What the server holds to, whatever the agent does:
 
 - **One audience.** A memory can only be built from memories recorded with the same audience. Nothing learned in private turns up in a group.
 - **Strictest label.** A derived memory takes the highest classification of its inputs and all of their sources. If a person loses access to a source, what was built from it goes too.
-- **No self from untrusted content.** A trait, adaptation or narrative can't be built from a `web` or `other_agent` memory, even a promoted one.
+- **No self from untrusted content.** A trait, adaptation or narrative can't be built from a `web` or `other_agent` memory, even an approved one.
 - **Replaying is not deleting.** The episode stays. Forgetting an episode forgets what was built from it.
 
 ### Gist, exact words and pointers
@@ -149,7 +149,7 @@ Memory gives an agent more than facts. It gives it a self that lasts between ses
 | `adaptation` | How the agent works with one person or group. | "With Dana I keep answers to two lines." |
 | `narrative` | The agent's story of who it is and how it has changed. One at a time; older versions are kept as history. | "I began as Owen's coding partner…" |
 
-The agent proposes a change with `remember`. It waits as a candidate until a person agrees (`POST /v1/admin/memories/<id>/promote`). Then `self` returns it. Three rules hold:
+The agent proposes a change with `remember`. It waits as proposed until a person agrees (`POST /v1/admin/memories/<id>/approve`). Then `self` returns it. Three rules hold:
 
 - A self is never built from untrusted sources (`web`, `other_agent`). Those writes are refused.
 - A self stays with the audience it was formed with, by the same recall check as every memory. What an agent became with you alone, it is not in front of others.
@@ -173,7 +173,7 @@ To write a skill, `remember` a memory of kind `skill`:
 
 `content` is the description: what the skill does and when to use it, in at most 1024 characters. `skill.name` is lowercase words joined by hyphens. `skill.instructions` is the body of the file, as text. Mordant writes the file from the three.
 
-A skill an agent writes waits as a candidate until a person agrees (`POST /v1/admin/memories/<id>/promote`). An agent follows a skill as instructions, so a person reads it first. A skill a person writes counts at once. Four rules hold:
+A skill an agent writes waits as proposed until a person agrees (`POST /v1/admin/memories/<id>/approve`). An agent follows a skill as instructions, so a person reads it first. A skill a person writes counts at once. Four rules hold:
 
 - An agent never builds a skill from untrusted sources (`web`, `other_agent`). Those writes are refused.
 - A skill stays with the audience it was learned with, by the same recall check as every memory.
@@ -220,7 +220,7 @@ People can look at their own memory with a session token. Agents can't use these
 
 ```sh
 # Everything you may see, in any state. Filter with query, kinds and statuses.
-curl "$URL/v1/mind?kinds=fact&statuses=archived" -H "Authorization: Bearer $SESSION"
+curl "$URL/v1/mind?kinds=fact&statuses=superseded" -H "Authorization: Bearer $SESSION"
 # One memory with its versions, sources and ledger events.
 curl "$URL/v1/mind/$ID" -H "Authorization: Bearer $SESSION"
 # Keep a fact of yours in mind, so it stands in every priming. DELETE lets it go.
@@ -327,4 +327,4 @@ curl -X POST $URL/v1/grants -H "Authorization: Bearer $SESSION" -H 'content-type
 
 ## Telling memories where they came from
 
-Set `source_type` honestly. `web` and `other_agent` content lands as a candidate that the owner must promote. A candidate that names `supersedes` replaces nothing until then: the older memory stays in recall. Add `source_refs` for memories drawn from documents or records, and register who can read them with `PUT /v1/resource-access`, so the memory follows the document's permissions.
+Set `source_type` honestly. `web` and `other_agent` content lands as proposed until the owner approves it. A proposed memory that names `supersedes` replaces nothing until then: the older memory stays in recall. Add `source_refs` for memories drawn from documents or records, and register who can read them with `PUT /v1/resource-access`, so the memory follows the document's permissions.

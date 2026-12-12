@@ -13,7 +13,7 @@ export const RECALL_DAYS = 50;
 
 const MIND_COLUMNS = `m.id, m.kind, m.status, m.content_text as content, m.payload, m.classification,
   m.source_type, m.source_trust, m.source_refs, m.recorded_at, m.valid_from, m.valid_to, m.superseded_by,
-  m.derived_from, m.subject_ids, m.salience, m.skill_name, m.kept_in_mind_at, m.owner_id, m.agent_id, m.writer_id, m.mind_id, m.confidence, m.recall_count, m.last_recalled_at,
+  m.derived_from, m.subject_ids, m.salience, m.skill_name, m.pinned_at, m.owner_id, m.agent_id, m.writer_id, m.mind_id, m.confidence, m.recall_count, m.last_recalled_at,
   a.kind as audience_kind,
   (select array_agg(am.principal_id) from audience_member am where am.audience_id = m.audience_id) as audience_member_ids,
   (select coalesce(array_agg(to_char(d, 'YYYY-MM-DD') order by d), '{}') from (
@@ -33,7 +33,7 @@ export async function mindRows(q: Queryable, tenantId: string, ids: readonly Adm
 
 /**
  * The mind view: every memory one person may see for themselves, in any state.
- * Superseded, faded and candidate memories are all here. Nothing is hidden.
+ * Superseded, faded and proposed memories are all here. Nothing is hidden.
  * The viewer is the signed-in person alone, so the check is the recall rule with one viewer:
  * they were in the audience, and they can still read every source.
  */
@@ -99,13 +99,13 @@ export async function mindItem(ctx: Pick<Ctx, "db">, person: Viewer, id: string)
     tracesOf(ctx.db, person.tenantId, [seen.id], true),
     cuesOf(ctx.db, person.tenantId, [seen.id]),
     ctx.db.query<{ agent_id: string; shared_by: string; shared_at: string }>(
-      "select agent_id, shared_by, shared_at from mind_share where tenant_id = $1 and memory_id = $2 order by shared_at, agent_id",
+      "select agent_id, shared_by, shared_at from memory_share where tenant_id = $1 and memory_id = $2 order by shared_at, agent_id",
       [person.tenantId, id],
     ),
   ]);
   return {
     memory, traces, cues: cues.map(({ dimension, value, origin }) => ({ dimension, value, origin })), versions, derived_from: derivedFrom, derived_into: derivedInto,
-    associated: associated.filter((a) => a.status !== "tombstoned"), events, shared_with: sharedWith,
+    associated: associated.filter((a) => a.status !== "erased"), events, shared_with: sharedWith,
   };
 }
 

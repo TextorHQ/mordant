@@ -34,7 +34,7 @@ describe("the mind view: nothing is hidden from the person it belongs to", () =>
     // The person still sees both, and can tell which replaced which.
     const mind = await mindView(ctx, viewer(w.people.olivia), { query: "office" });
     expect(ids(mind)).toEqual(expect.arrayContaining([old.id, next.id]));
-    expect(mind.find((m) => m.id === old.id)).toMatchObject({ status: "archived", superseded_by: next.id });
+    expect(mind.find((m) => m.id === old.id)).toMatchObject({ status: "superseded", superseded_by: next.id });
 
     for (const id of [old.id, next.id]) {
       const item = await mindItem(ctx, viewer(w.people.olivia), id);
@@ -44,11 +44,11 @@ describe("the mind view: nothing is hidden from the person it belongs to", () =>
     expect(story.events.map((e) => e.op)).toEqual(["remember", "supersede"]);
   });
 
-  it("shows candidates that agents cannot recall yet", async () => {
+  it("shows proposed memories that agents cannot recall yet", async () => {
     const c = await remember(ctx, w.caller, { channel_id: w.ch.private, content: "A web page said the moon is cheese", source_type: "web" });
-    expect(c.status).toBe("candidate");
+    expect(c.status).toBe("proposed");
     expect(ids((await recall(ctx, w.caller, { channel_id: w.ch.private, query: "moon" })).items)).toEqual([]);
-    expect(ids(await mindView(ctx, viewer(w.people.olivia), { statuses: ["candidate"] }))).toContain(c.id);
+    expect(ids(await mindView(ctx, viewer(w.people.olivia), { statuses: ["proposed"] }))).toContain(c.id);
   });
 
   it("filters by kind", async () => {
@@ -109,11 +109,11 @@ describe("mind over HTTP", () => {
     const session = await ctx.accounts.startSession(w.olivia);
     const get = (path: string, token: string) => app.request(path, { headers: { authorization: `Bearer ${token}` } });
 
-    const list = await get("/v1/mind?kinds=fact&statuses=archived", session);
+    const list = await get("/v1/mind?kinds=fact&statuses=superseded", session);
     expect(list.status).toBe(200);
     const rows = (await list.json()) as { id: string; kind: string; status: string }[];
     expect(rows.length).toBeGreaterThan(0);
-    expect(rows.every((r) => r.kind === "fact" && r.status === "archived")).toBe(true);
+    expect(rows.every((r) => r.kind === "fact" && r.status === "superseded")).toBe(true);
 
     const one = await get(`/v1/mind/${rows[0]!.id}`, session);
     expect(one.status).toBe(200);
@@ -123,7 +123,7 @@ describe("mind over HTTP", () => {
     const counts = (await summary.json()) as { kind: string; status: string; n: number }[];
     const all = (await (await get("/v1/mind?limit=500", session)).json()) as unknown[];
     expect(counts.reduce((n, r) => n + r.n, 0)).toBe(all.length);
-    expect(counts).toContainEqual({ kind: "fact", status: "archived", n: 1 });
+    expect(counts).toContainEqual({ kind: "fact", status: "superseded", n: 1 });
 
     expect((await get("/v1/mind/summary", w.grant.token)).status).toBe(401);
     expect((await get("/v1/mind", w.grant.token)).status).toBe(401);

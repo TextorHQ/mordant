@@ -21,7 +21,7 @@ Read the docs at <https://usemordant.dev/>.
 - **Live source checks.** A memory can cite the resources it came from (a file, a ticket, a record). At recall, every viewer must still be able to read each source.
 - **Grants.** Each agent gets its own identity and a grant to act for one person, limited by action (recall, remember, forget), memory kind, and classification (public, internal, confidential, restricted).
 - **Checked inside the search.** Filtering happens in the SQL query, before anything reaches the model. Missing and forbidden memories both answer "not found".
-- **Trust tiers.** Content from the web or from other agents lands as a *candidate*, and agents can't recall it until you promote it.
+- **Trust tiers.** Content from the web or from other agents lands as *proposed*, and agents can't recall it until you approve it.
 - **Audit.** Every change goes to a hash-chained ledger. Every recall logs who asked, who would see the answer, and a hash of exactly what was returned.
 - **No lock-in.** Export everything as JSON at any time. Point any MCP client at it.
 - **Priming.** Before each model turn, an agent's harness asks the memory server for a priming: three layers of memory, checked for everyone in the channel, as text for the prompt. We propose it as an open standard: see [Priming](docs/priming.md). For how it compares with a plain MEMORY.md, where the file wins as well as where it loses, see [the evals](evals/README.md#priming-against-a-memory-file).

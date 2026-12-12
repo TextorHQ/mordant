@@ -9,7 +9,7 @@ Memory that agents can rely on and people can trust: not locked to one vendor, s
 ## v0.1 — foundation (now)
 
 - Recall check inside the search: audience, live sources, grant
-- Episode, fact, intent; candidates for untrusted writes
+- Episode, fact, intent; proposed memories for untrusted writes
 - Hash-chained ledger and recall audit
 - REST + MCP, the `mordant` command, export
 
@@ -45,7 +45,7 @@ Memory that agents can rely on and people can trust: not locked to one vendor, s
 
 ## Terminal UI
 
-- A TUI over the same local server: walk through a mind, approve candidates, share and keep memories, read the ledger
+- A TUI over the same local server: walk through a mind, approve proposed memories, share and pin memories, read the ledger
 
 ## Design background
 

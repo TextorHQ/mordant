@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { MEMORY_KINDS } from "../domain.js";
 
-export const MEMORY_STATUSES = ["candidate", "active", "archived"] as const;
+export const MEMORY_STATUSES = ["proposed", "active", "superseded"] as const;
 
 /** One mind, for the mind view: an agent's id, a shared mind's id, or "person" for the signed-in person's own. */
 export const MindOf = z.union([z.literal("person"), z.string().uuid()]);
@@ -37,7 +37,7 @@ export type MindMemory = {
   /** Set on a skill: the name of its file. */
   skill_name: string | null;
   /** When the person asked to keep this fact in mind, if they did. */
-  kept_in_mind_at: string | null;
+  pinned_at: string | null;
   owner_id: string;
   agent_id: string | null;
   writer_id: string;

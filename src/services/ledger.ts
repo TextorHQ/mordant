@@ -1,11 +1,15 @@
 import type { Queryable } from "../db/index.js";
 import { canonicalJson, sha256 } from "./crypto.js";
 
+/**
+ * What a new event may be called. The ledger is hash-chained, so events already stored keep the names they were written
+ * with and still verify: promote, keep_in_mind, release_from_mind, mind_share and mind_unshare. No code reads an op name back.
+ */
 export type LedgerOp =
-  | "remember" | "supersede" | "promote" | "forget" | "cascade_forget" | "consolidate" | "keep_in_mind" | "release_from_mind"
+  | "remember" | "supersede" | "approve" | "forget" | "cascade_forget" | "consolidate" | "pin" | "unpin"
   | "grant_issued" | "grant_revoked" | "channel_members_set" | "role_holders_set" | "resource_access_set"
   | "media_faded" | "media_restored" | "media_pinned" | "media_retention_set"
-  | "mind_share" | "mind_unshare" | "grant_minds_set" | "agent_retired"
+  | "share" | "unshare" | "grant_minds_set" | "agent_retired"
   | "mind_created" | "mind_archived" | "remember_refused" | "mind_published" | "mark_contested";
 
 /**

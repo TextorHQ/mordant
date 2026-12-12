@@ -39,7 +39,7 @@ export type Select = {
   /** Only memories that fall due by this time. Those with no end are left out. */
   dueBefore?: Date;
   /** Only facts a person asked to keep in mind. */
-  keptInMind?: boolean;
+  pinned?: boolean;
 };
 
 /** What a person looking at their own mind may select. The mind view shows every kind, classification and mind, in any state but erased. */
@@ -77,7 +77,7 @@ async function ownerAdmitted(q: Queryable, { person }: OwnerReader, opts: OwnerS
      select m.id, m.kind, m.status
      from memory_record m cross join tsq
      join audience a on a.id = m.audience_id
-     where m.tenant_id = $1${opts.erased ? "" : " and m.status <> 'tombstoned'"}
+     where m.tenant_id = $1${opts.erased ? "" : " and m.status <> 'erased'"}
        -- 1. audience
        and (
          a.kind = 'public'
@@ -162,7 +162,7 @@ async function channelAdmitted(q: Queryable, reader: ChannelReader, opts: Select
        and ($17::uuid[] is null or m.subject_ids && $17::uuid[])
        and ($18::timestamptz is null or m.recorded_at > $18)
        and ($19::timestamptz is null or m.valid_to <= $19)
-       and (not $20 or (m.kept_in_mind_at is not null and m.owner_id in (select pid from viewers)))
+       and (not $20 or (m.pinned_at is not null and m.owner_id in (select pid from viewers)))
        -- 0. mind: a mind the grant reads (its own always), a memory shared with this agent, or a fact its owner keeps in mind here.
        --    A memory in a shared mind is that mind's, whoever wrote it.
        and ($21::jsonb is null
@@ -171,8 +171,8 @@ async function channelAdmitted(q: Queryable, reader: ChannelReader, opts: Select
            select 1 from jsonb_array_elements($21::jsonb) e
            where e->>'mind' = coalesce(m.mind_id::text, m.agent_id::text, case when m.owner_id = $23::uuid then 'person' end)
              and (e->'kinds' is null or e->'kinds' @> to_jsonb(m.kind)))
-         or exists (select 1 from mind_share s where s.memory_id = m.id and s.agent_id = $22::uuid)
-         or (m.kind = 'fact' and m.kept_in_mind_at is not null and m.owner_id in (select pid from viewers)))
+         or exists (select 1 from memory_share s where s.memory_id = m.id and s.agent_id = $22::uuid)
+         or (m.kind = 'fact' and m.pinned_at is not null and m.owner_id in (select pid from viewers)))
        -- 1. audience
        and (
          a.kind = 'public'
@@ -192,7 +192,7 @@ async function channelAdmitted(q: Queryable, reader: ChannelReader, opts: Select
     [caller.tenantId, kinds, channel.viewerIds, opts.query.trim(), maxRank, publicOnly, opts.ids ?? null, opts.limit, opts.agentId ?? null,
       opts.ownerId ?? null, opts.unconsolidated ?? false, opts.audienceId ?? null, opts.cue?.dimension ?? null, opts.cue?.value ?? null,
       opts.skillName ?? null, opts.matchOnly ?? false, opts.subjectIds ?? null, opts.recordedAfter?.toISOString() ?? null,
-      opts.dueBefore?.toISOString() ?? null, opts.keptInMind ?? false,
+      opts.dueBefore?.toISOString() ?? null, opts.pinned ?? false,
       caller.details.minds === "all" ? null : JSON.stringify(caller.details.minds), caller.agentId, caller.personId],
   );
 }

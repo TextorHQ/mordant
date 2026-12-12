@@ -104,7 +104,7 @@ export const RememberInput = z.object({
   channel_id: ChannelId,
   classification: z.enum(CLASSIFICATIONS).optional(),
   source_type: z.enum(SOURCE_TYPES).default("user_stated")
-    .describe("Where this came from. web and other_agent land as candidates for the owner to review."),
+    .describe("Where this came from. web and other_agent land as proposed for the owner to review."),
   source_refs: z.array(SourceRef).max(50).default([]),
   subject_ids: z.array(z.string().uuid()).max(50).default([])
     .describe("IDs of the people or agents this memory is about, from list_channels. Set it whenever the memory is about someone."),

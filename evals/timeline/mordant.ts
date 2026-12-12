@@ -4,8 +4,8 @@ import { buildWorld } from "../prime/world.js";
 import type { Arm, ArmRun, Context } from "./arms.js";
 import type { Item, Timeline } from "./gen.js";
 import { forget } from "../../src/revise/forget.js";
-import { keepInMind } from "../../src/review/pin.js";
-import { promote } from "../../src/revise/approve.js";
+import { pin } from "../../src/review/pin.js";
+import { approve } from "../../src/revise/approve.js";
 import { prime } from "../../src/prime/prime.js";
 import { remember } from "../../src/encode/remember.js";
 import { recall as recallMemories } from "../../src/recall/recall.js";
@@ -51,8 +51,8 @@ export async function runMordant(ctx: Ctx, tl: Timeline, o: { variant?: Variant 
       ...(it.skill ? { skill: it.skill } : {}),
     });
     // A skill the agent wrote waits for the owner.
-    if (made.status === "candidate") await promote(ctx, w.owner.tenantId, w.owner.id, made.id);
-    if (it.kept && variant !== "nopin") await keepInMind(ctx, { id: w.owner.id, tenantId: w.owner.tenantId }, made.id, true);
+    if (made.status === "proposed") await approve(ctx, w.owner.tenantId, w.owner.id, made.id);
+    if (it.kept && variant !== "nopin") await pin(ctx, { id: w.owner.id, tenantId: w.owner.tenantId }, made.id, true);
     ids.push(made.id);
     index.set(made.id, it.index);
   };

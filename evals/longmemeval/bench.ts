@@ -3,6 +3,9 @@ import { z } from "zod";
 import { loadConfig } from "../../src/config.js";
 import { createContext } from "../../src/context.js";
 import { mean, metricsAt, rankSessions } from "./metrics.js";
+import { prime } from "../../src/prime/prime.js";
+import { recall } from "../../src/recall/recall.js";
+import { remember } from "../../src/encode/remember.js";
 
 /** One LongMemEval question with its chat history, as the dataset's JSON files hold it. */
 const Question = z.object({
@@ -96,14 +99,14 @@ export async function runQuestion(
       for (const turn of session) {
         if (!turn.content.trim()) continue;
         const content = `${turn.role}: ${turn.content}`.slice(0, MAX_CONTENT);
-        const m = await ctx.memories.remember(caller, { content, kind: "episode" });
+        const m = await remember(ctx, caller, { content, kind: "episode" });
         sessionOf.set(m.id, q.haystack_session_ids[i]!);
         lines.push({ text: `- ${content.replace(/\n+/g, " ")}`, session: q.haystack_session_ids[i]! });
       }
     }
     const rows: Row[] = [];
     for (const arm of Object.keys(ARMS) as Arm[]) {
-      const { items } = await ctx.memories.recall(caller, { query: ARMS[arm](q.question).slice(0, MAX_QUERY), limit: 100 });
+      const { items } = await recall(ctx, caller, { query: ARMS[arm](q.question).slice(0, MAX_QUERY), limit: 100 });
       const ranked = rankSessions(items.map((i) => sessionOf.get(i.id)!));
       for (const k of KS) {
         rows.push({ question_id: q.question_id, question_type: q.question_type, arm, k, hits: items.length, ...metricsAt(ranked, q.answer_session_ids, k) });
@@ -114,7 +117,7 @@ export async function runQuestion(
     const agentId = await ctx.accounts.createPrincipal(person, { kind: "agent", displayName: "Agent" });
     const grant = await ctx.accounts.issueGrant(person, { agentId, details: { actions: ["recall"], max_classification: "confidential" } });
     const agent = { ...(await ctx.accounts.callerForAgentToken(grant.token))!, defaultChannelId: channelId };
-    const priming = await ctx.memories.prime(agent, { channel_id: channelId, event: { text: q.question.slice(0, MAX_QUERY) } });
+    const priming = await prime(ctx, agent, { channel_id: channelId, event: { text: q.question.slice(0, MAX_QUERY) } });
     const items = [...(priming.standing.unchanged ? [] : priming.standing.items), ...priming.cued.items, ...priming.recent.items];
     const primingText = [priming.standing.unchanged ? "" : priming.standing.text, priming.cued.text, priming.recent.text].filter(Boolean).join("\n\n");
     const file = fileFor(lines.map((l) => l.text), o.window ?? WINDOW);

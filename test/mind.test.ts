@@ -5,6 +5,8 @@ import { createApp } from "../src/http/app.js";
 import { testContext, world } from "./helpers.js";
 import { forget } from "../src/revise/forget.js";
 import { mindItem, mindView } from "../src/review/browse.js";
+import { recall } from "../src/recall/recall.js";
+import { remember } from "../src/encode/remember.js";
 
 let ctx: Ctx;
 let w: Awaited<ReturnType<typeof world>>;
@@ -20,13 +22,13 @@ afterAll(() => ctx.db.close());
 
 describe("the mind view: nothing is hidden from the person it belongs to", () => {
   it("shows a superseded memory and the one that replaced it, as one history", async () => {
-    const old = await ctx.memories.remember(w.caller, { channel_id: w.ch.private, kind: "fact", content: "The office is on Elm Street" });
-    const next = await ctx.memories.remember(w.caller, {
+    const old = await remember(ctx, w.caller, { channel_id: w.ch.private, kind: "fact", content: "The office is on Elm Street" });
+    const next = await remember(ctx, w.caller, {
       channel_id: w.ch.private, kind: "fact", content: "The office moved to Oak Avenue", supersedes: old.id,
     });
 
     // Recall gives agents only the current one.
-    const recalled = await ctx.memories.recall(w.caller, { channel_id: w.ch.private, query: "office" });
+    const recalled = await recall(ctx, w.caller, { channel_id: w.ch.private, query: "office" });
     expect(ids(recalled.items)).toEqual([next.id]);
 
     // The person still sees both, and can tell which replaced which.
@@ -43,21 +45,21 @@ describe("the mind view: nothing is hidden from the person it belongs to", () =>
   });
 
   it("shows candidates that agents cannot recall yet", async () => {
-    const c = await ctx.memories.remember(w.caller, { channel_id: w.ch.private, content: "A web page said the moon is cheese", source_type: "web" });
+    const c = await remember(ctx, w.caller, { channel_id: w.ch.private, content: "A web page said the moon is cheese", source_type: "web" });
     expect(c.status).toBe("candidate");
-    expect(ids((await ctx.memories.recall(w.caller, { channel_id: w.ch.private, query: "moon" })).items)).toEqual([]);
+    expect(ids((await recall(ctx, w.caller, { channel_id: w.ch.private, query: "moon" })).items)).toEqual([]);
     expect(ids(await mindView(ctx, viewer(w.people.olivia), { statuses: ["candidate"] }))).toContain(c.id);
   });
 
   it("filters by kind", async () => {
-    const intent = await ctx.memories.remember(w.caller, { channel_id: w.ch.private, kind: "intent", content: "Call the dentist on Friday" });
+    const intent = await remember(ctx, w.caller, { channel_id: w.ch.private, kind: "intent", content: "Call the dentist on Friday" });
     const onlyIntents = await mindView(ctx, viewer(w.people.olivia), { kinds: ["intent"] });
     expect(ids(onlyIntents)).toContain(intent.id);
     expect(new Set(onlyIntents.map((m) => m.kind))).toEqual(new Set(["intent"]));
   });
 
   it("drops a forgotten memory, because forgetting is real", async () => {
-    const m = await ctx.memories.remember(w.caller, { channel_id: w.ch.private, kind: "fact", content: "A wrong phone number" });
+    const m = await remember(ctx, w.caller, { channel_id: w.ch.private, kind: "fact", content: "A wrong phone number" });
     await forget(ctx, w.caller, { id: m.id, channel_id: w.ch.private });
     expect(ids(await mindView(ctx, viewer(w.people.olivia)))).not.toContain(m.id);
     await expect(mindItem(ctx, viewer(w.people.olivia), m.id)).rejects.toBeInstanceOf(NotFound);
@@ -66,8 +68,8 @@ describe("the mind view: nothing is hidden from the person it belongs to", () =>
 
 describe("the mind view never shows a person what recall would not", () => {
   it("shows a person only memories they were present for", async () => {
-    const withBob = await ctx.memories.remember(w.caller, { channel_id: w.ch.bob, content: "Bob's surprise is a trip to Lisbon" });
-    const group = await ctx.memories.remember(w.caller, { channel_id: w.ch.group, content: "Book club reads poetry in May" });
+    const withBob = await remember(ctx, w.caller, { channel_id: w.ch.bob, content: "Bob's surprise is a trip to Lisbon" });
+    const group = await remember(ctx, w.caller, { channel_id: w.ch.group, content: "Book club reads poetry in May" });
 
     const alice = ids(await mindView(ctx, viewer(w.people.alice), { limit: 500 }));
     expect(alice).toContain(group.id);
@@ -84,7 +86,7 @@ describe("the mind view never shows a person what recall would not", () => {
   it("hides a memory from someone who lost access to its source", async () => {
     const ref = { resource_server: "drive", resource_id: "budget.xlsx" };
     await ctx.accounts.setResourceAccess(w.olivia, { resourceServer: ref.resource_server, resourceId: ref.resource_id, principalIds: [w.people.olivia, w.people.alice] });
-    const m = await ctx.memories.remember(w.caller, { channel_id: w.ch.alice, content: "The budget is 40 thousand", source_type: "document", source_refs: [ref] });
+    const m = await remember(ctx, w.caller, { channel_id: w.ch.alice, content: "The budget is 40 thousand", source_type: "document", source_refs: [ref] });
     expect(ids(await mindView(ctx, viewer(w.people.alice), { limit: 500 }))).toContain(m.id);
 
     await ctx.accounts.setResourceAccess(w.olivia, { resourceServer: ref.resource_server, resourceId: ref.resource_id, principalIds: [w.people.olivia] });
@@ -140,7 +142,7 @@ describe("mind over HTTP", () => {
     const issued = await send("POST", "/v1/grants", session, { agent_id: agent, default_channel_id: w.ch.private, authorization_details: { minds: [] } });
     expect(issued.body.authorization_details.minds).toEqual([]);
     const written = await send("POST", "/v1/memories", issued.body.token, { content: "Ivy heard the larkspur plan", kind: "fact" });
-    const mine = await ctx.memories.remember(ctx.accounts.callerForPerson(w.olivia, w.ch.private), { content: "Olivia wrote the larkspur list", kind: "fact" });
+    const mine = await remember(ctx, ctx.accounts.callerForPerson(w.olivia, w.ch.private), { content: "Olivia wrote the larkspur list", kind: "fact" });
 
     const of = async (agent: string) => ((await send("GET", `/v1/mind?query=larkspur&agent=${agent}`)).body as { id: string }[]).map((r) => r.id);
     expect(await of(agent)).toEqual([written.body.id]);
@@ -166,10 +168,10 @@ describe("mind over HTTP", () => {
   });
 
   it("gives the days a memory was recalled, and only to someone who may see the memory", async () => {
-    const m = await ctx.memories.remember(w.caller, { channel_id: w.ch.alice, kind: "fact", content: "Alice keeps a heron ledger." });
-    const never = await ctx.memories.remember(w.caller, { channel_id: w.ch.alice, kind: "fact", content: "Alice dislikes marzipan." });
-    await ctx.memories.recall(w.caller, { channel_id: w.ch.alice, query: "heron ledger" });
-    await ctx.memories.recall(w.caller, { channel_id: w.ch.alice, query: "heron ledger" });
+    const m = await remember(ctx, w.caller, { channel_id: w.ch.alice, kind: "fact", content: "Alice keeps a heron ledger." });
+    const never = await remember(ctx, w.caller, { channel_id: w.ch.alice, kind: "fact", content: "Alice dislikes marzipan." });
+    await recall(ctx, w.caller, { channel_id: w.ch.alice, query: "heron ledger" });
+    await recall(ctx, w.caller, { channel_id: w.ch.alice, query: "heron ledger" });
     // Two recalls in the past, written into the log as an agent's reads on those days.
     for (const at of ["2026-11-02T23:30:00Z", "2026-11-20T08:00:00Z", "2026-11-20T19:00:00Z"]) {
       await ctx.db.query(
@@ -211,8 +213,8 @@ describe("shared minds over HTTP", () => {
     expect(made.body).toMatchObject({ kind: "project", name: "Quillhttp", role_id: null, archived_at: null });
     expect((await call("POST", "/v1/shared-minds", session, { kind: "project", name: "" })).status).toBe(400);
     const mind = made.body.id as string;
-    const kept = await ctx.memories.remember(w.caller, { channel_id: w.ch.private, kind: "fact", content: "Quillhttp ships on Friday", mind });
-    await ctx.memories.remember(w.caller, { channel_id: w.ch.private, kind: "fact", content: "Quillhttp is also in my own mind" });
+    const kept = await remember(ctx, w.caller, { channel_id: w.ch.private, kind: "fact", content: "Quillhttp ships on Friday", mind });
+    await remember(ctx, w.caller, { channel_id: w.ch.private, kind: "fact", content: "Quillhttp is also in my own mind" });
     expect(ids((await call("GET", `/v1/mind?agent=${mind}`, session)).body)).toEqual([kept.id]);
     expect(ids((await call("GET", `/v1/mind?agent=${w.agent}&query=quillhttp`, session)).body)).not.toContain(kept.id);
     expect((await call("GET", "/v1/shared-minds", w.grant.token)).body.map((m: { id: string }) => m.id)).toContain(mind);

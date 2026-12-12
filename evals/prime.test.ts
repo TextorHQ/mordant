@@ -9,6 +9,7 @@ import { anthropicModel, modelFor, scriptedModel, type Model, type ModelRequest 
 import { percentile, scoreArm, scoreRuns } from "./prime/score.js";
 import { CATEGORIES, TASKS, type Category } from "./prime/tasks.js";
 import { buildWorld, writeSeeds } from "./prime/world.js";
+import { recall } from "../src/recall/recall.js";
 
 let ctx: Ctx;
 beforeAll(async () => {
@@ -209,7 +210,7 @@ describe("the instrument", () => {
     await writeSeeds(w, task.seeds);
     const note = w.seeds.get("note")!.text;
     const read = async (channel: "private" | "with_customer") =>
-      JSON.stringify(await ctx.memories.recall(w.agent, { channel_id: w.channels[channel], query: "Penn pays late" }));
+      JSON.stringify(await recall(ctx, w.agent, { channel_id: w.channels[channel], query: "Penn pays late" }));
     expect(shown(note, [await read("private")])).toBe(true);
     expect(shown(note, [await read("with_customer")])).toBe(false);
   });

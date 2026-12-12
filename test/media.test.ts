@@ -12,6 +12,8 @@ import { world } from "./helpers.js";
 import { decisions, exportAll } from "../src/review/audit.js";
 import { forget } from "../src/revise/forget.js";
 import { mindItem, mindMedia } from "../src/review/browse.js";
+import { media, recall } from "../src/recall/recall.js";
+import { remember } from "../src/encode/remember.js";
 
 let ctx: Ctx;
 let w: Awaited<ReturnType<typeof world>>;
@@ -43,7 +45,7 @@ describe("a memory can hold the thing itself: a picture, a sound, a file", () =>
   let traceId = "";
 
   it("keeps a file a person sends, and shows them what it is", async () => {
-    const m = await ctx.memories.remember(person(), {
+    const m = await remember(ctx, person(), {
       channel_id: w.ch.alice, kind: "episode", content: "Alice's whiteboard sketch of the garden beds.", traces: [image],
     }, photo());
     memoryId = m.id;
@@ -62,12 +64,12 @@ describe("a memory can hold the thing itself: a picture, a sound, a file", () =>
   });
 
   it("tells an agent a file is held, and hands it over only through the same check as recall", async () => {
-    const found = await ctx.memories.recall(w.caller, { channel_id: w.ch.alice, query: "whiteboard sketch", verbatim: true });
+    const found = await recall(ctx, w.caller, { channel_id: w.ch.alice, query: "whiteboard sketch", verbatim: true });
     const item = found.items.find((i) => i.id === memoryId)!;
     expect(item.traces).toMatchObject([{ id: traceId, modality: "image", media: { mime: "image/png" } }]);
 
     const before = (await decisions(ctx, w.olivia.tenantId, 500)).length;
-    const file = await ctx.memories.media(w.caller, { channel_id: w.ch.alice, memory_id: memoryId, trace_id: traceId });
+    const file = await media(ctx, w.caller, { channel_id: w.ch.alice, memory_id: memoryId, trace_id: traceId });
     expect([...file.data]).toEqual([...PNG]);
     const after = await decisions(ctx, w.olivia.tenantId, 500) as { query: string; admitted_ids: string[] }[];
     expect(after.length).toBe(before + 1);
@@ -77,11 +79,11 @@ describe("a memory can hold the thing itself: a picture, a sound, a file", () =>
   it("never hands a file to viewers who were not there", async () => {
     // Bob was not in Olivia and Alice's channel. With him among the viewers, the file is not there.
     for (const channel_id of [w.ch.bob, w.ch.group, w.ch.public]) {
-      await expect(ctx.memories.media(w.caller, { channel_id, memory_id: memoryId, trace_id: traceId })).rejects.toBeInstanceOf(NotFound);
+      await expect(media(ctx, w.caller, { channel_id, memory_id: memoryId, trace_id: traceId })).rejects.toBeInstanceOf(NotFound);
     }
     // A trace is never fetched by its id alone: under another memory it does not exist.
-    const other = await ctx.memories.remember(w.caller, { channel_id: w.ch.bob, kind: "fact", content: "Bob likes tulips." });
-    await expect(ctx.memories.media(w.caller, { channel_id: w.ch.bob, memory_id: other.id, trace_id: traceId })).rejects.toBeInstanceOf(NotFound);
+    const other = await remember(ctx, w.caller, { channel_id: w.ch.bob, kind: "fact", content: "Bob likes tulips." });
+    await expect(media(ctx, w.caller, { channel_id: w.ch.bob, memory_id: other.id, trace_id: traceId })).rejects.toBeInstanceOf(NotFound);
     await expect(mindMedia(ctx, mind(), other.id, traceId)).rejects.toBeInstanceOf(NotFound);
     // Another tenant's person sees nothing.
     const { person: mallory } = await ctx.accounts.createTenantForTest("Mallory");
@@ -90,8 +92,8 @@ describe("a memory can hold the thing itself: a picture, a sound, a file", () =>
 
   it("takes a file from an agent only when it says a person handed it over", async () => {
     const base = { channel_id: w.ch.alice, kind: "episode", content: "Alice sent a photo of the seed packets." } as const;
-    await expect(ctx.memories.remember(w.caller, { ...base, traces: [image] }, photo())).rejects.toBeInstanceOf(BadRequest);
-    const m = await ctx.memories.remember(w.caller, { ...base, traces: [{ ...image, consent_ref: "Alice attached it in her message of 9 Dec" }] }, photo());
+    await expect(remember(ctx, w.caller, { ...base, traces: [image] }, photo())).rejects.toBeInstanceOf(BadRequest);
+    const m = await remember(ctx, w.caller, { ...base, traces: [{ ...image, consent_ref: "Alice attached it in her message of 9 Dec" }] }, photo());
     const [exported] = (await exportAll(ctx, w.olivia.tenantId) as { id: string; traces: { consent_ref: string }[] }[]).filter((e) => e.id === m.id);
     expect(exported!.traces[0]!.consent_ref).toBe("Alice attached it in her message of 9 Dec");
   });
@@ -100,24 +102,24 @@ describe("a memory can hold the thing itself: a picture, a sound, a file", () =>
     const base = { channel_id: w.ch.alice, kind: "episode", content: "A thing." } as const;
     const n = held.size;
     // A file trace with no file, as an agent over MCP would send it.
-    await expect(ctx.memories.remember(person(), { ...base, traces: [image] })).rejects.toThrow(/multipart/);
+    await expect(remember(ctx, person(), { ...base, traces: [image] })).rejects.toThrow(/multipart/);
     // A file for a trace that holds words.
-    await expect(ctx.memories.remember(person(), { ...base, traces: [{ fidelity: "verbatim", content: "words" }] }, photo())).rejects.toBeInstanceOf(BadRequest);
+    await expect(remember(ctx, person(), { ...base, traces: [{ fidelity: "verbatim", content: "words" }] }, photo())).rejects.toBeInstanceOf(BadRequest);
     // A file for no trace.
-    await expect(ctx.memories.remember(person(), base, photo())).rejects.toBeInstanceOf(BadRequest);
+    await expect(remember(ctx, person(), base, photo())).rejects.toBeInstanceOf(BadRequest);
     // The wrong kind of file, an empty one, and one over the limit.
-    await expect(ctx.memories.remember(person(), { ...base, traces: [{ modality: "audio", fidelity: "verbatim" }] }, photo())).rejects.toThrow(/not audio/);
-    await expect(ctx.memories.remember(person(), { ...base, traces: [image] }, new Map([[0, { mime: "image/png", bytes: new Uint8Array() }]]))).rejects.toThrow(/empty/);
-    await expect(ctx.memories.remember(person(), { ...base, traces: [image] }, new Map([[0, { mime: "image/png", bytes: new Uint8Array(1024 * 1024 + 1) }]]))).rejects.toThrow(/larger/);
+    await expect(remember(ctx, person(), { ...base, traces: [{ modality: "audio", fidelity: "verbatim" }] }, photo())).rejects.toThrow(/not audio/);
+    await expect(remember(ctx, person(), { ...base, traces: [image] }, new Map([[0, { mime: "image/png", bytes: new Uint8Array() }]]))).rejects.toThrow(/empty/);
+    await expect(remember(ctx, person(), { ...base, traces: [image] }, new Map([[0, { mime: "image/png", bytes: new Uint8Array(1024 * 1024 + 1) }]]))).rejects.toThrow(/larger/);
     // A file is the original. It is never a gist, never derived, and words about it go in the memory.
-    await expect(ctx.memories.remember(person(), { ...base, traces: [{ modality: "image", fidelity: "gist" }] }, photo())).rejects.toThrow();
-    await expect(ctx.memories.remember(person(), { ...base, traces: [{ modality: "image", fidelity: "verbatim", content: "a caption" }] })).rejects.toThrow();
+    await expect(remember(ctx, person(), { ...base, traces: [{ modality: "image", fidelity: "gist" }] }, photo())).rejects.toThrow();
+    await expect(remember(ctx, person(), { ...base, traces: [{ modality: "image", fidelity: "verbatim", content: "a caption" }] })).rejects.toThrow();
     expect(held.size).toBe(n);
   });
 
   it("leaves no bytes behind when the memory is not kept", async () => {
     const n = held.size;
-    await expect(ctx.memories.remember(person(), {
+    await expect(remember(ctx, person(), {
       channel_id: w.ch.alice, kind: "episode", content: "A photo that replaces nothing.", traces: [image],
       supersedes: "00000000-0000-4000-8000-000000000000",
     }, photo())).rejects.toBeInstanceOf(NotFound);

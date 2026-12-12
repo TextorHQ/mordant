@@ -81,7 +81,7 @@ ael.Component("context") {
     statement = "Opens the database for one data folder and builds the services on it."
     uses = [
         ael.Use(ref.component("db")) { purpose = "Opens PGlite and runs migrations." }
-        ael.Use(ref.component("memories")) { purpose = "Builds the Memories service and its helpers." }
+        ael.Use(ref.component("memories")) { purpose = "Builds the context the stage functions take." }
         ael.Use(ref.component("accounts")) { purpose = "Builds the Accounts service." }
         ael.Use(ref.component("config")) { purpose = "Reads the data folder and settings." }
     ]
@@ -318,7 +318,6 @@ impl.Bind(ref.component("db")) {
 
 impl.Bind(ref.component("memories")) {
     owns = [
-        impl.glob("src/services/memory.ts")
         impl.glob("src/access/**")
         impl.glob("src/encode/**")
         impl.glob("src/recall/**")
@@ -335,7 +334,6 @@ impl.Bind(ref.component("memories")) {
         impl.glob("src/services/skill.ts")
         impl.glob("src/services/thinker.ts")
     ]
-    code = [impl.symbol("Memories")]
 }
 
 impl.Bind(ref.component("accounts")) {
@@ -378,15 +376,15 @@ impl.Bind(ref.component("memories").operation("recall")) {
         impl.label("person-view-policy")
         impl.symbol("admitted", file="src/access/admitted.ts")
         impl.symbol("channelFor", file="src/access/channel.ts")
-        impl.symbol("Memories::recall", file="src/services/memory.ts")
-        impl.symbol("Memories::self", file="src/services/memory.ts")
-        impl.symbol("Memories::prime", file="src/services/memory.ts")
+        impl.symbol("recall", file="src/recall/recall.ts")
+        impl.symbol("self", file="src/recall/recall.ts")
+        impl.symbol("prime", file="src/prime/prime.ts")
     ]
 }
 
 impl.Bind(ref.component("memories").operation("write")) {
     code = [
-        impl.symbol("Memories::remember", file="src/services/memory.ts")
+        impl.symbol("remember", file="src/encode/remember.ts")
         impl.symbol("supersede", file="src/revise/supersede.ts")
         impl.symbol("promote", file="src/revise/approve.ts")
         impl.symbol("forget", file="src/revise/forget.ts")

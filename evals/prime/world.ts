@@ -4,6 +4,7 @@ import type { Person } from "../../src/services/accounts.js";
 import { fillers, type Seed, type Task, type Who, type Where } from "./tasks.js";
 import { keepInMind } from "../../src/review/pin.js";
 import { promote } from "../../src/revise/approve.js";
+import { remember } from "../../src/encode/remember.js";
 
 /** Every agent has this one trait, written where the event comes. It is what `self` reads. */
 export const AGENT_TRAIT = "I write short, plain replies and say so when I do not know.";
@@ -69,10 +70,9 @@ const defaultAuthor = (s: Seed) => (s.kind === "fact" || s.kind === "intent" ? "
  * to the world's file, in the same order.
  */
 export async function write(w: World, s: Seed) {
-  const { memories } = w.ctx;
   const by = s.by ?? defaultAuthor(s);
   const caller = by === "agent" ? w.agent : w.ctx.accounts.callerForPerson(w.owner, w.channels[s.where]);
-  const made = await memories.remember(caller, {
+  const made = await remember(w.ctx, caller, {
     channel_id: w.channels[s.where],
     kind: s.kind,
     content: s.content,

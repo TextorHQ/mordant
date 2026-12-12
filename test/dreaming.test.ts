@@ -11,6 +11,8 @@ import { memoryMediaStore } from "../src/services/media.js";
 import { world } from "./helpers.js";
 import { forget } from "../src/revise/forget.js";
 import { mindItem, mindMedia } from "../src/review/browse.js";
+import { media, recall } from "../src/recall/recall.js";
+import { remember as rememberMemory } from "../src/encode/remember.js";
 
 let ctx: Ctx;
 let w: Awaited<ReturnType<typeof world>>;
@@ -38,7 +40,7 @@ const mind = () => ({ id: w.olivia.id, tenantId: w.olivia.tenantId });
 /** One memory with a picture and a line of exact words. `words` makes the memory findable by recall. */
 async function remember(words: string, channel = w.ch.private) {
   const caller = ctx.accounts.callerForPerson(w.olivia);
-  const m = await ctx.memories.remember(caller, {
+  const m = await rememberMemory(ctx, caller, {
     channel_id: channel, kind: "episode", content: words,
     traces: [{ modality: "image", fidelity: "verbatim" }, { modality: "text", fidelity: "verbatim", content: `exact words about ${words}` }],
   }, new Map([[0, { mime: "image/png", bytes: PNG }]]));
@@ -97,7 +99,7 @@ describe("dreaming fades files nothing has touched", () => {
   it("keeps a file fresh when its memory was recalled inside the window", async () => {
     const m = await remember("the heron by the quarry gate");
     await age(m.imageId, 120);
-    const got = await ctx.memories.recall(w.caller, { channel_id: w.ch.private, query: "heron quarry gate" });
+    const got = await recall(ctx, w.caller, { channel_id: w.ch.private, query: "heron quarry gate" });
     expect(got.items.map((i) => i.id)).toContain(m.memoryId);
     await fade(ctx);
     expect((await row(m.imageId)).faded_at).toBeNull();
@@ -111,7 +113,7 @@ describe("dreaming fades files nothing has touched", () => {
     const b = await remember("the lantern on the pier");
     await age(a.imageId, 120); await age(b.imageId, 120);
     await mindMedia(ctx, mind(), a.memoryId, a.imageId);
-    await ctx.memories.media(w.caller, { channel_id: w.ch.private, memory_id: b.memoryId, trace_id: b.imageId });
+    await media(ctx, w.caller, { channel_id: w.ch.private, memory_id: b.memoryId, trace_id: b.imageId });
     expect((await row(a.imageId)).opened_at).not.toBeNull();
     await fade(ctx);
     expect((await row(a.imageId)).faded_at).toBeNull();
@@ -126,7 +128,7 @@ describe("dreaming fades files nothing has touched", () => {
     expect((await row(pinned.imageId)).faded_at).toBeNull();
 
     // Alice keeps everything. Her files stay fresh while Olivia's fade.
-    const hers = await ctx.memories.remember(ctx.accounts.callerForPerson(alicePerson), {
+    const hers = await rememberMemory(ctx, ctx.accounts.callerForPerson(alicePerson), {
       channel_id: w.ch.alice, kind: "episode", content: "alice's picture of the orchard", traces: [{ modality: "image", fidelity: "verbatim" }],
     }, new Map([[0, { mime: "image/png", bytes: PNG }]]));
     const theirs = await remember("the picture of olivia's orchard", w.ch.alice);
@@ -197,7 +199,7 @@ describe("a faded file still opens", () => {
     const m = await remember("the tide table on the fridge");
     await age(m.imageId, 100);
     await fade(ctx);
-    const file = await ctx.memories.media(w.caller, { channel_id: w.ch.private, memory_id: m.memoryId, trace_id: m.imageId });
+    const file = await media(ctx, w.caller, { channel_id: w.ch.private, memory_id: m.memoryId, trace_id: m.imageId });
     expect([...file.data]).toEqual([...PNG]);
     expect((await row(m.imageId)).faded_at).toBeNull();
     expect((await events("media_restored", m.memoryId))[0]!.actor_id).toBe(w.agent);

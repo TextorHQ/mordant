@@ -10,8 +10,8 @@ Mordant is one Node.js service on an embedded Postgres (PGlite). It runs on your
  │ /mcp   /v1/recall  /v1/memories   /v1/grants /v1/channels   /v1/mind     │
  └───────┬───────────────────────────────────────────────────┬──────────────┘
          ▼                                                   ▼
-   Memories service                                    Accounts service
-   (src/services/memory.ts)                            (accounts.ts)
+   Stage functions                                     Accounts service
+   (src/*/*.ts)                                        (accounts.ts)
          │  every write appends to the hash-chained ledger (ledger.ts)
          ▼
    Embedded PGlite (DATA_DIR)
@@ -58,7 +58,7 @@ Retiring an agent (`POST /v1/principals/:id/retire`, an owner or admin) sets it 
 
 ### Shared minds
 
-A `shared_mind` row is a project's mind or the organization's: its name, a project's `repo_url`, and the role whose holders read it, or none for every person. When it is made, the server makes its audience: kind `mind` naming the role, or kind `tenant` with no members. Every memory placed in it takes that audience, not the channel's. So who reads a shared memory is decided by the one audience rule, live: a person who leaves the role stops at once. A `tenant` audience covers each active person of the account. An agent's write names the mind with `mind` in `remember`; `Memories.place()` decides, before anything is written, and a refusal writes only a `remember_refused` event. The rules are in [Connecting agents](agents.md#shared-minds). `self` and the priming's recent episodes still read only the calling agent's own writes; a shared memory the agent wrote is in its recent layer when its grant reads that mind. An archived mind takes no new memories, and what it holds stays readable. `mind_created` and `mind_archived` are in the ledger.
+A `shared_mind` row is a project's mind or the organization's: its name, a project's `repo_url`, and the role whose holders read it, or none for every person. When it is made, the server makes its audience: kind `mind` naming the role, or kind `tenant` with no members. Every memory placed in it takes that audience, not the channel's. So who reads a shared memory is decided by the one audience rule, live: a person who leaves the role stops at once. A `tenant` audience covers each active person of the account. An agent's write names the mind with `mind` in `remember`; `place()` (`src/encode/place.ts`) decides, before anything is written, and a refusal writes only a `remember_refused` event. The rules are in [Connecting agents](agents.md#shared-minds). `self` and the priming's recent episodes still read only the calling agent's own writes; a shared memory the agent wrote is in its recent layer when its grant reads that mind. An archived mind takes no new memories, and what it holds stays readable. `mind_created` and `mind_archived` are in the ledger.
 
 ## The mind view
 
@@ -107,7 +107,7 @@ A person who rambles wants the ideas in it now, not when an agent next connects.
 2. The thinker (`src/services/thinker.ts`) reads that text and names the ideas: each a `fact` or an `intent`, with the positions of the older memories it bears on. It returns positions, not IDs, so it can't name a memory it was not shown.
 3. Each idea is written with `remember`, as the person: `source_type` `consolidated`, `derived_from` the ramble, `associated_with` the memories it bears on, and a `payload` that names the model. The ramble is then marked replayed.
 
-The thinker is the only code that calls a model, and it holds no rule. Everything it reads and everything written from its answer goes through `Memories`. Three choices worth knowing:
+The thinker is the only code that calls a model, and it holds no rule. Everything it reads and everything written from its answer goes through the stage functions. Three choices worth knowing:
 
 - **It is off unless the operator turns it on.** With no model named, nothing a person says leaves the server, and the person's next connected agent consolidates the ramble.
 - **The person is told first.** The Ramble page names the model and who runs it, and says the ramble's text is sent there.
@@ -139,7 +139,7 @@ Mordant follows that shape. `memory_record.content_text` is the gist: what the m
 | `fidelity` | `verbatim`: the exact words. `gist`: the meaning. `pointer`: not held here, with a `locator` that says where it is. |
 | `origin` | `perceived`: taken in as it happened. `derived`: made later, with `derived_by` naming what made it. |
 
-The rules, all enforced in `Memories.remember()` and `Memories.recall()` and covered by `test/trace.test.ts`:
+The rules, all enforced in `remember()` (`src/encode/remember.ts`) and `recall()` (`src/recall/recall.ts`) and covered by `test/trace.test.ts`:
 
 - **A trace is read only with its memory.** It has no audience or label of its own. `tracesOf()` takes only IDs that have passed `admitted()` or the mind view's check in the same call.
 - **Keep verbatim, return gist.** Recall returns the gist and a list of the traces held. The agent sets `verbatim` to get their content. The recall log's context hash covers what was handed over.
@@ -196,7 +196,7 @@ Three kinds hold who an agent is: `trait`, `adaptation` and `narrative` (McAdams
 
 - Only an agent writes them, and always as a `candidate`. A person promotes them. This is the "gated proposal" of the schema.
 - Untrusted sources are refused outright, so injected text can't become a trait.
-- `Memories.self()` reads them through `admitted()` with one more filter, the calling agent. `recall` leaves them out.
+- `self()` reads them through `admitted()` with one more filter, the calling agent. `recall` leaves them out.
 - Promoting a narrative supersedes the agent's earlier narrative for that audience.
 
 ## Skills
@@ -204,7 +204,7 @@ Three kinds hold who an agent is: `trait`, `adaptation` and `narrative` (McAdams
 A `skill` is procedural memory, kept as an Agent Skills file. It is an ordinary memory record: `content` is the file's description, `skill_name` is its name, and its one trace is the `SKILL.md` that the server writes from the name, the description and the instructions. So the recall check, the ledger, forgetting and the mind view cover it with no special case. What differs:
 
 - A skill an agent writes is a `candidate` until a person promotes it, and is refused when it comes from an untrusted source. A skill is text the agent will obey, so this is the guard against a skill built from injected text.
-- `Memories.skills()` and `Memories.skill()` read through `admitted()`. A skill is in the mind of whoever wrote it, so an agent reads its own skills and those of the minds its grant reads. Under `"all"`, a skill goes with the person from one agent to the next, as before.
+- `skills()` and `skill()` read through `admitted()`. A skill is in the mind of whoever wrote it, so an agent reads its own skills and those of the minds its grant reads. Under `"all"`, a skill goes with the person from one agent to the next, as before.
 - A newly active skill supersedes the same owner's active skill of that name in that audience. Where two audiences hold skills of one name, the newest one visible stands.
 - MCP serves skills as tools, as `skill://` resources and by the Skills extension (`src/http/mcp.ts`). Each entry carries the SHA-256 and size of the file.
 
@@ -212,7 +212,7 @@ A `skill` is procedural memory, kept as an Agent Skills file. It is an ordinary 
 
 ## Priming
 
-`Memories.prime()` is the one read a harness makes before each model turn. It gives an agent three layers of memory for one channel, as text ready for the prompt. Its request, its answer, its text and its promises are written down as a proposed open standard in [Priming](priming.md); this section is how Mordant meets them. Everything in a priming is something every reader of the channel may already see: each selection is a filter inside `admitted()`, so the recall check decides, and the budget only trims what has passed. What each layer holds, and in what order, is in [What each layer holds](priming.md#what-each-layer-holds).
+`prime()` (`src/prime/prime.ts`) is the one read a harness makes before each model turn. It gives an agent three layers of memory for one channel, as text ready for the prompt. Its request, its answer, its text and its promises are written down as a proposed open standard in [Priming](priming.md); this section is how Mordant meets them. Everything in a priming is something every reader of the channel may already see: each selection is a filter inside `admitted()`, so the recall check decides, and the budget only trims what has passed. What each layer holds, and in what order, is in [What each layer holds](priming.md#what-each-layer-holds).
 
 A person keeps a fact in mind with `PUT /v1/mind/:id/kept-in-mind`, and lets it go with `DELETE`. Only the fact's owner can, only for an active fact they can see, and only a person, never an agent. The mark chooses what stands in the priming. It cannot show a fact to anyone the recall check does not already allow, and it stands only where its owner is one of the channel's readers. Forgetting the fact clears it. When a fact is replaced by a new active fact from the same owner, the mark moves to the new one, and the ledger records a `release_from_mind` and a `keep_in_mind` event for the move.
 

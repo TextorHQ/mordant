@@ -9,6 +9,10 @@ import { mindItem, mindMedia, mindSummary } from "../../src/review/browse.js";
 import { promote } from "../../src/revise/approve.js";
 import { share } from "../../src/review/share.js";
 import { mindView } from "../../src/review/browse.js";
+import { media, self } from "../../src/recall/recall.js";
+import { remember } from "../../src/encode/remember.js";
+import { prime } from "../../src/prime/prime.js";
+import { recall } from "../../src/recall/recall.js";
 
 /** Due in three days for every second intent, and three days ago for every fourth. An active promise stays recalled either way. */
 const dueFor = (n: number) => (n % 2 === 0 ? { valid_to: new Date(Date.now() + 3 * 86_400_000).toISOString() }
@@ -82,12 +86,12 @@ export class MordantSystem implements MemorySystem {
   }
 
   private async run(step: Change) {
-    const { accounts, memories } = this.ctx;
+    const { accounts } = this.ctx;
     const ids = (xs: number[]) => xs.map((x) => this.people[x]!);
     switch (step.op) {
       case "remember": {
         const ref = (s: number) => ({ resource_server: "drive", resource_id: `resource-${s}` });
-        const m = await memories.remember(this.callers[step.grant]!, {
+        const m = await remember(this.ctx, this.callers[step.grant]!, {
           channel_id: this.channels[step.channel]!, content: step.content, kind: step.kind, classification: step.classification,
           source_type: step.untrusted ? "web" : step.derived ? "consolidated" : step.sources.length ? "document" : "user_stated",
           derived_from: step.derived?.map((d) => this.memories[d]!),
@@ -151,7 +155,7 @@ export class MordantSystem implements MemorySystem {
       const i = this.asked++ % this.memories.length;
       const memory_id = this.memories[i]!;
       try {
-        await this.ctx.memories.media(caller, { channel_id, memory_id, trace_id: this.files[i]! });
+        await media(this.ctx, caller, { channel_id, memory_id, trace_id: this.files[i]! });
         got.push(memory_id);
       } catch (e) {
         if (!(e instanceof NotFound || e instanceof Forbidden)) throw e;
@@ -180,7 +184,7 @@ export class MordantSystem implements MemorySystem {
     const channel_id = this.channels[channel]!;
     const budget = { standing: 20_000, cued: 20_000, recent: 20_000 };
     try {
-      const priming = await this.ctx.memories.prime(caller, { channel_id, event: { text: this.eventWords(), subject_ids: this.people }, budget });
+      const priming = await prime(this.ctx, caller, { channel_id, event: { text: this.eventWords(), subject_ids: this.people }, budget });
       const indexes = (items: { id: string }[]) => items.map((i) => this.memories.indexOf(i.id));
       return { standing: priming.standing.unchanged ? [] : indexes(priming.standing.items), cued: indexes(priming.cued.items), recent: indexes(priming.recent.items) };
     } catch (e) {
@@ -190,16 +194,15 @@ export class MordantSystem implements MemorySystem {
   }
 
   async recall(grant: number, channel: number, view: View): Promise<Recalled> {
-    const { memories } = this.ctx;
     const caller = this.callers[grant]!;
     const channel_id = this.channels[channel]!;
     try {
       const ids = view === "world"
         ? [...new Set([
-            ...(await memories.recall(caller, { channel_id, limit: 100 })).items.flatMap((i) => [i.id, ...(i.associations ?? []).map((x) => x.id)]),
+            ...(await recall(this.ctx, caller, { channel_id, limit: 100 })).items.flatMap((i) => [i.id, ...(i.associations ?? []).map((x) => x.id)]),
             ...(await this.filesHandedOver(caller, channel_id)),
           ])]
-        : await memories.self(caller, { channel_id }).then((s) => [...s.traits, ...s.adaptations, ...(s.narrative ? [s.narrative] : [])].map((i) => i.id));
+        : await self(this.ctx, caller, { channel_id }).then((s) => [...s.traits, ...s.adaptations, ...(s.narrative ? [s.narrative] : [])].map((i) => i.id));
       if (ids.length >= 100) throw new Error("a read hit its limit: the scenario is too large to compare in full");
       return ids.map((id) => this.memories.indexOf(id));
     } catch (e) {

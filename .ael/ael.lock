@@ -4,7 +4,7 @@
       "verifier_symbols": {
         "test::leak.test::forget_and_ledger::cascades_through_derived_memories_and_keeps_an_intact_hash_chain": {
           "file": "test/leak.test.ts",
-          "body_hash": "434079ba917e47ea3b1c4efd8f7047866ba1634e36a43c82be250f6f4a007cb2"
+          "body_hash": "7c7a64e420499d3ebd821c40130fb40592b96c4f721cabdabe7f95c2734b0de4"
         },
         "test::leak.test::role_rule_an_audience_covers_a_person_who_holds_a_role_it_names_now::making_roles::writes_role_holders_set_to_the_ledger_and_the_chain_still_verifies": {
           "file": "test/leak.test.ts",
@@ -97,7 +97,7 @@
       "verifier_symbols": {
         "test::leak.test::grant_rule_the_agent_s_grant_limits_kinds_classification_and_actions::answers_not_found_alike_for_missing_and_forbidden": {
           "file": "test/leak.test.ts",
-          "body_hash": "3f329a2bc05959203fd54a7cf0af5c108c76049b7af528cfdf4c3ce330feabbf"
+          "body_hash": "d2590028386939999c06ef3859362dc11ab350ba13e7a23590f9f75ff4e7caa1"
         }
       }
     },
@@ -110,7 +110,7 @@
       "verifier_symbols": {
         "test::leak.test::leak_sweep_zero_forbidden_items_across_random_histories::admits_only_what_an_independent_oracle_allows": {
           "file": "test/leak.test.ts",
-          "body_hash": "11d12ea734f234f206c57707ce1c91501a2ffb11642361fe15a8c5dadb8cb0a0"
+          "body_hash": "72900aabddcdd72bf040aaa8fa1be50f9bb0a310d458ccc878fb09e04cee1253"
         }
       }
     },
@@ -118,11 +118,11 @@
       "verifier_symbols": {
         "test::leak.test::audience_rule_only_what_every_viewer_could_already_see::ignores_audience_claims_inside_the_content": {
           "file": "test/leak.test.ts",
-          "body_hash": "2fe5134631d890af3f47dd43fe6d13a85919df4d3eddfc117d8ddbc5b5fa43d1"
+          "body_hash": "719ce1eaf622d20118dac3fcfdf382ae2e907015391a7e9c1e7d0d048f6e5d7a"
         },
         "test::leak.test::audience_rule_only_what_every_viewer_could_already_see::never_shows_a_new_member_what_was_said_before_they_joined": {
           "file": "test/leak.test.ts",
-          "body_hash": "938f5eaafef3d6f1f9e9b04d1cd490502b0727100d7254fa1392c0ca1937c6bc"
+          "body_hash": "40f8304f9e2522ad953ea5a74ccd37aa95a32a7ae784ff75962a415ac3328d82"
         }
       }
     },
@@ -138,16 +138,8 @@
       "labels": {
         "loopback-host-check": {
           "scope_hashes": [
-            "2152167c95ce9341df28a173abd81e0f907cd96775217ed0f5f6cb0d7e471b13"
+            "6b7f5a613a99c49f0519cd54b93f2e1c07905330335a56397c6bc7a04ff2b3d9"
           ]
-        }
-      }
-    },
-    "component.memories": {
-      "signatures": {
-        "src::services::memory::Memories": {
-          "file": "src/services/memory.ts",
-          "signature_hash": "3675606c68fd4390f8095b2a7665408e7ec390d11d6eae4e8b4ea55d001ebca8"
         }
       }
     },
@@ -192,17 +184,17 @@
           "file": "src/access/channel.ts",
           "signature_hash": "68b069ffea9875c18525f2a6089a0f9286c52464d77df028d87d0c55b0a5610c"
         },
-        "src::services::memory::Memories::prime": {
-          "file": "src/services/memory.ts",
-          "signature_hash": "a86b427da734005d9657cb5c4d4d601587435894be9f5ac953a217c3d9e4f95a"
+        "src::prime::prime::prime": {
+          "file": "src/prime/prime.ts",
+          "signature_hash": "6464c96201a24b93e928fec8b93e7c994e88d07fb5574fd4580bc1d2cb4303d2"
         },
-        "src::services::memory::Memories::recall": {
-          "file": "src/services/memory.ts",
-          "signature_hash": "3b4b5b0d4af4a1117b2a53ac9bc6e270cc7e477c705a4230c35ec090d3da4d96"
+        "src::recall::recall::recall": {
+          "file": "src/recall/recall.ts",
+          "signature_hash": "aaa6142c39595b1c52ae1d31bce2aaef31ef4b1a5945c7dc06b465532c7036be"
         },
-        "src::services::memory::Memories::self": {
-          "file": "src/services/memory.ts",
-          "signature_hash": "84e6fb08c0db3cb8a018220b6b97f626bc8ea9ac6964ef5c0bfd36d6f3d2cb8e"
+        "src::recall::recall::self": {
+          "file": "src/recall/recall.ts",
+          "signature_hash": "17c441adc934755400fb6bb41ffd88782fb9dd85a0f4ae269f754cc44e4a6b52"
         }
       },
       "labels": {
@@ -220,6 +212,10 @@
     },
     "operation.memories::write": {
       "signatures": {
+        "src::encode::remember::remember": {
+          "file": "src/encode/remember.ts",
+          "signature_hash": "b7929281623fa566cab781ed82e749567c41506ed198c4518985110f7c9fa2d9"
+        },
         "src::revise::approve::promote": {
           "file": "src/revise/approve.ts",
           "signature_hash": "aaf4b12a6452bbe1401b634529f4850f075fa7f09881959724dfd2ce4982fbf2"
@@ -231,10 +227,6 @@
         "src::revise::supersede::supersede": {
           "file": "src/revise/supersede.ts",
           "signature_hash": "e6466effb41dfd26d52e133d5fe2c81ae03bdc4e4737e758a707c593f5a028c8"
-        },
-        "src::services::memory::Memories::remember": {
-          "file": "src/services/memory.ts",
-          "signature_hash": "9f33b35dd2bfd346ab6dd1de1b4d297230e455e6bb9604c22f8768075d6dd092"
         }
       }
     }

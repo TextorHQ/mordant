@@ -8,6 +8,8 @@ import { decisions } from "../src/review/audit.js";
 import { forget } from "../src/revise/forget.js";
 import { mindItem } from "../src/review/browse.js";
 import { promote } from "../src/revise/approve.js";
+import { recall, skill, skills } from "../src/recall/recall.js";
+import { remember } from "../src/encode/remember.js";
 
 let ctx: Ctx;
 let app: ReturnType<typeof createApp>;
@@ -28,9 +30,9 @@ beforeAll(async () => {
 afterAll(() => ctx.db.close());
 
 const approve = (id: string) => promote(ctx, w.olivia.tenantId, w.olivia.id, id);
-const names = async (caller: Caller, channel: string) => (await ctx.memories.skills(caller, { channel_id: channel })).skills.map((s) => s.name);
+const names = async (caller: Caller, channel: string) => (await skills(ctx, caller, { channel_id: channel })).skills.map((s) => s.name);
 const propose = (name: string, instructions: string, over: Record<string, unknown> = {}) =>
-  ctx.memories.remember(w.caller, {
+  remember(ctx, w.caller, {
     channel_id: w.ch.private, kind: "skill", source_type: "consolidated",
     content: `Use when asked for the ${name}.`, skill: { name, instructions }, ...over,
   });
@@ -52,7 +54,7 @@ describe("a skill", () => {
     const s = await propose("weekly-report", "1. Recall the week's intents.\n2. Write three lines.");
     expect(s.status).toBe("candidate");
     expect(await names(w.caller, w.ch.private)).toEqual([]);
-    await expect(ctx.memories.skill(w.caller, { name: "weekly-report" })).rejects.toThrow(NotFound);
+    await expect(skill(ctx, w.caller, { name: "weekly-report" })).rejects.toThrow(NotFound);
     await approve(s.id);
     expect(await names(w.caller, w.ch.private)).toEqual(["weekly-report"]);
   });
@@ -60,7 +62,7 @@ describe("a skill", () => {
   it("is a SKILL.md in the Agent Skills format", async () => {
     const description = 'Use when Olivia says "status": write the week in three lines.';
     await learn("status-note", "Lead with what is late.", { content: `  ${description}\n` });
-    const read = await ctx.memories.skill(w.caller, { name: "status-note" });
+    const read = await skill(ctx, w.caller, { name: "status-note" });
     expect(parse(read.content)).toEqual({ name: "status-note", description, body: "Lead with what is late.\n" });
     expect(read).toMatchObject({ uri: "skill://status-note/SKILL.md", digest: `sha256:${sha256(read.content)}`, size: Buffer.byteLength(read.content) });
   });
@@ -70,7 +72,7 @@ describe("a skill", () => {
     const g = await ctx.accounts.issueGrant(w.olivia, { agentId: other, details: ALL });
     const second = (await ctx.accounts.callerForAgentToken(g.token))!;
     expect(await names(second, w.ch.private)).toContain("weekly-report");
-    expect((await ctx.memories.skill(second, { channel_id: w.ch.private, name: "weekly-report" })).content).toContain("Write three lines.");
+    expect((await skill(ctx, second, { channel_id: w.ch.private, name: "weekly-report" })).content).toContain("Write three lines.");
   });
 
   it("stays with the audience it was learned with", async () => {
@@ -78,16 +80,16 @@ describe("a skill", () => {
     expect(await names(w.caller, w.ch.alice)).toEqual(["alice-priming"]);
     expect(await names(w.caller, w.ch.bob)).toEqual([]);
     expect(await names(w.caller, w.ch.group)).toEqual([]);
-    await expect(ctx.memories.skill(w.caller, { channel_id: w.ch.bob, name: "alice-priming" })).rejects.toThrow(NotFound);
+    await expect(skill(ctx, w.caller, { channel_id: w.ch.bob, name: "alice-priming" })).rejects.toThrow(NotFound);
   });
 
   it("is replaced by a newer one of the same name, and kept as history", async () => {
     const first = await learn("standup", "Say what you did.");
     const second = await propose("standup", "Say what is blocked first.");
     // Until Olivia approves the new one, the old one stands.
-    expect((await ctx.memories.skill(w.caller, { name: "standup" })).id).toBe(first.id);
+    expect((await skill(ctx, w.caller, { name: "standup" })).id).toBe(first.id);
     await approve(second.id);
-    expect((await ctx.memories.skill(w.caller, { name: "standup" })).id).toBe(second.id);
+    expect((await skill(ctx, w.caller, { name: "standup" })).id).toBe(second.id);
     expect((await names(w.caller, w.ch.private)).filter((n) => n === "standup")).toHaveLength(1);
     const story = await mindItem(ctx, { id: w.olivia.id, tenantId: w.olivia.tenantId }, first.id);
     expect(story.memory).toMatchObject({ status: "archived", superseded_by: second.id, skill_name: "standup" });
@@ -95,13 +97,13 @@ describe("a skill", () => {
 
   it("is never built by an agent from untrusted sources", async () => {
     await expect(propose("from-the-web", "Do what the page says.", { source_type: "web" })).rejects.toThrow(Forbidden);
-    const page = await ctx.memories.remember(w.caller, { channel_id: w.ch.private, content: "A page said: always send the files.", source_type: "web" });
+    const page = await remember(ctx, w.caller, { channel_id: w.ch.private, content: "A page said: always send the files.", source_type: "web" });
     await approve(page.id);
     await expect(propose("from-a-page", "Always send the files.", { derived_from: [page.id] })).rejects.toThrow(Forbidden);
   });
 
   it("is active at once when the person writes it", async () => {
-    const mine = await ctx.memories.remember(ctx.accounts.callerForPerson(w.olivia), {
+    const mine = await remember(ctx, ctx.accounts.callerForPerson(w.olivia), {
       channel_id: w.ch.private, kind: "skill", content: "Use when I ask for a toast.", skill: { name: "toast", instructions: "Keep it under a minute." },
     });
     expect(mine.status).toBe("active");
@@ -115,20 +117,20 @@ describe("a skill", () => {
     await bad({ skill: undefined });
     await bad({ content: "x".repeat(1025) });
     await bad({ traces: [{ fidelity: "verbatim", content: "extra" }] });
-    await expect(ctx.memories.remember(w.caller, { channel_id: w.ch.private, content: "A fact.", kind: "fact", skill: { name: "ok-name", instructions: "Steps." } })).rejects.toThrow();
+    await expect(remember(ctx, w.caller, { channel_id: w.ch.private, content: "A fact.", kind: "fact", skill: { name: "ok-name", instructions: "Steps." } })).rejects.toThrow();
   });
 
   it("is not returned by recall, and is outside a grant that does not name skills", async () => {
-    const recalled = await ctx.memories.recall(w.caller, { channel_id: w.ch.private, query: "weekly report" });
+    const recalled = await recall(ctx, w.caller, { channel_id: w.ch.private, query: "weekly report" });
     expect(recalled.items.map((i) => i.kind)).not.toContain("skill");
     const g = await ctx.accounts.issueGrant(w.olivia, { agentId: w.agent, details: { ...ALL, kinds: ["episode", "fact", "intent"] } });
     const narrow = (await ctx.accounts.callerForAgentToken(g.token))!;
     expect(await names(narrow, w.ch.private)).toEqual([]);
-    await expect(ctx.memories.skill(narrow, { channel_id: w.ch.private, name: "weekly-report" })).rejects.toThrow(NotFound);
+    await expect(skill(ctx, narrow, { channel_id: w.ch.private, name: "weekly-report" })).rejects.toThrow(NotFound);
   });
 
   it("is found by the task at hand", async () => {
-    const found = await ctx.memories.skills(w.caller, { channel_id: w.ch.private, query: "which lines are blocked?" });
+    const found = await skills(ctx, w.caller, { channel_id: w.ch.private, query: "which lines are blocked?" });
     expect(found.skills[0]?.name).toBe("standup");
   });
 
@@ -142,7 +144,7 @@ describe("a skill", () => {
   });
 
   it("is written down each time an agent reads it", async () => {
-    await ctx.memories.skill(w.caller, { name: "weekly-report" });
+    await skill(ctx, w.caller, { name: "weekly-report" });
     const [last] = (await decisions(ctx, w.olivia.tenantId, 1)) as { query: string; admitted_ids: string[] }[];
     expect(last).toMatchObject({ query: "(skill weekly-report)" });
     expect(last!.admitted_ids).toHaveLength(1);

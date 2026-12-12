@@ -7,7 +7,7 @@
     "type": "git",
     "url": "git+https://github.com/TextorHQ/mordant.git"
   },
-  "homepage": "https://docs.mordant.app/",
+  "homepage": "https://usemordant.dev/",
   "type": "module",
   "engines": {
     "node": ">=22"

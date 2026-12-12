@@ -4,7 +4,8 @@ import { loadConfig } from "../src/config.js";
 import { NotFound } from "../src/domain.js";
 import { createApp } from "../src/http/app.js";
 import type { Person } from "../src/services/accounts.js";
-import { FADE_AFTER_DAYS, mediaState } from "../src/services/dreaming.js";
+import { fade, FADE_AFTER_DAYS, mediaState } from "../src/store/fade.js";
+import { pinFile } from "../src/review/pin.js";
 import { verifyLedger } from "../src/services/ledger.js";
 import { memoryMediaStore } from "../src/services/media.js";
 import { world } from "./helpers.js";
@@ -77,13 +78,13 @@ describe("dreaming fades files nothing has touched", () => {
     await age(old.imageId, 91); await age(old.textId, 91);
     await age(young.imageId, 89); await age(young.textId, 89);
 
-    const out = await ctx.dreaming.run();
+    const out = await fade(ctx);
     expect(out.faded).toBeGreaterThanOrEqual(1);
     expect((await row(old.imageId)).faded_at).not.toBeNull();
     expect((await row(young.imageId)).faded_at).toBeNull();
     expect((await row(old.textId)).faded_at).toBeNull();
     // Two days later the younger one is past the line.
-    await ctx.dreaming.run(after(2));
+    await fade(ctx, after(2));
     expect((await row(young.imageId)).faded_at).not.toBeNull();
     expect((await row(young.textId)).faded_at).toBeNull();
     // Nothing is removed: not the bytes, not the row.
@@ -96,10 +97,10 @@ describe("dreaming fades files nothing has touched", () => {
     await age(m.imageId, 120);
     const got = await ctx.memories.recall(w.caller, { channel_id: w.ch.private, query: "heron quarry gate" });
     expect(got.items.map((i) => i.id)).toContain(m.memoryId);
-    await ctx.dreaming.run();
+    await fade(ctx);
     expect((await row(m.imageId)).faded_at).toBeNull();
     // The recall is now 91 days old, so it no longer counts.
-    await ctx.dreaming.run(after(FADE_AFTER_DAYS + 1));
+    await fade(ctx, after(FADE_AFTER_DAYS + 1));
     expect((await row(m.imageId)).faded_at).not.toBeNull();
   });
 
@@ -110,7 +111,7 @@ describe("dreaming fades files nothing has touched", () => {
     await ctx.memories.mindMedia(mind(), a.memoryId, a.imageId);
     await ctx.memories.media(w.caller, { channel_id: w.ch.private, memory_id: b.memoryId, trace_id: b.imageId });
     expect((await row(a.imageId)).opened_at).not.toBeNull();
-    await ctx.dreaming.run();
+    await fade(ctx);
     expect((await row(a.imageId)).faded_at).toBeNull();
     expect((await row(b.imageId)).faded_at).toBeNull();
   });
@@ -118,8 +119,8 @@ describe("dreaming fades files nothing has touched", () => {
   it("never fades a pinned file or a file of a person who keeps everything", async () => {
     const pinned = await remember("the pinned ledger photo");
     await age(pinned.imageId, 200);
-    await ctx.dreaming.pin(mind(), pinned.memoryId, pinned.imageId, true);
-    await ctx.dreaming.run(after(400));
+    await pinFile(ctx, mind(), pinned.memoryId, pinned.imageId, true);
+    await fade(ctx, after(400));
     expect((await row(pinned.imageId)).faded_at).toBeNull();
 
     // Alice keeps everything. Her files stay fresh while Olivia's fade.
@@ -129,7 +130,7 @@ describe("dreaming fades files nothing has touched", () => {
     const theirs = await remember("the picture of olivia's orchard", w.ch.alice);
     await age(hers.trace_ids[0]!, 200); await age(theirs.imageId, 200);
     expect((await setPolicy(alice, "keep")).status).toBe(200);
-    await ctx.dreaming.run(after(400));
+    await fade(ctx, after(400));
     expect((await row(hers.trace_ids[0]!)).faded_at).toBeNull();
     expect((await row(theirs.imageId)).faded_at).not.toBeNull();
   });
@@ -137,17 +138,17 @@ describe("dreaming fades files nothing has touched", () => {
   it("leaves faded files faded when a person switches to keep", async () => {
     const m = await remember("the barn door before the storm");
     await age(m.imageId, 100);
-    await ctx.dreaming.run();
+    await fade(ctx);
     expect((await row(m.imageId)).faded_at).not.toBeNull();
     expect((await setPolicy(olivia, "keep")).body).toEqual({ policy: "keep" });
     expect((await row(m.imageId)).faded_at).not.toBeNull();
     // From then on nothing of hers fades.
     const later = await remember("the barn roof after the storm");
     await age(later.imageId, 100);
-    await ctx.dreaming.run();
+    await fade(ctx);
     expect((await row(later.imageId)).faded_at).toBeNull();
     expect((await setPolicy(olivia, "fade")).body).toEqual({ policy: "fade" });
-    await ctx.dreaming.run();
+    await fade(ctx);
     expect((await row(later.imageId)).faded_at).not.toBeNull();
   });
 
@@ -155,8 +156,8 @@ describe("dreaming fades files nothing has touched", () => {
     const m = await remember("the boat in the reeds");
     await age(m.imageId, 100);
     // Two runs at the same moment, then a third.
-    const [a, b] = await Promise.all([ctx.dreaming.run(), ctx.dreaming.run()]);
-    await ctx.dreaming.run();
+    const [a, b] = await Promise.all([fade(ctx), fade(ctx)]);
+    await fade(ctx);
     expect(a.faded + b.faded).toBeGreaterThanOrEqual(1);
     const written = await events("media_faded", m.memoryId);
     expect(written).toEqual([{ detail: { trace_id: m.imageId, modality: "image" }, actor_id: null }]);
@@ -169,7 +170,7 @@ describe("a faded file still opens", () => {
   it("hands over the bytes, brings the file back, and says so in the ledger", async () => {
     const m = await remember("the map pinned above the desk");
     await age(m.imageId, 100);
-    await ctx.dreaming.run();
+    await fade(ctx);
     const faded = await ctx.memories.mindItem(mind(), m.memoryId);
     expect(faded.traces.find((t) => t.id === m.imageId)).toMatchObject({ pinned: false, faded_at: expect.anything() });
     expect(faded.traces.find((t) => t.id === m.textId)).toMatchObject({ pinned: false, faded_at: null });
@@ -183,7 +184,7 @@ describe("a faded file still opens", () => {
     expect(story.events.map((e) => e.op)).toEqual(expect.arrayContaining(["media_faded", "media_restored"]));
 
     // It is fresh again, and opening a fresh file writes no second event.
-    await ctx.dreaming.run(after(10));
+    await fade(ctx, after(10));
     expect((await row(m.imageId)).faded_at).toBeNull();
     await ctx.memories.mindMedia(mind(), m.memoryId, m.imageId);
     expect(await events("media_restored", m.memoryId)).toHaveLength(1);
@@ -193,7 +194,7 @@ describe("a faded file still opens", () => {
   it("is restored by an agent's read too, in its name", async () => {
     const m = await remember("the tide table on the fridge");
     await age(m.imageId, 100);
-    await ctx.dreaming.run();
+    await fade(ctx);
     const file = await ctx.memories.media(w.caller, { channel_id: w.ch.private, memory_id: m.memoryId, trace_id: m.imageId });
     expect([...file.data]).toEqual([...PNG]);
     expect((await row(m.imageId)).faded_at).toBeNull();
@@ -216,7 +217,7 @@ describe("pinning and the setting, over HTTP", () => {
     expect((await row(m.imageId)).pinned).toBe(false);
 
     await age(m.imageId, 100);
-    await ctx.dreaming.run();
+    await fade(ctx);
     expect((await row(m.imageId)).faded_at).not.toBeNull();
     expect(await call("PUT", path, olivia, { pinned: true })).toEqual({ status: 200, body: { pinned: true, faded_at: null, state: "pinned" } });
     const item = (await call("GET", `/v1/mind/${m.memoryId}`, olivia)).body;
@@ -226,12 +227,12 @@ describe("pinning and the setting, over HTTP", () => {
     // The same pin again changes nothing and writes nothing.
     await call("PUT", path, olivia, { pinned: true });
     expect(await events("media_pinned", m.memoryId)).toHaveLength(1);
-    await ctx.dreaming.run(after(1000));
+    await fade(ctx, after(1000));
     expect((await row(m.imageId)).faded_at).toBeNull();
 
     // Letting go counts as a touch, so the file does not fade at the next run.
     await call("PUT", path, olivia, { pinned: false });
-    await ctx.dreaming.run();
+    await fade(ctx);
     expect((await row(m.imageId)).faded_at).toBeNull();
     expect(await verifyLedger(ctx.db, w.olivia.tenantId)).toBeNull();
   });
@@ -261,6 +262,6 @@ describe("pinning and the setting, over HTTP", () => {
   it("answers a pin on a forgotten memory as not found", async () => {
     const m = await remember("a photo to forget");
     await ctx.memories.forget(w.caller, { id: m.memoryId, channel_id: w.ch.private });
-    await expect(ctx.dreaming.pin(mind(), m.memoryId, m.imageId, true)).rejects.toBeInstanceOf(NotFound);
+    await expect(pinFile(ctx, mind(), m.memoryId, m.imageId, true)).rejects.toBeInstanceOf(NotFound);
   });
 });

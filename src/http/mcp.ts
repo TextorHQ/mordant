@@ -4,12 +4,14 @@ import { z } from "zod";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import type { Ctx } from "../context.js";
 import { NotFound, type Caller } from "../domain.js";
-import { ConsolidateInput, ForgetInput } from "../services/memory.js";
+import { ForgetInput } from "../services/memory.js";
 import { RememberInput } from "../encode/contracts.js";
 import { PrimeInput } from "../prime/contracts.js";
 import { ReadSkillInput, RecallInput, SelfInput, SkillsInput } from "../recall/contracts.js";
 import { skillNameOf, type Skill } from "../services/skill.js";
 import { VERSION } from "../version.js";
+import { consolidate } from "../consolidate/cursor.js";
+import { ConsolidateInput } from "../consolidate/contracts.js";
 
 /** The MCP Skills extension (SEP-2640): skills served as `skill://` resources, with `skills/list` and `skills/get`. */
 export const SKILLS_EXTENSION = "io.modelcontextprotocol/skills";
@@ -177,7 +179,7 @@ export function mcpServerFor(ctx: Ctx, caller: Caller) {
         "Then call this again with `replayed` set to the IDs you have finished with, and repeat until `episodes` is empty.",
       inputSchema: ConsolidateInput.shape,
     },
-    async (args) => text(await ctx.memories.consolidate(caller, args)),
+    async (args) => text(await consolidate(ctx, caller, args)),
   );
 
   server.registerTool(

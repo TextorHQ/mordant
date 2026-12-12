@@ -6,6 +6,7 @@ import { publishFiles, readFiles } from "../src/minds/publish.js";
 import { verifyLedger } from "../src/services/ledger.js";
 import { MEMORY_FORMAT, renderMemoryFile } from "../src/services/memory-files.js";
 import { primingKit, testContext, world, type PrimingKit } from "./helpers.js";
+import { consolidate } from "../src/consolidate/cursor.js";
 
 let ctx: Ctx;
 let w: Awaited<ReturnType<typeof world>>;
@@ -720,13 +721,13 @@ describe("minds: each agent reads its own memories, and what its owner shares", 
     const self = await b.ctx.memories.self(ann, { channel_id: here() });
     expect([...self.traits, ...self.adaptations].map((t) => t.id)).not.toContain(theirs.trait.id);
     await expect(file(ann, theirs.episode)).rejects.toBeInstanceOf(NotFound);
-    const batch = await b.ctx.memories.consolidate(ann, { channel_id: here(), limit: 50 });
+    const batch = await consolidate(b.ctx, ann, { channel_id: here(), limit: 50 });
     expect(batch.episodes.map((e) => e.id)).not.toContain(theirs.episode.id);
     // Nor can it act on what it cannot read: replace it, build on it, tie to it, or mark it replayed.
     await expect(b.say("fact", "The quillben code is 0000", here(), { supersedes: theirs.fact.id }, ann)).rejects.toBeInstanceOf(NotFound);
     await expect(b.say("fact", "Built on Ben", here(), { derived_from: [theirs.fact.id], source_type: "consolidated" }, ann)).rejects.toBeInstanceOf(NotFound);
     await expect(b.say("fact", "Tied to Ben", here(), { associated_with: [theirs.fact.id] }, ann)).rejects.toBeInstanceOf(NotFound);
-    await expect(b.ctx.memories.consolidate(ann, { channel_id: here(), replayed: [theirs.episode.id] })).rejects.toBeInstanceOf(NotFound);
+    await expect(consolidate(b.ctx, ann, { channel_id: here(), replayed: [theirs.episode.id] })).rejects.toBeInstanceOf(NotFound);
     await expect(b.ctx.memories.forget(ann, { channel_id: here(), id: theirs.fact.id })).rejects.toBeInstanceOf(NotFound);
     // Ben reads all of it, and a grant that reads every mind does too, as before minds.
     expect(await primed(ben, "quillben quillben-plan planning")).toEqual(expect.arrayContaining(theirs.all));

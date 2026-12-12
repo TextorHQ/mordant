@@ -1,5 +1,5 @@
 import type { Queryable } from "../db/index.js";
-import { BadRequest, NotFound, type Caller, type ChannelKind } from "../domain.js";
+import { BadRequest, Forbidden, NotFound, type Action, type Caller, type ChannelKind } from "../domain.js";
 
 /**
  * `subjectIds` are the channel's members as stored: people and roles. They are what an audience freezes.
@@ -41,4 +41,8 @@ export async function channelFor(q: Queryable, caller: Caller, channelId: string
   if (!c || !c.viewer_ids.includes(caller.personId)) throw new NotFound();
   if (!caller.details.channel_kinds.includes(c.kind)) throw new NotFound();
   return { id: c.id, kind: c.kind, subjectIds: c.subject_ids, viewerIds: c.viewer_ids };
+}
+
+export function requireAction(caller: Caller, a: Action) {
+  if (!caller.details.actions.includes(a)) throw new Forbidden(`this grant does not allow ${a}`);
 }

@@ -3,6 +3,7 @@ import type { Ctx } from "../src/context.js";
 import { Forbidden, NotFound, type Caller } from "../src/domain.js";
 import { verifyLedger } from "../src/services/ledger.js";
 import { testContext, world } from "./helpers.js";
+import { consolidate } from "../src/consolidate/cursor.js";
 
 let ctx: Ctx;
 let w: Awaited<ReturnType<typeof world>>;
@@ -25,7 +26,7 @@ describe("consolidation", () => {
   it("replays a person's rambles into lasting memory, and each episode once", async () => {
     const a = await ramble("The launch should slip a week. The docs are not ready.");
     const b = await ramble("Dana prefers short emails.");
-    const batch = await ctx.memories.consolidate(w.caller, { channel_id: w.ch.private });
+    const batch = await consolidate(ctx, w.caller, { channel_id: w.ch.private });
     expect(ids(batch)).toEqual([b.id, a.id]);
     expect(batch.more).toBe(false);
 
@@ -33,7 +34,7 @@ describe("consolidation", () => {
       channel_id: w.ch.private, kind: "fact", content: "Dana prefers short emails.", source_type: "consolidated", derived_from: [b.id],
     });
     expect(fact.status).toBe("active");
-    const next = await ctx.memories.consolidate(w.caller, { channel_id: w.ch.private, replayed: [a.id, b.id] });
+    const next = await consolidate(ctx, w.caller, { channel_id: w.ch.private, replayed: [a.id, b.id] });
     expect(next).toEqual({ episodes: [], more: false });
 
     // The fact is recalled, and its history points back to the ramble it came from.
@@ -48,13 +49,13 @@ describe("consolidation", () => {
   it("hands out batches and says when there is more", async () => {
     const made = [];
     for (let i = 0; i < 3; i++) made.push(await ramble(`Thought number ${i}`));
-    const first = await ctx.memories.consolidate(w.caller, { channel_id: w.ch.private, limit: 2 });
+    const first = await consolidate(ctx, w.caller, { channel_id: w.ch.private, limit: 2 });
     expect(first.episodes).toHaveLength(2);
     expect(first.more).toBe(true);
-    const rest = await ctx.memories.consolidate(w.caller, { channel_id: w.ch.private, limit: 2, replayed: ids(first) });
+    const rest = await consolidate(ctx, w.caller, { channel_id: w.ch.private, limit: 2, replayed: ids(first) });
     expect(rest.episodes).toHaveLength(1);
     expect(rest.more).toBe(false);
-    await ctx.memories.consolidate(w.caller, { channel_id: w.ch.private, replayed: ids(rest) });
+    await consolidate(ctx, w.caller, { channel_id: w.ch.private, replayed: ids(rest) });
   });
 
   it("builds only within one audience", async () => {
@@ -69,10 +70,10 @@ describe("consolidation", () => {
       ctx.memories.remember(w.caller, { channel_id: w.ch.private, kind: "fact", content: "Next book is Middlemarch.", source_type: "consolidated", derived_from: [shared.id] }),
     ).rejects.toBeInstanceOf(Forbidden);
     // The group's episodes are replayed in the group, not in private.
-    expect(ids(await ctx.memories.consolidate(w.caller, { channel_id: w.ch.private }))).toEqual([secret.id]);
-    expect(ids(await ctx.memories.consolidate(w.caller, { channel_id: w.ch.group }))).toEqual([shared.id]);
-    await ctx.memories.consolidate(w.caller, { channel_id: w.ch.private, replayed: [secret.id] });
-    await ctx.memories.consolidate(w.caller, { channel_id: w.ch.group, replayed: [shared.id] });
+    expect(ids(await consolidate(ctx, w.caller, { channel_id: w.ch.private }))).toEqual([secret.id]);
+    expect(ids(await consolidate(ctx, w.caller, { channel_id: w.ch.group }))).toEqual([shared.id]);
+    await consolidate(ctx, w.caller, { channel_id: w.ch.private, replayed: [secret.id] });
+    await consolidate(ctx, w.caller, { channel_id: w.ch.group, replayed: [shared.id] });
   });
 
   it("gives a derived memory the strictest label and every source of what it came from", async () => {
@@ -89,7 +90,7 @@ describe("consolidation", () => {
     await ctx.accounts.setResourceAccess(w.olivia, { resourceServer: "drive", resourceId: "plan.doc", principalIds: [] });
     expect((await ctx.memories.recall(w.caller, { channel_id: w.ch.private, query: "hiring pauses" })).items).toEqual([]);
     await ctx.accounts.setResourceAccess(w.olivia, { resourceServer: "drive", resourceId: "plan.doc", principalIds: [w.people.olivia] });
-    await ctx.memories.consolidate(w.caller, { channel_id: w.ch.private, replayed: [a.id, b.id] });
+    await consolidate(ctx, w.caller, { channel_id: w.ch.private, replayed: [a.id, b.id] });
   });
 
   it("refuses a label above the grant", async () => {
@@ -112,9 +113,9 @@ describe("consolidation", () => {
     const aliceToken = await ctx.accounts.issueGrant(w.olivia, { agentId: w.agent, personId: w.people.alice, details: { actions: ["recall", "remember"] } });
     const alice = (await ctx.accounts.callerForAgentToken(aliceToken.token))!;
     const hers = await ctx.memories.remember(alice, { channel_id: w.ch.alice, kind: "episode", content: "Alice will bring the wine." });
-    expect(ids(await ctx.memories.consolidate(w.caller, { channel_id: w.ch.alice }))).not.toContain(hers.id);
-    await expect(ctx.memories.consolidate(w.caller, { channel_id: w.ch.alice, replayed: [hers.id] })).rejects.toBeInstanceOf(NotFound);
-    expect(ids(await ctx.memories.consolidate(alice, { channel_id: w.ch.alice }))).toContain(hers.id);
+    expect(ids(await consolidate(ctx, w.caller, { channel_id: w.ch.alice }))).not.toContain(hers.id);
+    await expect(consolidate(ctx, w.caller, { channel_id: w.ch.alice, replayed: [hers.id] })).rejects.toBeInstanceOf(NotFound);
+    expect(ids(await consolidate(ctx, alice, { channel_id: w.ch.alice }))).toContain(hers.id);
 
     const src = await ramble("My locker code is 7781.");
     const fact = await ctx.memories.remember(w.caller, { channel_id: w.ch.private, kind: "fact", content: "Locker code is 7781.", source_type: "consolidated", derived_from: [src.id] });

@@ -7,7 +7,7 @@ import { z, ZodError } from "zod";
 import type { Ctx } from "../context.js";
 import { BadRequest, CHANNEL_KINDS, Forbidden, NotFound, type Caller } from "../domain.js";
 import { requireAdmin, type Person } from "../services/accounts.js";
-import { MEDIA_POLICIES } from "../services/dreaming.js";
+import { MEDIA_POLICIES, pinFile, retention, setRetention } from "../review/pin.js";
 import type { MediaFile } from "../services/media.js";
 import { ForgetInput, MindOf, Reason, type MindInput } from "../services/memory.js";
 import { publishFiles, readFiles } from "../minds/publish.js";
@@ -16,6 +16,8 @@ import { verifyLedger } from "../services/ledger.js";
 import { ThinkerFailed } from "../services/thinker.js";
 import { VERSION } from "../version.js";
 import { handleMcp } from "./mcp.js";
+import { consolidate } from "../consolidate/cursor.js";
+import { reflect, reflectionReader } from "../consolidate/replay.js";
 
 type Env = { Variables: { person: Person | null; caller: Caller } };
 
@@ -266,14 +268,14 @@ export function createApp(ctx: Ctx, ownerSecrets: readonly string[] = []) {
   // Keep a file, or stop keeping it. Only the memory's owner may; anyone else is told it is not found.
   app.put("/v1/mind/:id/traces/:trace/pin", authPerson, async (c) => {
     const b = z.object({ pinned: z.boolean() }).parse(await c.req.json());
-    return c.json(await ctx.dreaming.pin(me(c), idParam(c), idParam(c, "trace"), b.pinned));
+    return c.json(await pinFile(ctx, me(c), idParam(c), idParam(c, "trace"), b.pinned));
   });
 
   // ---- how a person keeps files, in their own store (any signed-in person, not only admins) ----
-  app.get("/v1/settings/media-retention", authPerson, async (c) => c.json(await ctx.dreaming.retention(me(c))));
+  app.get("/v1/settings/media-retention", authPerson, async (c) => c.json(await retention(ctx, me(c))));
   app.put("/v1/settings/media-retention", authPerson, async (c) => {
     const b = z.object({ policy: z.enum(MEDIA_POLICIES) }).parse(await c.req.json());
-    return c.json(await ctx.dreaming.setRetention(me(c), b.policy));
+    return c.json(await setRetention(ctx, me(c), b.policy));
   });
 
   // ---- memory (agents and people) ----
@@ -299,10 +301,10 @@ export function createApp(ctx: Ctx, ownerSecrets: readonly string[] = []) {
     const skill = await ctx.memories.skill(c.get("caller"), { channel_id: c.req.query("channel_id"), name: c.req.param("name") ?? "" });
     return c.body(skill.content, 200, { "content-type": "text/markdown; charset=utf-8", "cache-control": "private, no-store" });
   });
-  app.post("/v1/consolidate", authAny, async (c) => c.json(await ctx.memories.consolidate(c.get("caller"), await c.req.json())));
+  app.post("/v1/consolidate", authAny, async (c) => c.json(await consolidate(ctx, c.get("caller"), await c.req.json())));
   // Consolidation right after a ramble, by the server's own thinker when the operator has set one.
-  app.get("/v1/reflect", authAny, (c) => c.json({ reader: ctx.reflection.reader }));
-  app.post("/v1/reflect", authAny, async (c) => c.json(await ctx.reflection.reflect(c.get("caller"), await c.req.json())));
+  app.get("/v1/reflect", authAny, (c) => c.json({ reader: reflectionReader(ctx) }));
+  app.post("/v1/reflect", authAny, async (c) => c.json(await reflect(ctx, c.get("caller"), await c.req.json())));
   app.post("/v1/recall", authAny, async (c) => c.json(await ctx.memories.recall(c.get("caller"), await c.req.json())));
   // What an agent reads before each model turn: standing, cued and recent memory for everyone who reads the channel.
   app.post("/v1/prime", authAny, async (c) => c.json(await ctx.memories.prime(c.get("caller"), await c.req.json())));

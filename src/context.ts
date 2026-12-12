@@ -1,15 +1,13 @@
 import { loadConfig, type Config } from "./config.js";
 import { openDb, type Db } from "./db/index.js";
 import { Accounts } from "./services/accounts.js";
-import { Dreaming } from "./services/dreaming.js";
 import { join } from "node:path";
 import { fileMediaStore, memoryMediaStore, type MediaStore } from "./services/media.js";
 import { Memories } from "./services/memory.js";
 import { SharedMinds } from "./services/minds.js";
-import { Reflection } from "./services/reflect.js";
 import { claudeThinker, type Thinker } from "./services/thinker.js";
 
-export type Ctx = { config: Config; db: Db; accounts: Accounts; memories: Memories; minds: SharedMinds; dreaming: Dreaming; reflection: Reflection };
+export type Ctx = { config: Config; db: Db; accounts: Accounts; thinker: Thinker | null; memories: Memories; minds: SharedMinds };
 
 export async function createContext(opts: { config?: Config; inMemory?: boolean; thinker?: Thinker | null; media?: MediaStore } = {}): Promise<Ctx> {
   const config = opts.config ?? loadConfig();
@@ -24,9 +22,8 @@ export async function createContext(opts: { config?: Config; inMemory?: boolean;
     config,
     db,
     accounts,
+    thinker,
     memories,
     minds: new SharedMinds(db),
-    dreaming: new Dreaming(db),
-    reflection: new Reflection(memories, thinker),
   };
 }

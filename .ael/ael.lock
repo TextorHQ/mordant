@@ -138,7 +138,7 @@
       "labels": {
         "loopback-host-check": {
           "scope_hashes": [
-            "d0a34b63cf26871b4008eba3071d0d568441a40b679146c7a4887b34227e2bc5"
+            "2919ceb4af99e93f7021a19d7971d9abda29e1f2a7179ec5e7529f6986f61365"
           ]
         }
       }
@@ -161,7 +161,7 @@
       "labels": {
         "loopback-listen": {
           "scope_hashes": [
-            "f6fd71519a35857b053bef441d6d3843970dc8e59e9953c39af32cc63441aafc"
+            "5cfff921c848eed70644f948d09c33df8554d2f9b80670fa5ed8b8bde895c844"
           ]
         }
       }

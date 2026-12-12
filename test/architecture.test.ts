@@ -11,6 +11,8 @@ const MAY_SELECT_MEMORY_RECORD = new Set([
   "src/services/memory.ts",
   // Joins memory_record to find a file's owner and state. It never returns a memory's content.
   "src/services/dreaming.ts",
+  // Reads a project mind's memories through VISIBLE_TO_PERSON and writes a repository's files into it. PR 6 moves the read onto admitted().
+  "src/minds/publish.ts",
 ]);
 
 const MENTIONS_MEMORY_RECORD = /\bmemory_record\b/i;

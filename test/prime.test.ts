@@ -2,7 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BadRequest, Forbidden, NotFound } from "../src/domain.js";
 import { createApp } from "../src/http/app.js";
 import { canonicalJson, sha256 } from "../src/services/crypto.js";
-import { primingRefs, renderPrimingItem, renderPrimingLayer, type Priming, type PrimingItem } from "../src/services/memory.js";
+import type { Priming, PrimingItem } from "../src/prime/contracts.js";
+import { primingRefs, renderPrimingItem, renderPrimingLayer } from "../src/prime/render.js";
 import { primingKit, type PrimingKit } from "./helpers.js";
 
 let k: PrimingKit;

@@ -4,7 +4,10 @@ import { z } from "zod";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import type { Ctx } from "../context.js";
 import { NotFound, type Caller } from "../domain.js";
-import { PrimeInput, ConsolidateInput, ForgetInput, ReadSkillInput, RecallInput, RememberInput, SelfInput, SkillsInput } from "../services/memory.js";
+import { ConsolidateInput, ForgetInput } from "../services/memory.js";
+import { RememberInput } from "../encode/contracts.js";
+import { PrimeInput } from "../prime/contracts.js";
+import { ReadSkillInput, RecallInput, SelfInput, SkillsInput } from "../recall/contracts.js";
 import { skillNameOf, type Skill } from "../services/skill.js";
 import { VERSION } from "../version.js";
 

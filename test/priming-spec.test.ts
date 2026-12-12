@@ -6,7 +6,8 @@ import { z } from "zod";
 import * as grammar from "../evals/prime-check/grammar.js";
 import { primingSchemas, SCHEMA_DIR, schemaText } from "../evals/prime-check/schema.js";
 import { createApp } from "../src/http/app.js";
-import { renderPrimingItem, renderPrimingLayer, type PrimingItem } from "../src/services/memory.js";
+import type { PrimingItem } from "../src/prime/contracts.js";
+import { renderPrimingItem, renderPrimingLayer } from "../src/prime/render.js";
 import { primingKit, type PrimingKit } from "./helpers.js";
 
 const committed = (name: string) => readFile(join(SCHEMA_DIR, `${name}.schema.json`), "utf8");

@@ -138,7 +138,7 @@
       "labels": {
         "loopback-host-check": {
           "scope_hashes": [
-            "e5063b855fc862bef60d590ae81be40050a6485c31ba47e20e08875d4fbaf787"
+            "d0a34b63cf26871b4008eba3071d0d568441a40b679146c7a4887b34227e2bc5"
           ]
         }
       }
@@ -227,9 +227,9 @@
           "file": "src/services/memory.ts",
           "signature_hash": "9f33b35dd2bfd346ab6dd1de1b4d297230e455e6bb9604c22f8768075d6dd092"
         },
-        "src::services::memory::Memories::supersede": {
+        "src::services::memory::supersede": {
           "file": "src/services/memory.ts",
-          "signature_hash": "8e8427cc0a53bc02729b5bb735118ac31d8cc5db1417038b7d2679dc2f5de640"
+          "signature_hash": "e6466effb41dfd26d52e133d5fe2c81ae03bdc4e4737e758a707c593f5a028c8"
         }
       }
     }

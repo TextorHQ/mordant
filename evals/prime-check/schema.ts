@@ -5,7 +5,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { Priming, PrimeInput, PrimingItem } from "../../src/services/memory.js";
+import { Priming, PrimeInput, PrimingItem } from "../../src/prime/contracts.js";
 
 /** The version of docs/priming.md. Not the server's `policy_version`: see the page's "Versions". */
 export const SPEC_VERSION = "0.3-draft";

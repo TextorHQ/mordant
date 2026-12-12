@@ -319,6 +319,11 @@ impl.Bind(ref.component("db")) {
 impl.Bind(ref.component("memories")) {
     owns = [
         impl.glob("src/services/memory.ts")
+        impl.glob("src/encode/**")
+        impl.glob("src/recall/**")
+        impl.glob("src/prime/**")
+        impl.glob("src/minds/**")
+        impl.glob("src/consolidate/**")
         impl.glob("src/services/minds.ts")
         impl.glob("src/services/dreaming.ts")
         impl.glob("src/services/media.ts")
@@ -379,7 +384,7 @@ impl.Bind(ref.component("memories").operation("recall")) {
 impl.Bind(ref.component("memories").operation("write")) {
     code = [
         impl.symbol("Memories::remember", file="src/services/memory.ts")
-        impl.symbol("Memories::supersede", file="src/services/memory.ts")
+        impl.symbol("supersede", file="src/services/memory.ts")
         impl.symbol("Memories::promote", file="src/services/memory.ts")
         impl.symbol("Memories::forget", file="src/services/memory.ts")
     ]

@@ -9,7 +9,9 @@ import { BadRequest, CHANNEL_KINDS, Forbidden, NotFound, type Caller } from "../
 import { requireAdmin, type Person } from "../services/accounts.js";
 import { MEDIA_POLICIES } from "../services/dreaming.js";
 import type { MediaFile } from "../services/media.js";
-import { ForgetInput, MindOf, Reason, type Media, type MindInput } from "../services/memory.js";
+import { ForgetInput, MindOf, Reason, type MindInput } from "../services/memory.js";
+import { publishFiles, readFiles } from "../minds/publish.js";
+import type { Media } from "../recall/contracts.js";
 import { verifyLedger } from "../services/ledger.js";
 import { ThinkerFailed } from "../services/thinker.js";
 import { VERSION } from "../version.js";
@@ -185,8 +187,8 @@ export function createApp(ctx: Ctx, ownerSecrets: readonly string[] = []) {
   app.post("/v1/shared-minds", authPerson, async (c) => c.json(await ctx.minds.create(me(c), await c.req.json()), 201));
   app.post("/v1/shared-minds/:id/archive", authPerson, async (c) => c.json(await ctx.minds.archive(me(c), idParam(c))));
   // A project's memory files (docs/memory-files.md). Both are a person's act: an agent never publishes or reads them.
-  app.post("/v1/shared-minds/:id/publish", authPerson, async (c) => c.json(await ctx.memories.publishFiles(me(c), idParam(c), await c.req.json())));
-  app.post("/v1/shared-minds/:id/read", authPerson, async (c) => c.json(await ctx.memories.readFiles(me(c), idParam(c), await c.req.json())));
+  app.post("/v1/shared-minds/:id/publish", authPerson, async (c) => c.json(await publishFiles(ctx.db, me(c), idParam(c), await c.req.json())));
+  app.post("/v1/shared-minds/:id/read", authPerson, async (c) => c.json(await readFiles(ctx.db, me(c), idParam(c), await c.req.json())));
 
   app.get("/v1/grants", authPerson, async (c) => c.json(await ctx.accounts.listGrants(me(c))));
   app.post("/v1/grants", authPerson, async (c) => {

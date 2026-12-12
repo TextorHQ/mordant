@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Ctx } from "../src/context.js";
 import { BadRequest, Forbidden, NotFound, type Caller } from "../src/domain.js";
 import { createApp } from "../src/http/app.js";
+import { publishFiles, readFiles } from "../src/minds/publish.js";
 import { verifyLedger } from "../src/services/ledger.js";
 import { MEMORY_FORMAT, renderMemoryFile } from "../src/services/memory-files.js";
 import { primingKit, testContext, world, type PrimingKit } from "./helpers.js";
@@ -1105,7 +1106,7 @@ describe("memory files: what leaves for a repository, and what comes back from o
   const mine = () => b.w.ch.private;
   const place = (content: string, over: Record<string, unknown> = {}) =>
     b.ctx.memories.remember(olive, { channel_id: mine(), kind: "fact", content, mind: project, ...over });
-  const publish = (have: string[] = []) => b.ctx.memories.publishFiles(b.w.olivia, project, { have });
+  const publish = (have: string[] = []) => publishFiles(b.ctx.db, b.w.olivia, project, { have });
   const recalled = async (as: Caller, channel_id: string, query: string) =>
     (await b.ctx.memories.recall(as, { channel_id, query, limit: 100 })).items.map((i) => i.id);
 
@@ -1151,7 +1152,7 @@ describe("memory files: what leaves for a repository, and what comes back from o
   });
 
   it("publishes only for a person who reads the mind, never for an agent", async () => {
-    await expect(b.ctx.memories.publishFiles({ ...b.w.olivia, id: b.w.people.alice, role: "member" }, project, {})).rejects.toBeInstanceOf(NotFound);
+    await expect(publishFiles(b.ctx.db, { ...b.w.olivia, id: b.w.people.alice, role: "member" }, project, {})).rejects.toBeInstanceOf(NotFound);
     const app = createApp(b.ctx);
     const res = await app.request(`/v1/shared-minds/${project}/publish`, {
       method: "POST", headers: { authorization: `Bearer ${b.w.grant.token}`, "content-type": "application/json" }, body: "{}",
@@ -1180,7 +1181,7 @@ describe("memory files: what leaves for a repository, and what comes back from o
     const A = "00000000-0000-4000-8000-00000000000a";
     beforeAll(async () => {
       repo = (await b.ctx.minds.create(b.w.olivia, { kind: "project", name: "acme/orchard", role_id: crew, repo_url: "https://example.com/acme/orchard", read_only: true })).id;
-      await b.ctx.memories.readFiles(b.w.olivia, repo, { files: [file(A, "The quillread press runs on Tuesdays")] });
+      await readFiles(b.ctx.db, b.w.olivia, repo, { files: [file(A, "The quillread press runs on Tuesdays")] });
     });
 
     it("takes no write but a reading: not from an agent, not from its person, and an agent forgets nothing in it", async () => {
@@ -1198,8 +1199,8 @@ describe("memory files: what leaves for a repository, and what comes back from o
     });
 
     it("is read only by an admin who reads the mind, and only into a read-only mind", async () => {
-      await expect(b.ctx.memories.readFiles({ ...b.w.olivia, id: b.w.people.bob, role: "member" }, repo, { files: [] })).rejects.toBeInstanceOf(Forbidden);
-      await expect(b.ctx.memories.readFiles(b.w.olivia, project, { files: [] })).rejects.toBeInstanceOf(BadRequest);
+      await expect(readFiles(b.ctx.db, { ...b.w.olivia, id: b.w.people.bob, role: "member" }, repo, { files: [] })).rejects.toBeInstanceOf(Forbidden);
+      await expect(readFiles(b.ctx.db, b.w.olivia, project, { files: [] })).rejects.toBeInstanceOf(BadRequest);
     });
 
     it("gives what it read only to the mind's readers, marked as from outside", async () => {
@@ -1222,17 +1223,17 @@ describe("memory files: what leaves for a repository, and what comes back from o
       const B = "00000000-0000-4000-8000-00000000000b";
       const C = "00000000-0000-4000-8000-00000000000c";
       const files = [file(A, "The quillread press runs on Tuesdays"), file(B, "The quillread press runs on Fridays", { supersedes: A })];
-      const once = await b.ctx.memories.readFiles(b.w.olivia, repo, { files });
+      const once = await readFiles(b.ctx.db, b.w.olivia, repo, { files });
       expect(once).toMatchObject({ unchanged: 1, superseded: 1, refused: [], contested: [] });
       const events = async () => (await b.ctx.db.query<{ n: number }>("select count(*)::int as n from event_log where tenant_id = $1", [b.w.olivia.tenantId]))[0]!.n;
       const before = await events();
-      expect(await b.ctx.memories.readFiles(b.w.olivia, repo, { files })).toMatchObject({ added: [], unchanged: 2, superseded: 0 });
+      expect(await readFiles(b.ctx.db, b.w.olivia, repo, { files })).toMatchObject({ added: [], unchanged: 2, superseded: 0 });
       expect(await events()).toBe(before);
       const [now] = (await b.ctx.memories.recall(olive, { channel_id: mine(), query: "quillread" })).items;
       expect(now!.content).toContain("Fridays");
       const view = await b.ctx.memories.mind({ id: b.w.olivia.id, tenantId: b.w.olivia.tenantId }, { agent: repo, query: "quillread" });
       expect(view.map((m) => m.status).sort()).toEqual(["active", "archived"]);
-      const rival = await b.ctx.memories.readFiles(b.w.olivia, repo, { files: [...files, file(C, "The quillread press runs on Mondays", { supersedes: A, written_by: "Ben" })] });
+      const rival = await readFiles(b.ctx.db, b.w.olivia, repo, { files: [...files, file(C, "The quillread press runs on Mondays", { supersedes: A, written_by: "Ben" })] });
       expect(rival.contested).toEqual([{ supersedes: A, files: [{ file: `${B}.md`, written_by: "Ana" }, { file: `${C}.md`, written_by: "Ben" }] }]);
       const both = (await b.ctx.memories.recall(olive, { channel_id: mine(), query: "quillread" })).items;
       expect(both.map((i) => i.payload)).toEqual([
@@ -1245,7 +1246,7 @@ describe("memory files: what leaves for a repository, and what comes back from o
     it("refuses a file that fails the check and reads the rest", async () => {
       const D = "00000000-0000-4000-8000-00000000000d";
       const E = "00000000-0000-4000-8000-00000000000e";
-      const out = await b.ctx.memories.readFiles(b.w.olivia, repo, {
+      const out = await readFiles(b.ctx.db, b.w.olivia, repo, {
         files: [file(D, "The quillbad deploy key is AKIAIOSFODNN7EXAMPLE"), file(E, "The quillgood ladder is in the barn")],
       });
       expect(out.refused.map((r) => r.file)).toEqual([`${D}.md`]);
@@ -1256,9 +1257,9 @@ describe("memory files: what leaves for a repository, and what comes back from o
     it("keeps a memory its person forgot forgotten when the files are read again", async () => {
       const F = "00000000-0000-4000-8000-00000000000f";
       const files = [file(F, "The quillforgot shed is unlocked")];
-      const { id } = (await b.ctx.memories.readFiles(b.w.olivia, repo, { files })).added[0]!;
+      const { id } = (await readFiles(b.ctx.db, b.w.olivia, repo, { files })).added[0]!;
       await b.ctx.memories.forget(b.ctx.accounts.callerForPerson(b.w.olivia), { id, channel_id: mine() });
-      expect(await b.ctx.memories.readFiles(b.w.olivia, repo, { files })).toMatchObject({ added: [], unchanged: 1 });
+      expect(await readFiles(b.ctx.db, b.w.olivia, repo, { files })).toMatchObject({ added: [], unchanged: 1 });
       expect(await recalled(olive, mine(), "quillforgot")).toEqual([]);
     });
   });

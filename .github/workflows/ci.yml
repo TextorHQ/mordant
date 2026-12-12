@@ -5,8 +5,11 @@ on:
   pull_request:
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  test:
+  check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -28,6 +31,46 @@ jobs:
             ael check --yes --strict
           fi
       - run: npm run typecheck
-      - run: npm test
-      - run: npm run eval:leak
       - run: npm run build
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.14.0
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run --shard=${{ matrix.shard }}/3
+
+  # The leak benchmark runs all 200 seeds, 25 to a job. Each job fails on its own leaks.
+  leak:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        first_seed: [1, 26, 51, 76, 101, 126, 151, 176]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.14.0
+          cache: npm
+      - run: npm ci
+      - run: npm run eval:leak -- --seed ${{ matrix.first_seed }} --scenarios 25
+
+  # One check to require: green only when every job above is.
+  ci:
+    if: always()
+    needs: [check, test, leak]
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for r in ${{ needs.check.result }} ${{ needs.test.result }} ${{ needs.leak.result }}; do
+            [ "$r" = success ] || { echo "a job ended $r"; exit 1; }
+          done

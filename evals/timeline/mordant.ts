@@ -3,6 +3,9 @@ import type { Caller } from "../../src/domain.js";
 import { buildWorld } from "../prime/world.js";
 import type { Arm, ArmRun, Context } from "./arms.js";
 import type { Item, Timeline } from "./gen.js";
+import { forget } from "../../src/revise/forget.js";
+import { keepInMind } from "../../src/review/pin.js";
+import { promote } from "../../src/revise/approve.js";
 
 const DAY_S = 86_400;
 const tokensOf = (chars: number) => Math.ceil(chars / 4);
@@ -45,8 +48,8 @@ export async function runMordant(ctx: Ctx, tl: Timeline, o: { variant?: Variant 
       ...(it.skill ? { skill: it.skill } : {}),
     });
     // A skill the agent wrote waits for the owner.
-    if (made.status === "candidate") await ctx.memories.promote(w.owner.tenantId, w.owner.id, made.id);
-    if (it.kept && variant !== "nopin") await ctx.memories.keepInMind({ id: w.owner.id, tenantId: w.owner.tenantId }, made.id, true);
+    if (made.status === "candidate") await promote(ctx, w.owner.tenantId, w.owner.id, made.id);
+    if (it.kept && variant !== "nopin") await keepInMind(ctx, { id: w.owner.id, tenantId: w.owner.tenantId }, made.id, true);
     ids.push(made.id);
     index.set(made.id, it.index);
   };
@@ -69,7 +72,7 @@ export async function runMordant(ctx: Ctx, tl: Timeline, o: { variant?: Variant 
     // A promise that is done is forgotten, as a person asks the agent to.
     for (const done of closing.get(it.index) ?? []) {
       const channel_id = w.channels[tl.items[done]!.where];
-      await ctx.memories.forget(ctx.accounts.callerForPerson(w.owner, channel_id), { id: ids[done]!, channel_id });
+      await forget(ctx, ctx.accounts.callerForPerson(w.owner, channel_id), { id: ids[done]!, channel_id });
     }
     await write(it);
     const here = probesAt.get(it.index + 1);

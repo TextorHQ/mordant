@@ -16,6 +16,14 @@ const MAY_SELECT_MEMORY_RECORD = new Set([
   "src/review/pin.ts",
   // Marks the episodes an agent replayed. What it hands over comes from admitted().
   "src/consolidate/cursor.ts",
+  // The writes that change a memory after it was made: forget, supersede, approve. Each follows an id the caller was shown, and appends its ledger event in the same transaction.
+  "src/revise/forget.ts",
+  "src/revise/supersede.ts",
+  "src/revise/approve.ts",
+  // The person's own view: rows of the memories admitted() named, and the owner's changes to them.
+  "src/review/browse.ts",
+  "src/review/share.ts",
+  "src/review/audit.ts",
   // Reads the rows of the memories admitted() named in a project mind, and writes a repository's files into it.
   "src/minds/publish.ts",
 ]);

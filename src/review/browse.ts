@@ -1,0 +1,121 @@
+import { admitted, type AdmittedId } from "../access/admitted.js";
+import type { OwnerReader, Viewer } from "../access/channel.js";
+import type { Ctx } from "../context.js";
+import type { Queryable } from "../db/index.js";
+import { NotFound } from "../domain.js";
+import { opened } from "../store/fade.js";
+import { associationsOf, cuesOf, fileOf, tracesOf } from "../recall/expand.js";
+import type { Media } from "../recall/contracts.js";
+import { MindInput, type MindMemory, type MindOf } from "./contracts.js";
+
+/** How many recall days the mind view gives for one memory: the latest ones. */
+export const RECALL_DAYS = 50;
+
+const MIND_COLUMNS = `m.id, m.kind, m.status, m.content_text as content, m.payload, m.classification,
+  m.source_type, m.source_trust, m.source_refs, m.recorded_at, m.valid_from, m.valid_to, m.superseded_by,
+  m.derived_from, m.subject_ids, m.salience, m.skill_name, m.kept_in_mind_at, m.owner_id, m.agent_id, m.writer_id, m.mind_id, m.confidence, m.recall_count, m.last_recalled_at,
+  a.kind as audience_kind,
+  (select array_agg(am.principal_id) from audience_member am where am.audience_id = m.audience_id) as audience_member_ids,
+  (select coalesce(array_agg(to_char(d, 'YYYY-MM-DD') order by d), '{}') from (
+     select distinct (ad.at at time zone 'UTC')::date as d from access_decision ad
+     where ad.tenant_id = m.tenant_id and ad.admitted_ids @> array[m.id] order by d desc limit ${RECALL_DAYS}) days) as recalled_on`;
+
+/** The mind view's rows for memories `admitted()` named, oldest first. */
+export async function mindRows(q: Queryable, tenantId: string, ids: readonly AdmittedId[]): Promise<MindMemory[]> {
+  if (!ids.length) return [];
+  return q.query<MindMemory>(
+    `select ${MIND_COLUMNS} from memory_record m join audience a on a.id = m.audience_id
+     where m.tenant_id = $1 and m.id = any($2::uuid[])
+     order by m.recorded_at`,
+    [tenantId, ids],
+  );
+}
+
+/**
+ * The mind view: every memory one person may see for themselves, in any state.
+ * Superseded, faded and candidate memories are all here. Nothing is hidden.
+ * The viewer is the signed-in person alone, so the check is the recall rule with one viewer:
+ * they were in the audience, and they can still read every source.
+ */
+export async function mindView(ctx: Pick<Ctx, "db">, person: Viewer, raw: MindInput = {}): Promise<MindMemory[]> {
+  const input = MindInput.parse(raw);
+  const seen = await admitted(ctx.db, { via: "owner", person }, {
+    query: input.query, kinds: input.kinds, statuses: input.statuses, mind: input.agent, limit: input.limit, offset: input.offset,
+  });
+  const rows = new Map((await mindRows(ctx.db, person.tenantId, seen.map((s) => s.id))).map((r) => [r.id, r]));
+  return seen.flatMap((s) => rows.get(s.id) ?? []);
+}
+
+/** How many memories the person may see, by kind and state, of every mind or of one. The map of the mind. */
+export async function mindSummary(ctx: Pick<Ctx, "db">, person: Viewer, agent?: MindOf) {
+  const counts = new Map<string, { kind: string; status: string; n: number }>();
+  for (const { kind, status } of await admitted(ctx.db, { via: "owner", person }, { mind: agent })) {
+    const row = counts.get(`${kind}/${status}`) ?? { kind, status, n: 0 };
+    row.n++;
+    counts.set(`${kind}/${status}`, row);
+  }
+  return [...counts.values()].sort((a, b) => (a.kind === b.kind ? (a.status < b.status ? -1 : 1) : a.kind < b.kind ? -1 : 1));
+}
+
+/**
+ * One memory with its whole story: the versions before and after it, what it was built from,
+ * what was built from it, and every ledger event that touched it.
+ * Missing and not-visible both answer "not found".
+ */
+export async function mindItem(ctx: Pick<Ctx, "db">, person: Viewer, id: string) {
+  const reader: OwnerReader = { via: "owner", person };
+  // A version, a parent or a child that was erased is listed too, with its content blank: the person sees that it existed.
+  const visible = async (ids: string[]) => mindRows(ctx.db, person.tenantId, await admitted(ctx.db, reader, { ids, erased: true }).then((r) => r.map((x) => x.id)));
+  const [seen] = await admitted(ctx.db, reader, { ids: [id] });
+  if (!seen) throw new NotFound();
+  const [memory] = await mindRows(ctx.db, person.tenantId, [seen.id]);
+  if (!memory) throw new NotFound();
+
+  // Every version in this memory's chain, older and newer, through superseded_by.
+  const chain = await ctx.db.query<{ id: string }>(
+    `with recursive chain as (
+       select id, superseded_by from memory_record where tenant_id = $1 and id = $2
+       union
+       select r.id, r.superseded_by from memory_record r join chain c
+         on r.tenant_id = $1 and (r.superseded_by = c.id or r.id = c.superseded_by)
+     ) select id from chain`,
+    [person.tenantId, id],
+  );
+  const derived = await ctx.db.query<{ id: string }>(
+    "select id from memory_record where tenant_id = $1 and derived_from && array[$2]::uuid[]",
+    [person.tenantId, id],
+  );
+  const linked = await associationsOf(ctx.db, person.tenantId, [seen.id]);
+  const [versions, derivedFrom, derivedInto, associated, events, traces, cues, sharedWith] = await Promise.all([
+    visible(chain.map((r) => r.id)),
+    visible(memory.derived_from),
+    visible(derived.map((r) => r.id)),
+    visible(linked.map((l) => l.other_id)),
+    ctx.db.query<{ seq: string; at: string; actor_id: string | null; op: string; detail: unknown }>(
+      "select seq, at, actor_id, op, detail from event_log where tenant_id = $1 and record_id = $2 order by seq",
+      [person.tenantId, id],
+    ),
+    // The memory passed the person's own check above. Nothing is hidden from them, so the content comes too.
+    tracesOf(ctx.db, person.tenantId, [seen.id], true),
+    cuesOf(ctx.db, person.tenantId, [seen.id]),
+    ctx.db.query<{ agent_id: string; shared_by: string; shared_at: string }>(
+      "select agent_id, shared_by, shared_at from mind_share where tenant_id = $1 and memory_id = $2 order by shared_at, agent_id",
+      [person.tenantId, id],
+    ),
+  ]);
+  return {
+    memory, traces, cues: cues.map(({ dimension, value, origin }) => ({ dimension, value, origin })), versions, derived_from: derivedFrom, derived_into: derivedInto,
+    associated: associated.filter((a) => a.status !== "tombstoned"), events, shared_with: sharedWith,
+  };
+}
+
+/** The file of a trace, for a person looking at their own mind. */
+export async function mindMedia(ctx: Pick<Ctx, "db" | "media">, person: Viewer, memoryId: string, traceId: string): Promise<Media> {
+  return ctx.db.tx(async (q) => {
+    const [seen] = await admitted(q, { via: "owner", person }, { ids: [memoryId] });
+    if (!seen) throw new NotFound();
+    const file = await fileOf(ctx, q, person.tenantId, seen.id, traceId);
+    await opened(q, { tenantId: person.tenantId, memoryId, traceId, actorId: person.id });
+    return file;
+  });
+}

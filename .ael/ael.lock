@@ -4,7 +4,7 @@
       "verifier_symbols": {
         "test::leak.test::forget_and_ledger::cascades_through_derived_memories_and_keeps_an_intact_hash_chain": {
           "file": "test/leak.test.ts",
-          "body_hash": "e7c7f2c0ed4719dd4c58a9891ec7058dd368969b6f8944cf9a411f4edacb25fa"
+          "body_hash": "434079ba917e47ea3b1c4efd8f7047866ba1634e36a43c82be250f6f4a007cb2"
         },
         "test::leak.test::role_rule_an_audience_covers_a_person_who_holds_a_role_it_names_now::making_roles::writes_role_holders_set_to_the_ledger_and_the_chain_still_verifies": {
           "file": "test/leak.test.ts",
@@ -97,7 +97,7 @@
       "verifier_symbols": {
         "test::leak.test::grant_rule_the_agent_s_grant_limits_kinds_classification_and_actions::answers_not_found_alike_for_missing_and_forbidden": {
           "file": "test/leak.test.ts",
-          "body_hash": "cc7c946dbd54a864c841523c6b3427533630302776d683ff5b96759a56383e61"
+          "body_hash": "3f329a2bc05959203fd54a7cf0af5c108c76049b7af528cfdf4c3ce330feabbf"
         }
       }
     },
@@ -138,7 +138,7 @@
       "labels": {
         "loopback-host-check": {
           "scope_hashes": [
-            "2919ceb4af99e93f7021a19d7971d9abda29e1f2a7179ec5e7529f6986f61365"
+            "2152167c95ce9341df28a173abd81e0f907cd96775217ed0f5f6cb0d7e471b13"
           ]
         }
       }
@@ -220,21 +220,21 @@
     },
     "operation.memories::write": {
       "signatures": {
-        "src::services::memory::Memories::forget": {
-          "file": "src/services/memory.ts",
-          "signature_hash": "e590c75a4f5ca5af79c6b69e97fc4e4ad7d4fa6251e57d8928b3f159fd6d1470"
+        "src::revise::approve::promote": {
+          "file": "src/revise/approve.ts",
+          "signature_hash": "aaf4b12a6452bbe1401b634529f4850f075fa7f09881959724dfd2ce4982fbf2"
         },
-        "src::services::memory::Memories::promote": {
-          "file": "src/services/memory.ts",
-          "signature_hash": "b7d1518d4879983d18dc2a5b3b7bb1bbc5f9b7fb2cb44fca3c6c4f1c00c71eba"
+        "src::revise::forget::forget": {
+          "file": "src/revise/forget.ts",
+          "signature_hash": "c2a3310aef1066a1b34a4212848e3d2cdc192ba1c8306c9b4e4d8bfcdf4a1be6"
+        },
+        "src::revise::supersede::supersede": {
+          "file": "src/revise/supersede.ts",
+          "signature_hash": "e6466effb41dfd26d52e133d5fe2c81ae03bdc4e4737e758a707c593f5a028c8"
         },
         "src::services::memory::Memories::remember": {
           "file": "src/services/memory.ts",
           "signature_hash": "9f33b35dd2bfd346ab6dd1de1b4d297230e455e6bb9604c22f8768075d6dd092"
-        },
-        "src::services::memory::supersede": {
-          "file": "src/services/memory.ts",
-          "signature_hash": "e6466effb41dfd26d52e133d5fe2c81ae03bdc4e4737e758a707c593f5a028c8"
         }
       }
     }

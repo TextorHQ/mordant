@@ -2,6 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Ctx } from "../src/context.js";
 import { NotFound } from "../src/domain.js";
 import { testContext, world } from "./helpers.js";
+import { forget } from "../src/revise/forget.js";
+import { mindItem } from "../src/review/browse.js";
 
 let ctx: Ctx;
 let w: Awaited<ReturnType<typeof world>>;
@@ -24,7 +26,7 @@ describe("associations: memories that bring each other to mind", () => {
     const idea = await remember(w.ch.alice, "Ask Alice for honey for the fair.", [old.id]);
     expect(await linksOf(w.ch.alice, "honey fair", idea.id)).toEqual(["Alice keeps bees."]);
     expect(await linksOf(w.ch.alice, "bees", old.id)).toEqual(["Ask Alice for honey for the fair."]);
-    const page = await ctx.memories.mindItem(mind(), old.id);
+    const page = await mindItem(ctx, mind(), old.id);
     expect(page.associated.map((a) => a.content)).toEqual(["Ask Alice for honey for the fair."]);
   });
 
@@ -57,7 +59,7 @@ describe("associations: memories that bring each other to mind", () => {
   it("drops the link when either end is forgotten", async () => {
     const a = await remember(w.ch.private, "The spare key is under the blue pot.");
     const b = await remember(w.ch.private, "Tell the sitter about the key.", [a.id]);
-    await ctx.memories.forget(w.caller, { id: a.id, channel_id: w.ch.private });
+    await forget(ctx, w.caller, { id: a.id, channel_id: w.ch.private });
     expect(await ctx.db.query("select 1 from memory_association where from_id = $1 or to_id = $1", [a.id])).toHaveLength(0);
     expect(await linksOf(w.ch.private, "sitter key", b.id)).toEqual([]);
   });

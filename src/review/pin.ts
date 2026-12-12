@@ -3,6 +3,10 @@ import type { Ctx } from "../context.js";
 import { NotFound } from "../domain.js";
 import { appendEvent } from "../services/ledger.js";
 import { mediaState, type MediaState } from "../store/fade.js";
+import { admitted } from "../access/admitted.js";
+import { BadRequest } from "../domain.js";
+import { requireOwner } from "../revise/forget.js";
+import { mindRows } from "./browse.js";
 
 /** How a person keeps files in their own store. No row means `fade`. */
 export const MEDIA_POLICIES = ["fade", "keep"] as const;
@@ -54,5 +58,29 @@ export async function setRetention(ctx: Pick<Ctx, "db">, person: Viewer, policy:
     );
     await appendEvent(q, { tenantId: person.tenantId, actorId: person.id, op: "media_retention_set", detail: { owner_id: person.id, policy, was: was?.policy ?? "fade" } });
     return { policy };
+  });
+}
+
+/**
+ * A person keeps one of their own facts in mind, or lets it go. A fact kept in mind stands in every priming an agent
+ * reads where the person's recall check admits it. The mark is not a way to show anything to anyone: only the
+ * person who owns the fact can set it, and only while they can see it themselves. Setting it twice changes nothing.
+ */
+export async function keepInMind(ctx: Pick<Ctx, "db">, person: Viewer, id: string, on: boolean) {
+  return ctx.db.tx(async (q) => {
+    const [seen] = await admitted(q, { via: "owner", person }, { ids: [id] });
+    if (!seen) throw new NotFound();
+    const [m] = await mindRows(q, person.tenantId, [seen.id]);
+    if (!m) throw new NotFound();
+    await requireOwner(q, person.id, id);
+    // Letting go is always allowed, so a mark can never be stuck on a fact that is no longer current.
+    if (on && (m.kind !== "fact" || m.status !== "active")) throw new BadRequest("only an active fact can be kept in mind");
+    if ((m.kept_in_mind_at !== null) === on) return { id, kept_in_mind_at: m.kept_in_mind_at };
+    const [row] = await q.query<{ kept_in_mind_at: string | null }>(
+      `update memory_record set kept_in_mind_at = ${on ? "now()" : "null"} where id = $1 and tenant_id = $2 returning kept_in_mind_at`,
+      [id, person.tenantId],
+    );
+    await appendEvent(q, { tenantId: person.tenantId, actorId: person.id, op: on ? "keep_in_mind" : "release_from_mind", recordId: id });
+    return { id, kept_in_mind_at: row!.kept_in_mind_at };
   });
 }

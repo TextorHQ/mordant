@@ -4,6 +4,10 @@ import { Forbidden, NotFound, type Caller } from "../src/domain.js";
 import { createApp } from "../src/http/app.js";
 import { sha256 } from "../src/services/crypto.js";
 import { testContext, world } from "./helpers.js";
+import { decisions } from "../src/review/audit.js";
+import { forget } from "../src/revise/forget.js";
+import { mindItem } from "../src/review/browse.js";
+import { promote } from "../src/revise/approve.js";
 
 let ctx: Ctx;
 let app: ReturnType<typeof createApp>;
@@ -23,7 +27,7 @@ beforeAll(async () => {
 });
 afterAll(() => ctx.db.close());
 
-const approve = (id: string) => ctx.memories.promote(w.olivia.tenantId, w.olivia.id, id);
+const approve = (id: string) => promote(ctx, w.olivia.tenantId, w.olivia.id, id);
 const names = async (caller: Caller, channel: string) => (await ctx.memories.skills(caller, { channel_id: channel })).skills.map((s) => s.name);
 const propose = (name: string, instructions: string, over: Record<string, unknown> = {}) =>
   ctx.memories.remember(w.caller, {
@@ -85,7 +89,7 @@ describe("a skill", () => {
     await approve(second.id);
     expect((await ctx.memories.skill(w.caller, { name: "standup" })).id).toBe(second.id);
     expect((await names(w.caller, w.ch.private)).filter((n) => n === "standup")).toHaveLength(1);
-    const story = await ctx.memories.mindItem({ id: w.olivia.id, tenantId: w.olivia.tenantId }, first.id);
+    const story = await mindItem(ctx, { id: w.olivia.id, tenantId: w.olivia.tenantId }, first.id);
     expect(story.memory).toMatchObject({ status: "archived", superseded_by: second.id, skill_name: "standup" });
   });
 
@@ -130,7 +134,7 @@ describe("a skill", () => {
 
   it("is erased by forgetting, name and all", async () => {
     const s = await learn("short-lived", "Nothing much.");
-    await ctx.memories.forget(ctx.accounts.callerForPerson(w.olivia), { id: s.id, channel_id: w.ch.private });
+    await forget(ctx, ctx.accounts.callerForPerson(w.olivia), { id: s.id, channel_id: w.ch.private });
     expect(await names(w.caller, w.ch.private)).not.toContain("short-lived");
     const [row] = await ctx.db.query<{ skill_name: string | null; traces: number }>(
       "select skill_name, (select count(*)::int from memory_trace t where t.memory_id = m.id) as traces from memory_record m where id = $1", [s.id]);
@@ -139,7 +143,7 @@ describe("a skill", () => {
 
   it("is written down each time an agent reads it", async () => {
     await ctx.memories.skill(w.caller, { name: "weekly-report" });
-    const [last] = (await ctx.memories.decisions(w.olivia.tenantId, 1)) as { query: string; admitted_ids: string[] }[];
+    const [last] = (await decisions(ctx, w.olivia.tenantId, 1)) as { query: string; admitted_ids: string[] }[];
     expect(last).toMatchObject({ query: "(skill weekly-report)" });
     expect(last!.admitted_ids).toHaveLength(1);
   });

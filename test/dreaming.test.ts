@@ -9,6 +9,8 @@ import { pinFile } from "../src/review/pin.js";
 import { verifyLedger } from "../src/services/ledger.js";
 import { memoryMediaStore } from "../src/services/media.js";
 import { world } from "./helpers.js";
+import { forget } from "../src/revise/forget.js";
+import { mindItem, mindMedia } from "../src/review/browse.js";
 
 let ctx: Ctx;
 let w: Awaited<ReturnType<typeof world>>;
@@ -108,7 +110,7 @@ describe("dreaming fades files nothing has touched", () => {
     const a = await remember("the kite on the roof");
     const b = await remember("the lantern on the pier");
     await age(a.imageId, 120); await age(b.imageId, 120);
-    await ctx.memories.mindMedia(mind(), a.memoryId, a.imageId);
+    await mindMedia(ctx, mind(), a.memoryId, a.imageId);
     await ctx.memories.media(w.caller, { channel_id: w.ch.private, memory_id: b.memoryId, trace_id: b.imageId });
     expect((await row(a.imageId)).opened_at).not.toBeNull();
     await fade(ctx);
@@ -171,7 +173,7 @@ describe("a faded file still opens", () => {
     const m = await remember("the map pinned above the desk");
     await age(m.imageId, 100);
     await fade(ctx);
-    const faded = await ctx.memories.mindItem(mind(), m.memoryId);
+    const faded = await mindItem(ctx, mind(), m.memoryId);
     expect(faded.traces.find((t) => t.id === m.imageId)).toMatchObject({ pinned: false, faded_at: expect.anything() });
     expect(faded.traces.find((t) => t.id === m.textId)).toMatchObject({ pinned: false, faded_at: null });
 
@@ -180,13 +182,13 @@ describe("a faded file still opens", () => {
     expect([...new Uint8Array(await res.arrayBuffer())]).toEqual([...PNG]);
     expect((await row(m.imageId)).faded_at).toBeNull();
     expect(await events("media_restored", m.memoryId)).toEqual([{ detail: { trace_id: m.imageId, modality: "image" }, actor_id: w.olivia.id }]);
-    const story = await ctx.memories.mindItem(mind(), m.memoryId);
+    const story = await mindItem(ctx, mind(), m.memoryId);
     expect(story.events.map((e) => e.op)).toEqual(expect.arrayContaining(["media_faded", "media_restored"]));
 
     // It is fresh again, and opening a fresh file writes no second event.
     await fade(ctx, after(10));
     expect((await row(m.imageId)).faded_at).toBeNull();
-    await ctx.memories.mindMedia(mind(), m.memoryId, m.imageId);
+    await mindMedia(ctx, mind(), m.memoryId, m.imageId);
     expect(await events("media_restored", m.memoryId)).toHaveLength(1);
     expect(await verifyLedger(ctx.db, w.olivia.tenantId)).toBeNull();
   });
@@ -261,7 +263,7 @@ describe("pinning and the setting, over HTTP", () => {
 
   it("answers a pin on a forgotten memory as not found", async () => {
     const m = await remember("a photo to forget");
-    await ctx.memories.forget(w.caller, { id: m.memoryId, channel_id: w.ch.private });
+    await forget(ctx, w.caller, { id: m.memoryId, channel_id: w.ch.private });
     await expect(pinFile(ctx, mind(), m.memoryId, m.imageId, true)).rejects.toBeInstanceOf(NotFound);
   });
 });

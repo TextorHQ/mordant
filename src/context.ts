@@ -7,7 +7,7 @@ import { Memories } from "./services/memory.js";
 import { SharedMinds } from "./services/minds.js";
 import { claudeThinker, type Thinker } from "./services/thinker.js";
 
-export type Ctx = { config: Config; db: Db; accounts: Accounts; thinker: Thinker | null; memories: Memories; minds: SharedMinds };
+export type Ctx = { config: Config; db: Db; media: MediaStore; accounts: Accounts; thinker: Thinker | null; memories: Memories; minds: SharedMinds };
 
 export async function createContext(opts: { config?: Config; inMemory?: boolean; thinker?: Thinker | null; media?: MediaStore } = {}): Promise<Ctx> {
   const config = opts.config ?? loadConfig();
@@ -21,6 +21,7 @@ export async function createContext(opts: { config?: Config; inMemory?: boolean;
   return {
     config,
     db,
+    media: store,
     accounts,
     thinker,
     memories,

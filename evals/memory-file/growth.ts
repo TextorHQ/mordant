@@ -5,6 +5,7 @@ import { percentile } from "../prime/score.js";
 import { CATEGORIES, stepsOf, TASKS, type Category, type Task } from "../prime/tasks.js";
 import { buildWorld, join, renderMemoryFile, write, writeSeeds, type World } from "../prime/world.js";
 import { background, STORE } from "./background.js";
+import { forget } from "../../src/revise/forget.js";
 
 /** Store sizes, in memories. */
 export const SIZES = [10, 100, 1_000, 10_000, 50_000] as const;
@@ -144,7 +145,7 @@ async function playTask(w: World, task: Task, n: number, repeats: number): Promi
   } finally {
     // Put the store back as it was: the team channel without the newcomer, and the task's memories gone.
     if (task.then) await w.ctx.accounts.setChannelMembers(w.owner, w.channels.team, [w.owner.id, w.ids.partner]);
-    for (const m of written) await w.ctx.memories.forget({ ...owner, defaultChannelId: m.where }, { id: m.id, channel_id: m.where });
+    for (const m of written) await forget(w.ctx, { ...owner, defaultChannelId: m.where }, { id: m.id, channel_id: m.where });
     w.file.length = n;
   }
   return results;

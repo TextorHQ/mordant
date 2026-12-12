@@ -5,6 +5,11 @@ import { canonicalJson, sha256 } from "../src/services/crypto.js";
 import type { Priming, PrimingItem } from "../src/prime/contracts.js";
 import { primingRefs, renderPrimingItem, renderPrimingLayer } from "../src/prime/render.js";
 import { primingKit, type PrimingKit } from "./helpers.js";
+import { exportAll } from "../src/review/audit.js";
+import { forget } from "../src/revise/forget.js";
+import { keepInMind } from "../src/review/pin.js";
+import { mindView } from "../src/review/browse.js";
+import { promote } from "../src/revise/approve.js";
 
 let k: PrimingKit;
 let app: ReturnType<typeof createApp>;
@@ -32,7 +37,7 @@ describe("keeping a fact in mind", () => {
     const f = await k.say("fact", "Olivia is allergic to penicillin", k.w.ch.private);
     const kept = await k.keep(f.id);
     expect(kept.kept_in_mind_at).not.toBeNull();
-    const seen = (await k.ctx.memories.mind(olivia(), { query: "penicillin" })).find((m) => m.id === f.id)!;
+    const seen = (await mindView(k.ctx, olivia(), { query: "penicillin" })).find((m) => m.id === f.id)!;
     expect(seen.kept_in_mind_at).not.toBeNull();
     await k.keep(f.id, false);
     expect(await mark(f.id)).toBeNull();
@@ -60,7 +65,7 @@ describe("keeping a fact in mind", () => {
     const cand = await k.say("fact", "A page says Olivia's quillcand sport is chess", k.w.ch.private, { supersedes: old.id, source_type: "web" });
     expect(cand.status).toBe("candidate");
     expect(await mark(old.id)).not.toBeNull();
-    await k.ctx.memories.promote(k.w.olivia.tenantId, k.w.olivia.id, cand.id);
+    await promote(k.ctx, k.w.olivia.tenantId, k.w.olivia.id, cand.id);
     expect(await mark(old.id)).toBeNull();
     expect(await mark(cand.id)).not.toBeNull();
   });
@@ -86,21 +91,21 @@ describe("keeping a fact in mind", () => {
 
   it("answers not found for a memory the person cannot see, as for one that is missing", async () => {
     const hidden = await k.say("fact", "Olivia is planning a surprise for Alice", k.w.ch.private);
-    await expect(k.ctx.memories.keepInMind(person(k.w.people.alice), hidden.id, true)).rejects.toBeInstanceOf(NotFound);
+    await expect(keepInMind(k.ctx, person(k.w.people.alice), hidden.id, true)).rejects.toBeInstanceOf(NotFound);
     await expect(k.keep("00000000-0000-4000-8000-000000000000")).rejects.toBeInstanceOf(NotFound);
     expect(await mark(hidden.id)).toBeNull();
   });
 
   it("is refused to a person who can see the fact but does not own it", async () => {
     const shared = await k.say("fact", "The book club meets on Thursdays", k.w.ch.group);
-    await expect(k.ctx.memories.keepInMind(person(k.w.people.alice), shared.id, true)).rejects.toBeInstanceOf(Forbidden);
+    await expect(keepInMind(k.ctx, person(k.w.people.alice), shared.id, true)).rejects.toBeInstanceOf(Forbidden);
     expect(await mark(shared.id)).toBeNull();
   });
 
   it("is erased when the fact is forgotten", async () => {
     const f = await k.say("fact", "Olivia's locker code is 4512", k.w.ch.private);
     await k.keep(f.id);
-    await k.ctx.memories.forget(k.agent, { id: f.id, channel_id: k.w.ch.private });
+    await forget(k.ctx, k.agent, { id: f.id, channel_id: k.w.ch.private });
     expect(await mark(f.id)).toBeNull();
   });
 
@@ -121,7 +126,7 @@ describe("keeping a fact in mind", () => {
   it("is part of an export", async () => {
     const f = await k.say("fact", "Olivia's dentist is Dr Rao", k.w.ch.private);
     await k.keep(f.id);
-    const out = (await k.ctx.memories.exportAll(k.w.olivia.tenantId)) as { id: string; kept_in_mind_at: string | null }[];
+    const out = (await exportAll(k.ctx, k.w.olivia.tenantId)) as { id: string; kept_in_mind_at: string | null }[];
     expect(out.find((m) => m.id === f.id)!.kept_in_mind_at).not.toBeNull();
   });
 });
@@ -203,7 +208,7 @@ describe("the standing layer", () => {
     ["a trait is promoted", async (b) => { await b.adopt("trait", "I check before I send.", b.w.ch.private); }],
     ["a skill is forgotten", async (b) => {
       const [skill] = await b.ctx.db.query<{ id: string }>("select id from memory_record where kind = 'skill' and status = 'active'");
-      await b.ctx.memories.forget(b.agent, { id: skill!.id, channel_id: b.w.ch.private });
+      await forget(b.ctx, b.agent, { id: skill!.id, channel_id: b.w.ch.private });
     }],
     ["a fact is let go", async (b) => {
       const [fact] = await b.ctx.db.query<{ id: string }>("select id from memory_record where kept_in_mind_at is not null");

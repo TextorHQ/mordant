@@ -1,6 +1,8 @@
 import type { Caller } from "../src/domain.js";
 import { loadConfig } from "../src/config.js";
 import { createContext, type Ctx } from "../src/context.js";
+import { keepInMind } from "../src/review/pin.js";
+import { promote } from "../src/revise/approve.js";
 
 export async function testContext(env: Record<string, string> = {}): Promise<Ctx> {
   return createContext({ config: loadConfig(env), inMemory: true });
@@ -44,7 +46,7 @@ export async function primingKit(details: Record<string, unknown> = {}) {
     return (await ctx.accounts.callerForAgentToken(g.token))!;
   };
   const agent = await agentFor(w.agent);
-  const approve = (id: string) => ctx.memories.promote(w.olivia.tenantId, w.olivia.id, id);
+  const approve = (id: string) => promote(ctx, w.olivia.tenantId, w.olivia.id, id);
   const say = (kind: "episode" | "fact" | "intent", content: string, channel_id: string, over: Record<string, unknown> = {}, as: Caller = agent) =>
     ctx.memories.remember(as, { channel_id, kind, content, ...over });
   /** A trait, adaptation, narrative or skill the agent proposes and its person approves. */
@@ -58,7 +60,7 @@ export async function primingKit(details: Record<string, unknown> = {}) {
     await approve(m.id);
     return m;
   };
-  const keep = (id: string, on = true) => ctx.memories.keepInMind({ id: w.olivia.id, tenantId: w.olivia.tenantId }, id, on);
+  const keep = (id: string, on = true) => keepInMind(ctx, { id: w.olivia.id, tenantId: w.olivia.tenantId }, id, on);
   const big = { standing: 20_000, cued: 20_000, recent: 20_000 };
   const ask = (channel_id: string, text: string, over: { subject_ids?: string[]; kind?: "message" | "routine" | "event"; budget?: Partial<typeof big>; standing_hash?: string; as?: Caller } = {}) =>
     ctx.memories.prime(over.as ?? agent, {

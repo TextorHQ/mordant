@@ -17,14 +17,25 @@ export type Attr = {
   fact: (who: string, job: string, value: string) => string;
   ask: (who: string, job: string) => string;
   before: (who: string, job: string) => string;
+  /** The same question in other words: none of the words of `ask`, so only the name and the job are shared with the memory. */
+  ask_para: (who: string, job: string) => string;
+  before_para: (who: string, job: string) => string;
+  /** The words an index line carries for a memory of this kind. */
+  hook: string;
   value: (r: R) => string;
 };
+
+/** A question as asked, with the double spaces and the stray space before a mark that an empty job leaves. */
+export const clean = (s: string) => s.replace(/\s+/g, " ").replace(/ ([?.,])/g, "$1").trim();
 
 const days = (r: R) => `${7 * (1 + r.int(8))} days`;
 const money = (r: R) => `$${(5 + r.int(400)) * 5}`;
 export const ATTRS: Attr[] = [
   {
     id: "invoice",
+    ask_para: (w, j) => clean(`What format should the bill for ${w}'s ${j} go out in?`),
+    before_para: (w, j) => clean(`What format did the bill for ${w}'s ${j} go out in earlier, and what changed?`),
+    hook: "invoice",
     fact: (w, j, v) => `${w} wants the ${j} invoice sent as ${v}.`,
     ask: (w, j) => `How should I send the ${j} invoice to ${w}?`,
     before: (w, j) => `How did ${w} want the ${j} invoice sent before, and what changed?`,
@@ -32,6 +43,9 @@ export const ATTRS: Attr[] = [
   },
   {
     id: "terms",
+    ask_para: (w, j) => clean(`How long does ${w} get to settle up for the ${j}?`),
+    before_para: (w, j) => clean(`How long did ${w} get to settle up for the ${j} earlier, and what changed?`),
+    hook: "payment terms bill",
     fact: (w, j, v) => `${w} pays the ${j} bill within ${v}.`,
     ask: (w, j) => `When does ${w} pay the ${j} bill?`,
     before: (w, j) => `When did ${w} used to pay the ${j} bill, and what changed?`,
@@ -39,6 +53,9 @@ export const ATTRS: Attr[] = [
   },
   {
     id: "contact",
+    ask_para: (w, j) => clean(`What is the best way to reach ${w} regarding the ${j}?`),
+    before_para: (w, j) => clean(`What was the best way to reach ${w} regarding the ${j} earlier, and what changed?`),
+    hook: "contact",
     fact: (w, j, v) => `${w} prefers ${v} about the ${j}.`,
     ask: (w, j) => `How does ${w} like to be contacted about the ${j}?`,
     before: (w, j) => `How did ${w} like to be contacted about the ${j} before, and what changed?`,
@@ -46,6 +63,9 @@ export const ATTRS: Attr[] = [
   },
   {
     id: "quote",
+    ask_para: (w, j) => clean(`How much did we say the ${j} would cost ${w}?`),
+    before_para: (w, j) => clean(`How much did we say the ${j} would cost ${w} earlier, and why did it move?`),
+    hook: "quote price",
     fact: (w, j, v) => `The ${j} quote for ${w} is ${v}.`,
     ask: (w, j) => `What is the quote for ${w}'s ${j}?`,
     before: (w, j) => `What was the quote for ${w}'s ${j} before, and why did it change?`,
@@ -53,6 +73,9 @@ export const ATTRS: Attr[] = [
   },
   {
     id: "gate",
+    ask_para: (w, j) => clean(`What do I punch in to get into the ${w} ${j} site?`),
+    before_para: (w, j) => clean(`What did I punch in to get into the ${w} ${j} site earlier, and what changed?`),
+    hook: "gate code site",
     fact: (w, j, v) => `The gate code at the ${w} ${j} site is ${v}.`,
     ask: (w, j) => `What is the gate code at the ${w} ${j} site?`,
     before: (w, j) => `What was the gate code at the ${w} ${j} site before, and what changed?`,
@@ -60,6 +83,9 @@ export const ATTRS: Attr[] = [
   },
   {
     id: "day",
+    ask_para: (w, j) => clean(`On which weekday is the ${j} for ${w} booked?`),
+    before_para: (w, j) => clean(`On which weekday was the ${j} for ${w} booked earlier, and what changed?`),
+    hook: "day booked",
     fact: (w, j, v) => `${w} wants the ${j} done on ${v}s.`,
     ask: (w, j) => `Which day does ${w} want the ${j} done?`,
     before: (w, j) => `Which day did ${w} want the ${j} done before, and what changed?`,
@@ -67,6 +93,9 @@ export const ATTRS: Attr[] = [
   },
   {
     id: "deposit",
+    ask_para: (w, j) => clean(`What did ${w} put down up front for the ${j}?`),
+    before_para: (w, j) => clean(`What did ${w} put down up front for the ${j} earlier, and what changed?`),
+    hook: "deposit",
     fact: (w, j, v) => `The deposit for the ${w} ${j} is ${v}.`,
     ask: (w, j) => `How much is the deposit for the ${w} ${j}?`,
     before: (w, j) => `How much was the deposit for the ${w} ${j} before, and what changed?`,

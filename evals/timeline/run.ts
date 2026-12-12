@@ -6,10 +6,11 @@ import { loadConfig } from "../../src/config.js";
 import { createContext } from "../../src/context.js";
 import { AGENT_INSTRUCTION } from "../prime/arms.js";
 import { modelFor, type Model } from "../prime/model.js";
-import { ARMS, probesFor, type Arm, type ArmRun } from "./arms.js";
-import { REWRITE_INSTRUCTION, runAgentsMd, runFile } from "./files.js";
+import { ARMS, isLive, probesFor, type Arm, type ArmRun } from "./arms.js";
+import { cut, MATCH_REFS, MATCH_TARGETS, matchedName } from "./budget.js";
+import { REWRITE_INSTRUCTION, runAgentsMd, runIndex, runNull, runSingle } from "./files.js";
 import { timeline, type Timeline } from "./gen.js";
-import { runMordant } from "./mordant.js";
+import { runMordant, type Variant } from "./mordant.js";
 import { score, type Answer, type Tallies } from "./metrics.js";
 
 const execFileAsync = promisify(execFile);
@@ -33,7 +34,8 @@ export const DEFAULTS = { liveProbes: 24, curatedMax: 1_000 } as const;
 
 /** One arm in one timeline. Everything a metric or the gate needs, as counts. */
 export type Cell = {
-  arm: Arm;
+  /** An arm, or `arm@reference` for an arm held to the tokens the reference used on each probe. */
+  arm: string;
   size: number;
   seed: number;
   /** Probes the arm was asked, and probes it scored. They must match. */
@@ -43,6 +45,13 @@ export type Cell = {
   /** What broke an invariant, first few; and how many. */
   violations: string[];
   violation_count: number;
+  /** The violations by kind: future, shape, held-gone, cap, null, token-cap, claims. */
+  violation_kinds: Record<string, number>;
+  /** What was wrong with a probe itself (see `faults`), first few; and how many. */
+  faults: string[];
+  fault_count: number;
+  /** The distractors of the hard probes, counted again from the memories: how many probes, the fewest, the median, and how many are under the floor. */
+  floor: { n: number; min: number | null; median: number | null; below: number };
   notes: string[];
   ms: number;
 };
@@ -51,11 +60,11 @@ export type Cell = {
 export function resolveArms(plan: Pick<Plan, "arms" | "model" | "sizes" | "curatedMax">): { run: Arm[]; skipped: Partial<Record<Arm, string>> } {
   const skipped: Partial<Record<Arm, string>> = {};
   const run = plan.arms.filter((a) => {
-    if (a !== "curated") return true;
-    if (!plan.model?.startsWith("anthropic:")) skipped.curated = "curated rewrites need a live model: run with --model anthropic:<id> and ANTHROPIC_API_KEY";
-    else if (!process.env.ANTHROPIC_API_KEY) skipped.curated = "ANTHROPIC_API_KEY is not set";
-    else if (plan.sizes.every((s) => s.size > plan.curatedMax)) skipped.curated = `every size is above --curated-max ${plan.curatedMax}`;
-    return !skipped.curated;
+    if (!isLive(a)) return true;
+    if (!plan.model?.startsWith("anthropic:")) skipped[a] = "curated rewrites need a live model: run with --model anthropic:<id> and ANTHROPIC_API_KEY";
+    else if (!process.env.ANTHROPIC_API_KEY) skipped[a] = "ANTHROPIC_API_KEY is not set";
+    else if (plan.sizes.every((s) => s.size > plan.curatedMax)) skipped[a] = `every size is above --curated-max ${plan.curatedMax}`;
+    return !skipped[a];
   });
   return { run, skipped };
 }
@@ -100,34 +109,48 @@ export async function runCell(size: number, seed: number, o: CellOptions): Promi
     runs.push(await f());
     times.set(arm, performance.now() - t0);
   };
-  if (o.arms.includes("mordant") || o.arms.includes("mordant_prime")) {
+  const sims: [Variant, Arm, Arm][] = [["base", "mordant_prime", "mordant"], ["blind", "mordant_prime_blind", "mordant_blind"], ["nopin", "mordant_prime_nopin", "mordant_nopin"]];
+  for (const [variant, prime, full] of sims) {
+    if (!o.arms.includes(prime) && !o.arms.includes(full)) continue;
     const ctx = await createContext({ config: loadConfig({ SIGNUP: "open" }), inMemory: true });
     try {
       const t0 = performance.now();
-      const both = await runMordant(ctx, tl, { wantText });
+      const both = await runMordant(ctx, tl, { variant });
       const ms = performance.now() - t0;
-      for (const arm of ["mordant", "mordant_prime"] as const) if (o.arms.includes(arm)) { runs.push(both[arm]); times.set(arm, ms); }
+      for (const [arm, run] of [[prime, both.prime], [full, both.full]] as const) if (o.arms.includes(arm)) { runs.push(run); times.set(arm, ms); }
     } finally {
       await ctx.db.close();
     }
   }
-  for (const arm of ["uncapped", "fifo", "tidy"] as const) if (o.arms.includes(arm)) await timed(arm, () => runFile(arm, tl, { wantText }));
-  if (o.arms.includes("curated") && o.model && size <= (o.curatedMax ?? DEFAULTS.curatedMax)) {
-    const model = o.model;
-    const rewrite = async (file: string) => (await model.turn({ system: [{ text: REWRITE_INSTRUCTION }], messages: [{ role: "user", content: file }], tools: [], max_tokens: 8192 })).text;
-    await timed("curated", () => runFile("curated", tl, { wantText, rewrite }));
+  for (const arm of ["single_uncapped", "single_fifo", "single_tidy", "single_tidy_blind", "single_tidy_nopin"] as const) if (o.arms.includes(arm)) await timed(arm, () => runSingle(arm, tl, { wantText }));
+  for (const arm of ["index_topics", "index_topics_blind"] as const) if (o.arms.includes(arm)) await timed(arm, () => runIndex(arm, tl, { wantText }));
+  const live = o.model && size <= (o.curatedMax ?? DEFAULTS.curatedMax) ? o.model : undefined;
+  if (live) {
+    const rewrite = async (file: string) => (await live.turn({ system: [{ text: REWRITE_INSTRUCTION }], messages: [{ role: "user", content: file }], tools: [], max_tokens: 8192 })).text;
+    if (o.arms.includes("single_curated")) await timed("single_curated", () => runSingle("single_curated", tl, { wantText, rewrite }));
+    if (o.arms.includes("index_curated")) await timed("index_curated", () => runIndex("index_curated", tl, { wantText, rewrite }));
   }
   if (o.arms.includes("agents_md")) await timed("agents_md", () => runAgentsMd(tl, { wantText }));
+  if (o.arms.includes("null")) await timed("null", () => runNull(tl));
 
   const cells: Cell[] = [];
+  const cellOf = (arm: string, run: ArmRun, answers: Map<number, Answer>, checked: boolean, ms: number): Cell => {
+    const s = score(arm, tl, run, answers, checked);
+    return {
+      arm, size, seed, expected: s.expected, scored: s.scored, tallies: s.tallies,
+      violations: s.violations.slice(0, 5), violation_count: s.violations.length, violation_kinds: s.kinds, faults: s.faults.slice(0, 5), fault_count: s.faults.length, floor: s.floor, notes: run.notes, ms,
+    };
+  };
   for (const run of runs) {
     o.tamper?.(run.arm, tl, run);
     const answers = o.model ? await judge(o.model, tl, run.arm, run, o.liveProbes ?? DEFAULTS.liveProbes) : new Map<number, Answer>();
-    const s = score(run.arm, tl, run, answers);
-    cells.push({
-      arm: run.arm, size, seed, expected: s.expected, scored: s.scored, tallies: s.tallies,
-      violations: s.violations.slice(0, 5), violation_count: s.violations.length, notes: run.notes, ms: Math.round(times.get(run.arm) ?? 0),
-    });
+    cells.push(cellOf(run.arm, run, answers, true, Math.round(times.get(run.arm) ?? 0)));
+  }
+  // Budget-matched views: each target arm cut to the tokens a reference arm used on the same probe.
+  for (const ref of MATCH_REFS) {
+    const reference = runs.find((r) => r.arm === ref);
+    if (!reference) continue;
+    for (const run of runs) if (MATCH_TARGETS.includes(run.arm) && run.arm !== ref) cells.push(cellOf(matchedName(run.arm, ref), cut(tl, run, reference), new Map(), false, 0));
   }
   return cells;
 }

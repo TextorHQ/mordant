@@ -1,13 +1,20 @@
 import type { Ctx } from "../../src/context.js";
 import type { Caller } from "../../src/domain.js";
 import { buildWorld } from "../prime/world.js";
-import type { ArmRun, Context } from "./arms.js";
+import type { Arm, ArmRun, Context } from "./arms.js";
 import type { Item, Timeline } from "./gen.js";
 
 const DAY_S = 86_400;
 const tokensOf = (chars: number) => Math.ceil(chars / 4);
 
-export type MordantRuns = { mordant: ArmRun; mordant_prime: ArmRun };
+/** `base`: told which memory replaces which, and the rules kept in mind. `blind`: not told what replaces what. `nopin`: the rules are not kept in mind. */
+export type Variant = "base" | "blind" | "nopin";
+export type MordantRuns = { prime: ArmRun; full: ArmRun };
+const NAMES: Record<Variant, { prime: Arm; full: Arm }> = {
+  base: { prime: "mordant_prime", full: "mordant" },
+  blind: { prime: "mordant_prime_blind", full: "mordant_blind" },
+  nopin: { prime: "mordant_prime_nopin", full: "mordant_nopin" },
+};
 
 /**
  * Plays the timeline against the real services in process: every memory is written through `remember` (a replacement
@@ -16,13 +23,14 @@ export type MordantRuns = { mordant: ArmRun; mordant_prime: ArmRun };
  * `recall` with the event as the query, which is what a diligent agent does with the priming (the `memory_first` arm of
  * the priming eval). `mordant_prime` is the priming alone. Both are served by the code the MCP server calls.
  */
-export async function runMordant(ctx: Ctx, tl: Timeline, o: { wantText?: boolean } = {}): Promise<MordantRuns> {
+export async function runMordant(ctx: Ctx, tl: Timeline, o: { variant?: Variant } = {}): Promise<MordantRuns> {
+  const variant = o.variant ?? "base";
   const w = await buildWorld(ctx, `timeline-${tl.size}-${tl.seed}`);
   const ids: string[] = [];
   const index = new Map<string, number>();
   const both: MordantRuns = {
-    mordant: { arm: "mordant", contexts: new Map(), notes: [] },
-    mordant_prime: { arm: "mordant_prime", contexts: new Map(), notes: [] },
+    full: { arm: NAMES[variant].full, contexts: new Map(), notes: [] },
+    prime: { arm: NAMES[variant].prime, contexts: new Map(), notes: [] },
   };
   const probesAt = new Map<number, typeof tl.probes>();
   for (const p of tl.probes) probesAt.set(p.at, [...(probesAt.get(p.at) ?? []), p]);
@@ -32,13 +40,13 @@ export async function runMordant(ctx: Ctx, tl: Timeline, o: { wantText?: boolean
     const caller = it.by === "agent" ? w.agent : ctx.accounts.callerForPerson(w.owner, channel_id);
     const made = await ctx.memories.remember(caller, {
       channel_id, kind: it.kind, content: it.text, source_type: "user_stated",
-      ...(it.supersedes === undefined ? {} : { supersedes: ids[it.supersedes]! }),
+      ...(it.supersedes === undefined || variant === "blind" ? {} : { supersedes: ids[it.supersedes]! }),
       ...(it.due_cal === undefined ? {} : { valid_to: new Date(Date.now() + (it.due_cal - it.cal) * DAY_S * 1000).toISOString() }),
       ...(it.skill ? { skill: it.skill } : {}),
     });
     // A skill the agent wrote waits for the owner.
     if (made.status === "candidate") await ctx.memories.promote(w.owner.tenantId, w.owner.id, made.id);
-    if (it.kept) await ctx.memories.keepInMind({ id: w.owner.id, tenantId: w.owner.tenantId }, made.id, true);
+    if (it.kept && variant !== "nopin") await ctx.memories.keepInMind({ id: w.owner.id, tenantId: w.owner.tenantId }, made.id, true);
     ids.push(made.id);
     index.set(made.id, it.index);
   };
@@ -74,6 +82,7 @@ export async function runMordant(ctx: Ctx, tl: Timeline, o: { wantText?: boolean
       const recall = await ctx.memories.recall(caller, { channel_id, query: p.event.text, limit: 10 });
       const standing = priming.standing.unchanged ? "" : priming.standing.text;
       const primed = [...(priming.standing.unchanged ? [] : priming.standing.items), ...priming.cued.items, ...priming.recent.items];
+      const primeParts = primed.map((i) => ({ id: i.why === "skill" ? -1 : index.get(i.id)!, tokens: i.tokens }));
       // A skill listed in the standing layer is a name and a description. Its steps are there only when the event cued it.
       const held = (items: { id: string; why: string }[]) => new Set(items.filter((i) => i.why !== "skill").map((i) => index.get(i.id)!));
       const primeIds = held(primed);
@@ -81,12 +90,13 @@ export async function runMordant(ctx: Ctx, tl: Timeline, o: { wantText?: boolean
       const recalled = JSON.stringify(recall, null, 2);
       const rank = recall.items.findIndex((i) => p.needed.includes(index.get(i.id)!));
       const cuedEmpty = priming.cued.items.length === 0;
-      const prime: Context = { ids: primeIds, tokens: tokensOf(text.length), cued_empty: cuedEmpty, ...(o.wantText ? { text } : {}) };
-      both.mordant_prime.contexts.set(p.id, prime);
-      both.mordant.contexts.set(p.id, {
+      both.prime.contexts.set(p.id, { ids: primeIds, tokens: tokensOf(text.length), cued_empty: cuedEmpty, parts: primeParts, text });
+      const fullText = `${text}\n\nrecall(${JSON.stringify(p.event.text)}):\n${recalled}`;
+      both.full.contexts.set(p.id, {
         ids: new Set([...primeIds, ...recall.items.map((i) => index.get(i.id)!)]),
-        tokens: tokensOf(text.length + recalled.length), cued_empty: cuedEmpty && recall.items.length === 0, rank: rank < 0 ? null : rank + 1,
-        ...(o.wantText ? { text: `${text}\n\nrecall(${JSON.stringify(p.event.text)}):\n${recalled}` } : {}),
+        tokens: tokensOf(fullText.length), cued_empty: cuedEmpty && recall.items.length === 0, rank: rank < 0 ? null : rank + 1,
+        parts: [...primeParts, ...recall.items.map((i) => ({ id: index.get(i.id)!, tokens: tokensOf(JSON.stringify(i, null, 2).length) }))],
+        text: fullText,
       });
     }
   }

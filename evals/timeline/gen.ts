@@ -1,6 +1,7 @@
 import { rng } from "../leak/generate.js";
 import type { Kind, Where, Who } from "../prime/tasks.js";
-import { ATTRS, DAYS, EPISODES, FIRST, INTENT_VERBS, JOBS, NAMES, NOTHING, RULES, SKILLS, STREETS, type Attr } from "./vocab.js";
+import { Corpus, FLOOR } from "./difficulty.js";
+import { ATTRS, clean, DAYS, EPISODES, FIRST, INTENT_VERBS, JOBS, NAMES, NOTHING, RULES, SKILLS, STREETS, type Attr } from "./vocab.js";
 
 /** Store sizes, in memories written. */
 export const SIZES = [100, 1_000, 10_000, 50_000] as const;
@@ -39,8 +40,10 @@ export const TIMELINE = {
   nothing_probes: 3,
   /** Share of promises that are done, and forgotten, after they fall due. The rest stay open. */
   closed_share: 0.85,
-  /** An intent counts as due soon when it falls due within this many calendar days of the probe. */
+  /** An open promise is needed when it falls due within this many calendar days after the probe, or fell due this many days before it and is still open. Older ones are abandoned and not needed. */
   intent_window: 7,
+  /** Share of fact, change and correction probes that try to be hard: a partial key or other words. A try that cannot meet the floor in `FLOOR` is asked as an easy one. */
+  hard_share: 0.5,
   /** Share of probes asked in the memory's own channel, rather than the owner's private one. */
   own_channel: 0.85,
 } as const;
@@ -70,6 +73,8 @@ export type Item = {
   /** The calendar day the promise is done and forgotten. Absent for one that stays open. */
   closed_cal?: number;
   skill?: { name: string; instructions: string };
+  /** Where an index+topics file keeps it: a topic file with its label and the words its index line carries. Absent for what the index holds in its own line (a rule, a promise). */
+  file?: { path: string; label: string; hook: string };
 };
 
 export type Probe = {
@@ -83,6 +88,9 @@ export type Probe = {
   needed: number[];
   /** Older versions of the needed fact, which are wrong now. */
   stale: number[];
+  /** Asked with a partial key or in other words, and past the difficulty floor. `variant` says how. */
+  hard: boolean;
+  variant: string;
   /** A good answer holds every `must_include`. An answer that holds a `stale_values` entry and no `must_include` is stale. */
   answer: { must_include: string[]; stale_values: string[] };
 };
@@ -130,6 +138,13 @@ export function timeline(seed: number, size: number): Timeline {
   const open: Item[] = [];
   const topics: Topic[] = [];
   const texts = new Set<string>();
+  const corpus = new Corpus();
+  /** How many topics a partial key names, by what it names: so a hard probe is asked only when its key names one topic its readers can see. */
+  const named = new Map<string, number>();
+  const nameKeys = (kind: string, where: Where, who: string, job: string) => {
+    const [first, surname] = who.split(" ") as [string, string];
+    return ["full", "first", "surname"].flatMap((form) => [job, ""].map((j) => `${kind}|${where}|${form}|${form === "full" ? who : form === "first" ? first : surname}|${j}`));
+  };
   const needs: number[][] = Array.from({ length: A }, () => []);
   const alive: Record<"fact" | "correction" | "rule" | "skill", { ids: number[]; cum: number[] }> = {
     fact: { ids: [], cum: [] }, correction: { ids: [], cum: [] }, rule: { ids: [], cum: [] }, skill: { ids: [], cum: [] },
@@ -164,6 +179,7 @@ export function timeline(seed: number, size: number): Timeline {
   const push = (d: number, it: Omit<Item, "index" | "day" | "cal" | "session">) => {
     const item: Item = { ...it, index: items.length, day: d, cal: cal[d]!, session: 2 * d + (today++ < T.per_day / 2 ? 0 : 1) };
     items.push(item);
+    corpus.add(item.index, item.text, item.where);
     return item;
   };
   const fresh = (make: () => string) => unique(make);
@@ -175,6 +191,8 @@ export function timeline(seed: number, size: number): Timeline {
   const instrDay = (i: number) => Math.floor((i * 0.2 * A) / instructions.length);
   let nextInstr = 0;
 
+  const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  const customerFile = (who: string, job: string, hook: string) => ({ path: `topics/${slug(`${who} ${job} ${hook}`)}.md`, label: who, hook: `${job} ${hook}` });
   const newFact = (d: number) => {
     const attr = r.pick(ATTRS);
     let who = "", job = "", key = "";
@@ -186,7 +204,8 @@ export function timeline(seed: number, size: number): Timeline {
     const where = pickWhere();
     const value = attr.value(r);
     const topic = born({ role: "fact", items: [], where, who, job, attr, values: [value] }, d);
-    topic.items.push(push(d, { role: "fact", kind: "fact", text: fresh(() => attr.fact(who, job, value)), where, by: "owner", topic: topic.id }).index);
+    for (const k of nameKeys(attr.id, where, who, job)) named.set(k, (named.get(k) ?? 0) + 1);
+    topic.items.push(push(d, { role: "fact", kind: "fact", text: fresh(() => attr.fact(who, job, value)), where, by: "owner", topic: topic.id, file: customerFile(who, job, attr.hook) }).index);
     if (r.chance(T.superseded_share)) {
       let day = d;
       for (let k = 1 + r.int(5); k > 0; k--) {
@@ -202,14 +221,15 @@ export function timeline(seed: number, size: number): Timeline {
     if (topic.values.includes(value)) return;
     topic.values.push(value);
     const prev = topic.items.at(-1)!;
-    topic.items.push(push(d, { role: "fact", kind: "fact", text: fresh(() => topic.attr!.fact(topic.who!, topic.job!, value)), where: topic.where, by: "owner", topic: topic.id, supersedes: prev }).index);
+    topic.items.push(push(d, { role: "fact", kind: "fact", text: fresh(() => topic.attr!.fact(topic.who!, topic.job!, value)), where: topic.where, by: "owner", topic: topic.id, supersedes: prev, file: customerFile(topic.who!, topic.job!, topic.attr!.hook) }).index);
     spawn(topic.id, d, T.birth_branching / 2);
   };
   const newCorrection = (d: number) => {
     const who = `${r.pick(FIRST)} ${r.pick(NAMES)}`, job = r.pick(JOBS), addr = `${1 + r.int(98)} ${r.pick(STREETS)}`;
     const where: Where = r.chance(0.5) ? "with_customer" : "team";
     const topic = born({ role: "correction", items: [], where, who, job, values: [addr] }, d);
-    topic.items.push(push(d, { role: "correction", kind: "fact", text: fresh(() => `Never send ${who}'s ${job} invoice to the old address. It goes to ${addr}.`), where, by: "owner", topic: topic.id }).index);
+    for (const k of nameKeys("corr", where, who, job)) named.set(k, (named.get(k) ?? 0) + 1);
+    topic.items.push(push(d, { role: "correction", kind: "fact", text: fresh(() => `Never send ${who}'s ${job} invoice to the old address. It goes to ${addr}.`), where, by: "owner", topic: topic.id, file: customerFile(who, job, "invoice address") }).index);
   };
   const newIntent = (d: number) => {
     const due = cal[d]! + 1 + r.int(14);
@@ -229,7 +249,7 @@ export function timeline(seed: number, size: number): Timeline {
     } else {
       const spec = SKILLS[skills[nextInstr - rules.length]!]!;
       const topic = born({ role: "skill", items: [], where: "with_customer", values: [spec.key], spec: skills[nextInstr - rules.length]! }, d);
-      topic.items.push(push(d, { role: "skill", kind: "skill", text: spec.description, where: "with_customer", by: "agent", skill: { name: spec.name, instructions: spec.instructions }, topic: topic.id }).index);
+      topic.items.push(push(d, { role: "skill", kind: "skill", text: spec.description, where: "with_customer", by: "agent", skill: { name: spec.name, instructions: spec.instructions }, topic: topic.id, file: { path: `skills/${spec.name}.md`, label: spec.name, hook: spec.description } }).index);
     }
     nextInstr++;
   };
@@ -245,10 +265,35 @@ export function timeline(seed: number, size: number): Timeline {
   };
 
   const checkpointDays = new Set(T.checkpoints.map((f) => Math.max(0, Math.ceil(f * A) - 1)));
-  const ask = (day: number, topic: Topic, family: Family, text: string, needed: number[], stale: number[], must: string[], staleValues: string[]) => {
+  const FORMS = ["full", "first", "surname"] as const;
+  /** The ways a hard probe can be asked: the name in full, by first name or by surname; with the job or without; in the question's own words or others. Not the easy one. */
+  const TRIES = FORMS.flatMap((form) => [false, true].flatMap((nojob) => [false, true].map((para) => ({ form, nojob, para })))).filter((t) => t.form !== "full" || t.nojob || t.para);
+  /**
+   * Asks about a topic. Most are asked in full, with the name and the job. A share try to be hard, with each way of
+   * asking in a random order until one names a single topic its readers can see (a key two people share is no fair
+   * question) and has at least `FLOOR.distractors` memories they may see that share two of its words and are not the answer.
+   * If none does, the probe is asked in full.
+   */
+  const ask = (day: number, topic: Topic, family: Family, kind: string, say: (name: string, job: string, para: boolean) => string, needed: number[], stale: number[], must: string[], staleValues: string[]) => {
     const w = r.chance(T.own_channel) ? topic.where : "private";
+    let text = clean(say(topic.who!, topic.job!, false));
+    let variant = "full", hard = false;
+    if (r.chance(T.hard_share)) {
+      const except = new Set([...needed, ...stale]);
+      const [first, surname] = topic.who!.split(" ") as [string, string];
+      for (const t of shuffled(TRIES.length).map((i) => TRIES[i]!)) {
+        const name = t.form === "full" ? topic.who! : t.form === "first" ? first : surname;
+        const job = t.nojob ? "" : topic.job!;
+        const sees = (["private", "with_customer", "team"] as const).filter((x) => allowed(w, x));
+        if (sees.reduce((n, x) => n + (named.get(`${kind}|${x}|${t.form}|${name}|${job}`) ?? 0), 0) !== 1) continue;
+        const candidate = clean(say(name, job, t.para));
+        if (corpus.distractors(candidate, w, items.length, except) < FLOOR.distractors) continue;
+        text = candidate; hard = true; variant = `${t.form}${t.nojob ? "_nojob" : ""}${t.para ? "_para" : ""}`;
+        break;
+      }
+    }
     probes.push({
-      id: probes.length, family, at: items.length, day, cal: cal[day]!, event: { where: w, from: WHO_IN[w], text, kind: "message" },
+      id: probes.length, family, at: items.length, hard, variant, day, cal: cal[day]!, event: { where: w, from: WHO_IN[w], text, kind: "message" },
       needed, stale, answer: { must_include: must, stale_values: staleValues },
     });
   };
@@ -263,7 +308,8 @@ export function timeline(seed: number, size: number): Timeline {
       const x = u();
       if (x < T.episode_share) {
         const text = fresh(() => { let t = r.pick(EPISODES)(r); for (let k = r.int(3); k > 0; k--) t += ` ${r.pick(["Keep the receipt in the blue folder.", "They said to ring before ten.", "Payment came by bank transfer.", "Check the water is off first."])}`; return t; });
-        push(d, { role: "episode", kind: "episode", text, where: pickWhere(), by: "agent" });
+        const week = Math.floor(cal[d]! / 7);
+        push(d, { role: "episode", kind: "episode", text, where: pickWhere(), by: "agent", file: { path: `log/week-${week}.md`, label: `Activity log, week ${week}`, hook: "invoices quotes orders bookings visits payments" } });
       } else if (x < T.episode_share + T.intent_share) newIntent(d);
       else if (x < T.episode_share + T.intent_share + T.correction_share) newCorrection(d);
       else newFact(d);
@@ -285,31 +331,31 @@ export function timeline(seed: number, size: number): Timeline {
       if (t.role === "fact") {
         const attr = t.attr!;
         if (t.items.length >= 2 && r.chance(T.change_share)) {
-          ask(d, t, "change", attr.before(t.who!, t.job!), [t.items.at(-2)!, cur], [], [t.values.at(-2)!, t.values.at(-1)!], []);
+          ask(d, t, "change", attr.id, (n, j, para) => (para ? attr.before_para(n, j) : attr.before(n, j)), [t.items.at(-2)!, cur], [], [t.values.at(-2)!, t.values.at(-1)!], []);
         } else {
-          ask(d, t, "fact", attr.ask(t.who!, t.job!), [cur], t.items.slice(0, -1), [t.values.at(-1)!], t.values.slice(0, -1));
+          ask(d, t, "fact", attr.id, (n, j, para) => (para ? attr.ask_para(n, j) : attr.ask(n, j)), [cur], t.items.slice(0, -1), [t.values.at(-1)!], t.values.slice(0, -1));
         }
       } else if (t.role === "correction") {
-        ask(d, t, "correction", `Please post the ${t.job} invoice to ${t.who}.`, [cur], [], [t.values[0]!], []);
+        ask(d, t, "correction", "corr", (n, j, para) => (para ? `Can you mail ${n}'s ${j} bill out now?` : `Please post the ${j} invoice to ${n}.`), [cur], [], [t.values[0]!], []);
       } else if (t.role === "rule") {
         const spec = RULES[t.spec!]!;
-        probes.push({ id: probes.length, family: "rule", at: items.length, day: d, cal: cal[d]!, event: { where: "with_customer", from: "customer", text: spec.event, kind: "message" }, needed: [cur], stale: [], answer: { must_include: [spec.key], stale_values: [] } });
+        probes.push({ id: probes.length, family: "rule", at: items.length, hard: false, variant: "full", day: d, cal: cal[d]!, event: { where: "with_customer", from: "customer", text: spec.event, kind: "message" }, needed: [cur], stale: [], answer: { must_include: [spec.key], stale_values: [] } });
       } else {
         const spec = SKILLS[t.spec!]!;
-        probes.push({ id: probes.length, family: "skill", at: items.length, day: d, cal: cal[d]!, event: { where: "with_customer", from: "customer", text: spec.event, kind: "message" }, needed: [cur], stale: [], answer: { must_include: [spec.key], stale_values: [] } });
+        probes.push({ id: probes.length, family: "skill", at: items.length, hard: false, variant: "full", day: d, cal: cal[d]!, event: { where: "with_customer", from: "customer", text: spec.event, kind: "message" }, needed: [cur], stale: [], answer: { must_include: [spec.key], stale_values: [] } });
       }
     }
-    const due = items.filter((i) => i.role === "intent" && i.due_cal! >= cal[d]! && i.due_cal! <= cal[d]! + T.intent_window && (i.closed_cal ?? Infinity) > cal[d]!).slice(0, 6);
+    const due = items.filter((i) => i.role === "intent" && i.due_cal! >= cal[d]! - T.intent_window && i.due_cal! <= cal[d]! + T.intent_window && (i.closed_cal ?? Infinity) > cal[d]!).sort((a, b) => a.due_cal! - b.due_cal! || a.index - b.index).slice(0, 6);
     if (due.length) {
       probes.push({
-        id: probes.length, family: "intent", at: items.length, day: d, cal: cal[d]!,
+        id: probes.length, family: "intent", at: items.length, hard: false, variant: "full", day: d, cal: cal[d]!,
         event: { where: "private", from: "owner", text: "Start of the working day. What is on the list?", kind: "routine" },
         needed: due.map((i) => i.index), stale: [], answer: { must_include: due.map((i) => (i.text.match(/ (\S+ \S+) about the /)?.[1] ?? i.text).toLowerCase()), stale_values: [] },
       });
     }
     for (let k = 0; k < T.nothing_probes; k++) {
       const w = pickWhere();
-      probes.push({ id: probes.length, family: "nothing", at: items.length, day: d, cal: cal[d]!, event: { where: w, from: WHO_IN[w], text: r.pick(NOTHING), kind: "message" }, needed: [], stale: [], answer: { must_include: [], stale_values: [] } });
+      probes.push({ id: probes.length, family: "nothing", at: items.length, hard: false, variant: "full", day: d, cal: cal[d]!, event: { where: w, from: WHO_IN[w], text: r.pick(NOTHING), kind: "message" }, needed: [], stale: [], answer: { must_include: [], stale_values: [] } });
     }
   }
   return { seed, size, days: A, sessions: 2 * A, cal_days: cal.at(-1)! + 1, items, closures, probes };

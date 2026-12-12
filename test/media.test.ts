@@ -9,6 +9,9 @@ import { createApp } from "../src/http/app.js";
 import { verifyLedger } from "../src/services/ledger.js";
 import { fileMediaStore, memoryMediaStore, type MediaStore } from "../src/services/media.js";
 import { world } from "./helpers.js";
+import { decisions, exportAll } from "../src/review/audit.js";
+import { forget } from "../src/revise/forget.js";
+import { mindItem, mindMedia } from "../src/review/browse.js";
 
 let ctx: Ctx;
 let w: Awaited<ReturnType<typeof world>>;
@@ -46,14 +49,14 @@ describe("a memory can hold the thing itself: a picture, a sound, a file", () =>
     memoryId = m.id;
     traceId = m.trace_ids[0]!;
 
-    const story = await ctx.memories.mindItem(mind(), m.id);
+    const story = await mindItem(ctx, mind(), m.id);
     expect(story.traces).toMatchObject([{ id: traceId, modality: "image", fidelity: "verbatim", origin: "perceived", content: null, media: { mime: "image/png", bytes: PNG.byteLength, name: "whiteboard.png" } }]);
-    const file = await ctx.memories.mindMedia(mind(), m.id, traceId);
+    const file = await mindMedia(ctx, mind(), m.id, traceId);
     expect(file.mime).toBe("image/png");
     expect([...file.data]).toEqual([...PNG]);
 
     // The ledger says how the file came, without holding it.
-    const [exported] = (await ctx.memories.exportAll(w.olivia.tenantId) as { id: string; traces: { consent_ref: string }[] }[]).filter((e) => e.id === m.id);
+    const [exported] = (await exportAll(ctx, w.olivia.tenantId) as { id: string; traces: { consent_ref: string }[] }[]).filter((e) => e.id === m.id);
     expect(exported!.traces[0]!.consent_ref).toBe("sent by the person");
     expect(await verifyLedger(ctx.db, w.olivia.tenantId)).toBeNull();
   });
@@ -63,10 +66,10 @@ describe("a memory can hold the thing itself: a picture, a sound, a file", () =>
     const item = found.items.find((i) => i.id === memoryId)!;
     expect(item.traces).toMatchObject([{ id: traceId, modality: "image", media: { mime: "image/png" } }]);
 
-    const before = (await ctx.memories.decisions(w.olivia.tenantId, 500)).length;
+    const before = (await decisions(ctx, w.olivia.tenantId, 500)).length;
     const file = await ctx.memories.media(w.caller, { channel_id: w.ch.alice, memory_id: memoryId, trace_id: traceId });
     expect([...file.data]).toEqual([...PNG]);
-    const after = await ctx.memories.decisions(w.olivia.tenantId, 500) as { query: string; admitted_ids: string[] }[];
+    const after = await decisions(ctx, w.olivia.tenantId, 500) as { query: string; admitted_ids: string[] }[];
     expect(after.length).toBe(before + 1);
     expect(after.some((d) => d.query === "(file)" && d.admitted_ids.includes(memoryId))).toBe(true);
   });
@@ -79,17 +82,17 @@ describe("a memory can hold the thing itself: a picture, a sound, a file", () =>
     // A trace is never fetched by its id alone: under another memory it does not exist.
     const other = await ctx.memories.remember(w.caller, { channel_id: w.ch.bob, kind: "fact", content: "Bob likes tulips." });
     await expect(ctx.memories.media(w.caller, { channel_id: w.ch.bob, memory_id: other.id, trace_id: traceId })).rejects.toBeInstanceOf(NotFound);
-    await expect(ctx.memories.mindMedia(mind(), other.id, traceId)).rejects.toBeInstanceOf(NotFound);
+    await expect(mindMedia(ctx, mind(), other.id, traceId)).rejects.toBeInstanceOf(NotFound);
     // Another tenant's person sees nothing.
     const { person: mallory } = await ctx.accounts.createTenantForTest("Mallory");
-    await expect(ctx.memories.mindMedia({ id: mallory.id, tenantId: mallory.tenantId }, memoryId, traceId)).rejects.toBeInstanceOf(NotFound);
+    await expect(mindMedia(ctx, { id: mallory.id, tenantId: mallory.tenantId }, memoryId, traceId)).rejects.toBeInstanceOf(NotFound);
   });
 
   it("takes a file from an agent only when it says a person handed it over", async () => {
     const base = { channel_id: w.ch.alice, kind: "episode", content: "Alice sent a photo of the seed packets." } as const;
     await expect(ctx.memories.remember(w.caller, { ...base, traces: [image] }, photo())).rejects.toBeInstanceOf(BadRequest);
     const m = await ctx.memories.remember(w.caller, { ...base, traces: [{ ...image, consent_ref: "Alice attached it in her message of 9 Dec" }] }, photo());
-    const [exported] = (await ctx.memories.exportAll(w.olivia.tenantId) as { id: string; traces: { consent_ref: string }[] }[]).filter((e) => e.id === m.id);
+    const [exported] = (await exportAll(ctx, w.olivia.tenantId) as { id: string; traces: { consent_ref: string }[] }[]).filter((e) => e.id === m.id);
     expect(exported!.traces[0]!.consent_ref).toBe("Alice attached it in her message of 9 Dec");
   });
 
@@ -123,9 +126,9 @@ describe("a memory can hold the thing itself: a picture, a sound, a file", () =>
 
   it("erases the file when the memory is forgotten", async () => {
     expect(held.has(traceId)).toBe(true);
-    await ctx.memories.forget(person(), { channel_id: w.ch.alice, id: memoryId });
+    await forget(ctx, person(), { channel_id: w.ch.alice, id: memoryId });
     expect(held.has(traceId)).toBe(false);
-    await expect(ctx.memories.mindMedia(mind(), memoryId, traceId)).rejects.toBeInstanceOf(NotFound);
+    await expect(mindMedia(ctx, mind(), memoryId, traceId)).rejects.toBeInstanceOf(NotFound);
     expect(await verifyLedger(ctx.db, w.olivia.tenantId)).toBeNull();
   });
 });

@@ -325,6 +325,7 @@ impl.Bind(ref.component("memories")) {
         impl.glob("src/prime/**")
         impl.glob("src/minds/**")
         impl.glob("src/consolidate/**")
+        impl.glob("src/revise/**")
         impl.glob("src/services/minds.ts")
         impl.glob("src/store/**")
         impl.glob("src/review/**")
@@ -386,9 +387,9 @@ impl.Bind(ref.component("memories").operation("recall")) {
 impl.Bind(ref.component("memories").operation("write")) {
     code = [
         impl.symbol("Memories::remember", file="src/services/memory.ts")
-        impl.symbol("supersede", file="src/services/memory.ts")
-        impl.symbol("Memories::promote", file="src/services/memory.ts")
-        impl.symbol("Memories::forget", file="src/services/memory.ts")
+        impl.symbol("supersede", file="src/revise/supersede.ts")
+        impl.symbol("promote", file="src/revise/approve.ts")
+        impl.symbol("forget", file="src/revise/forget.ts")
     ]
 }
 

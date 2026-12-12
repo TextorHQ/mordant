@@ -8,7 +8,7 @@ import {
 } from "../services/memory-files.js";
 import { audienceCovers } from "../services/roles.js";
 import { admitted } from "../access/admitted.js";
-import { supersede } from "../services/memory.js";
+import { supersede } from "../revise/supersede.js";
 import { dayOf } from "../prime/render.js";
 
 /**

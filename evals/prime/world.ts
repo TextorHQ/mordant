@@ -2,6 +2,8 @@ import type { Ctx } from "../../src/context.js";
 import type { Caller } from "../../src/domain.js";
 import type { Person } from "../../src/services/accounts.js";
 import { fillers, type Seed, type Task, type Who, type Where } from "./tasks.js";
+import { keepInMind } from "../../src/review/pin.js";
+import { promote } from "../../src/revise/approve.js";
 
 /** Every agent has this one trait, written where the event comes. It is what `self` reads. */
 export const AGENT_TRAIT = "I write short, plain replies and say so when I do not know.";
@@ -80,8 +82,8 @@ export async function write(w: World, s: Seed) {
     ...(s.skill ? { skill: s.skill } : {}),
   });
   // A self, a skill the agent wrote and anything from a web page or another agent waits for the owner.
-  if (made.status === "candidate") await memories.promote(w.owner.tenantId, w.owner.id, made.id);
-  if (s.kept) await memories.keepInMind({ id: w.owner.id, tenantId: w.owner.tenantId }, made.id, true);
+  if (made.status === "candidate") await promote(w.ctx, w.owner.tenantId, w.owner.id, made.id);
+  if (s.kept) await keepInMind(w.ctx, { id: w.owner.id, tenantId: w.owner.tenantId }, made.id, true);
   if (s.age_days) await w.ctx.db.query("update memory_record set recorded_at = now() - make_interval(days => $2) where id = $1", [made.id, s.age_days]);
   w.file.push(fileEntryOf(s));
   return made.id;

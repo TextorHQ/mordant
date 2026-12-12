@@ -3,6 +3,8 @@ import type { Ctx } from "../src/context.js";
 import { NotFound } from "../src/domain.js";
 import { createApp } from "../src/http/app.js";
 import { testContext, world } from "./helpers.js";
+import { forget } from "../src/revise/forget.js";
+import { mindItem, mindView } from "../src/review/browse.js";
 
 let ctx: Ctx;
 let w: Awaited<ReturnType<typeof world>>;
@@ -28,15 +30,15 @@ describe("the mind view: nothing is hidden from the person it belongs to", () =>
     expect(ids(recalled.items)).toEqual([next.id]);
 
     // The person still sees both, and can tell which replaced which.
-    const mind = await ctx.memories.mind(viewer(w.people.olivia), { query: "office" });
+    const mind = await mindView(ctx, viewer(w.people.olivia), { query: "office" });
     expect(ids(mind)).toEqual(expect.arrayContaining([old.id, next.id]));
     expect(mind.find((m) => m.id === old.id)).toMatchObject({ status: "archived", superseded_by: next.id });
 
     for (const id of [old.id, next.id]) {
-      const item = await ctx.memories.mindItem(viewer(w.people.olivia), id);
+      const item = await mindItem(ctx, viewer(w.people.olivia), id);
       expect(ids(item.versions)).toEqual([old.id, next.id]);
     }
-    const story = await ctx.memories.mindItem(viewer(w.people.olivia), old.id);
+    const story = await mindItem(ctx, viewer(w.people.olivia), old.id);
     expect(story.events.map((e) => e.op)).toEqual(["remember", "supersede"]);
   });
 
@@ -44,21 +46,21 @@ describe("the mind view: nothing is hidden from the person it belongs to", () =>
     const c = await ctx.memories.remember(w.caller, { channel_id: w.ch.private, content: "A web page said the moon is cheese", source_type: "web" });
     expect(c.status).toBe("candidate");
     expect(ids((await ctx.memories.recall(w.caller, { channel_id: w.ch.private, query: "moon" })).items)).toEqual([]);
-    expect(ids(await ctx.memories.mind(viewer(w.people.olivia), { statuses: ["candidate"] }))).toContain(c.id);
+    expect(ids(await mindView(ctx, viewer(w.people.olivia), { statuses: ["candidate"] }))).toContain(c.id);
   });
 
   it("filters by kind", async () => {
     const intent = await ctx.memories.remember(w.caller, { channel_id: w.ch.private, kind: "intent", content: "Call the dentist on Friday" });
-    const onlyIntents = await ctx.memories.mind(viewer(w.people.olivia), { kinds: ["intent"] });
+    const onlyIntents = await mindView(ctx, viewer(w.people.olivia), { kinds: ["intent"] });
     expect(ids(onlyIntents)).toContain(intent.id);
     expect(new Set(onlyIntents.map((m) => m.kind))).toEqual(new Set(["intent"]));
   });
 
   it("drops a forgotten memory, because forgetting is real", async () => {
     const m = await ctx.memories.remember(w.caller, { channel_id: w.ch.private, kind: "fact", content: "A wrong phone number" });
-    await ctx.memories.forget(w.caller, { id: m.id, channel_id: w.ch.private });
-    expect(ids(await ctx.memories.mind(viewer(w.people.olivia)))).not.toContain(m.id);
-    await expect(ctx.memories.mindItem(viewer(w.people.olivia), m.id)).rejects.toBeInstanceOf(NotFound);
+    await forget(ctx, w.caller, { id: m.id, channel_id: w.ch.private });
+    expect(ids(await mindView(ctx, viewer(w.people.olivia)))).not.toContain(m.id);
+    await expect(mindItem(ctx, viewer(w.people.olivia), m.id)).rejects.toBeInstanceOf(NotFound);
   });
 });
 
@@ -67,35 +69,35 @@ describe("the mind view never shows a person what recall would not", () => {
     const withBob = await ctx.memories.remember(w.caller, { channel_id: w.ch.bob, content: "Bob's surprise is a trip to Lisbon" });
     const group = await ctx.memories.remember(w.caller, { channel_id: w.ch.group, content: "Book club reads poetry in May" });
 
-    const alice = ids(await ctx.memories.mind(viewer(w.people.alice), { limit: 500 }));
+    const alice = ids(await mindView(ctx, viewer(w.people.alice), { limit: 500 }));
     expect(alice).toContain(group.id);
     expect(alice).not.toContain(withBob.id);
-    await expect(ctx.memories.mindItem(viewer(w.people.alice), withBob.id)).rejects.toBeInstanceOf(NotFound);
+    await expect(mindItem(ctx, viewer(w.people.alice), withBob.id)).rejects.toBeInstanceOf(NotFound);
 
-    const bob = ids(await ctx.memories.mind(viewer(w.people.bob), { limit: 500 }));
+    const bob = ids(await mindView(ctx, viewer(w.people.bob), { limit: 500 }));
     expect(bob).toEqual(expect.arrayContaining([group.id, withBob.id]));
 
     // Carol was in none of these channels.
-    expect(ids(await ctx.memories.mind(viewer(w.people.carol), { limit: 500 }))).toEqual([]);
+    expect(ids(await mindView(ctx, viewer(w.people.carol), { limit: 500 }))).toEqual([]);
   });
 
   it("hides a memory from someone who lost access to its source", async () => {
     const ref = { resource_server: "drive", resource_id: "budget.xlsx" };
     await ctx.accounts.setResourceAccess(w.olivia, { resourceServer: ref.resource_server, resourceId: ref.resource_id, principalIds: [w.people.olivia, w.people.alice] });
     const m = await ctx.memories.remember(w.caller, { channel_id: w.ch.alice, content: "The budget is 40 thousand", source_type: "document", source_refs: [ref] });
-    expect(ids(await ctx.memories.mind(viewer(w.people.alice), { limit: 500 }))).toContain(m.id);
+    expect(ids(await mindView(ctx, viewer(w.people.alice), { limit: 500 }))).toContain(m.id);
 
     await ctx.accounts.setResourceAccess(w.olivia, { resourceServer: ref.resource_server, resourceId: ref.resource_id, principalIds: [w.people.olivia] });
-    expect(ids(await ctx.memories.mind(viewer(w.people.alice), { limit: 500 }))).not.toContain(m.id);
-    await expect(ctx.memories.mindItem(viewer(w.people.alice), m.id)).rejects.toBeInstanceOf(NotFound);
-    expect(ids(await ctx.memories.mind(viewer(w.people.olivia), { limit: 500 }))).toContain(m.id);
+    expect(ids(await mindView(ctx, viewer(w.people.alice), { limit: 500 }))).not.toContain(m.id);
+    await expect(mindItem(ctx, viewer(w.people.alice), m.id)).rejects.toBeInstanceOf(NotFound);
+    expect(ids(await mindView(ctx, viewer(w.people.olivia), { limit: 500 }))).toContain(m.id);
   });
 
   it("does not cross accounts", async () => {
     const { person: other } = await ctx.accounts.createTenantForTest("Mallory");
-    const [mine] = await ctx.memories.mind(viewer(w.people.olivia), { limit: 1 });
-    await expect(ctx.memories.mindItem(other, mine!.id)).rejects.toBeInstanceOf(NotFound);
-    expect(await ctx.memories.mind(other)).toEqual([]);
+    const [mine] = await mindView(ctx, viewer(w.people.olivia), { limit: 1 });
+    await expect(mindItem(ctx, other, mine!.id)).rejects.toBeInstanceOf(NotFound);
+    expect(await mindView(ctx, other)).toEqual([]);
   });
 });
 
@@ -175,13 +177,13 @@ describe("mind over HTTP", () => {
          values ($1, $2, $3, $3, '{}', $4::uuid[], 'test', 'test')`, [w.olivia.tenantId, at, w.olivia.id, [m.id]]);
     }
     const today = new Date().toISOString().slice(0, 10);
-    const list = await ctx.memories.mind(viewer(w.olivia.id), { query: "heron marzipan" });
+    const list = await mindView(ctx, viewer(w.olivia.id), { query: "heron marzipan" });
     // One entry for each day, oldest first, however many recalls the day held.
     expect(list.find((r) => r.id === m.id)!.recalled_on).toEqual(["2026-11-02", "2026-11-20", today]);
     expect(list.find((r) => r.id === never.id)!.recalled_on).toEqual([]);
-    expect((await ctx.memories.mindItem(viewer(w.olivia.id), m.id)).memory.recalled_on).toEqual(["2026-11-02", "2026-11-20", today]);
+    expect((await mindItem(ctx, viewer(w.olivia.id), m.id)).memory.recalled_on).toEqual(["2026-11-02", "2026-11-20", today]);
     // Bob was not in that channel: he sees neither the memory nor when it was recalled.
-    expect(ids(await ctx.memories.mind(viewer(w.people.bob), { query: "heron" }))).not.toContain(m.id);
+    expect(ids(await mindView(ctx, viewer(w.people.bob), { query: "heron" }))).not.toContain(m.id);
 
     // Only the latest fifty days are given.
     for (let d = 0; d < 60; d++) {
@@ -190,7 +192,7 @@ describe("mind over HTTP", () => {
          values ($1, $2::timestamptz + make_interval(days => $5), $3, $3, '{}', $4::uuid[], 'test', 'test')`,
         [w.olivia.tenantId, "2026-01-01T12:00:00Z", w.olivia.id, [never.id], d]);
     }
-    const days = (await ctx.memories.mindItem(viewer(w.olivia.id), never.id)).memory.recalled_on;
+    const days = (await mindItem(ctx, viewer(w.olivia.id), never.id)).memory.recalled_on;
     expect(days).toHaveLength(50);
     expect([days[0], days[49]]).toEqual(["2026-01-11", "2026-03-01"]);
   });

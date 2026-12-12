@@ -7,9 +7,10 @@ import { z, ZodError } from "zod";
 import type { Ctx } from "../context.js";
 import { BadRequest, CHANNEL_KINDS, Forbidden, NotFound, type Caller } from "../domain.js";
 import { requireAdmin, type Person } from "../services/accounts.js";
-import { MEDIA_POLICIES, pinFile, retention, setRetention } from "../review/pin.js";
+import { keepInMind, MEDIA_POLICIES, pinFile, retention, setRetention } from "../review/pin.js";
 import type { MediaFile } from "../services/media.js";
-import { ForgetInput, MindOf, Reason, type MindInput } from "../services/memory.js";
+import { ForgetInput, Reason } from "../revise/contracts.js";
+import { MindOf, type MindInput } from "../review/contracts.js";
 import { publishFiles, readFiles } from "../minds/publish.js";
 import type { Media } from "../recall/contracts.js";
 import { verifyLedger } from "../services/ledger.js";
@@ -18,6 +19,11 @@ import { VERSION } from "../version.js";
 import { handleMcp } from "./mcp.js";
 import { consolidate } from "../consolidate/cursor.js";
 import { reflect, reflectionReader } from "../consolidate/replay.js";
+import { deleteAsOwner, forget } from "../revise/forget.js";
+import { promote } from "../revise/approve.js";
+import { mindItem, mindMedia, mindSummary, mindView } from "../review/browse.js";
+import { decisions, exportAll, listForOwner } from "../review/audit.js";
+import { share } from "../review/share.js";
 
 type Env = { Variables: { person: Person | null; caller: Caller } };
 
@@ -224,23 +230,23 @@ export function createApp(ctx: Ctx, ownerSecrets: readonly string[] = []) {
   app.use("/v1/admin/*", authPerson, admin);
   app.get("/v1/admin/memories", async (c) => {
     const page = Page.parse(c.req.query());
-    return c.json(await ctx.memories.listForOwner(me(c).tenantId, { ...page, status: MemoryStatus.parse(c.req.query("status")) }));
+    return c.json(await listForOwner(ctx, me(c).tenantId, { ...page, status: MemoryStatus.parse(c.req.query("status")) }));
   });
   app.post("/v1/admin/memories/:id/promote", async (c) => {
-    await ctx.memories.promote(me(c).tenantId, me(c).id, idParam(c));
+    await promote(ctx, me(c).tenantId, me(c).id, idParam(c));
     return c.body(null, 204);
   });
   app.delete("/v1/admin/memories/:id", async (c) =>
-    c.json(await ctx.memories.deleteAsOwner(me(c).tenantId, me(c).id, idParam(c), Reason.optional().parse(c.req.query("reason")))),
+    c.json(await deleteAsOwner(ctx, me(c).tenantId, me(c).id, idParam(c), Reason.optional().parse(c.req.query("reason")))),
   );
-  app.get("/v1/admin/decisions", async (c) => c.json(await ctx.memories.decisions(me(c).tenantId, Page.parse(c.req.query()).limit)));
+  app.get("/v1/admin/decisions", async (c) => c.json(await decisions(ctx, me(c).tenantId, Page.parse(c.req.query()).limit)));
   app.get("/v1/admin/ledger/verify", async (c) => {
     const broken = await verifyLedger(ctx.db, me(c).tenantId);
     return c.json({ intact: broken === null, first_broken_seq: broken });
   });
   app.get("/v1/admin/export", async (c) => {
     c.header("content-disposition", 'attachment; filename="mordant-export.json"');
-    return c.json({ exported_at: new Date().toISOString(), version: VERSION, memories: await ctx.memories.exportAll(me(c).tenantId) });
+    return c.json({ exported_at: new Date().toISOString(), version: VERSION, memories: await exportAll(ctx, me(c).tenantId) });
   });
 
   // ---- the mind (a person looking at their own memory; agents use recall) ----
@@ -248,23 +254,23 @@ export function createApp(ctx: Ctx, ownerSecrets: readonly string[] = []) {
   app.get("/v1/mind", authPerson, async (c) => {
     const q = c.req.query();
     return c.json(
-      await ctx.memories.mind(me(c), {
+      await mindView(ctx, me(c), {
         ...Page.parse(q), query: q.query, kinds: csv(q.kinds) as MindInput["kinds"], statuses: csv(q.statuses) as MindInput["statuses"],
         agent: q.agent as MindInput["agent"],
       }),
     );
   });
   // ?agent=<id> is that agent's own mind or that shared mind's, ?agent=person what the person wrote directly.
-  app.get("/v1/mind/summary", authPerson, async (c) => c.json(await ctx.memories.mindSummary(me(c), MindOf.optional().parse(c.req.query("agent")))));
-  app.get("/v1/mind/:id", authPerson, async (c) => c.json(await ctx.memories.mindItem(me(c), idParam(c))));
+  app.get("/v1/mind/summary", authPerson, async (c) => c.json(await mindSummary(ctx, me(c), MindOf.optional().parse(c.req.query("agent")))));
+  app.get("/v1/mind/:id", authPerson, async (c) => c.json(await mindItem(ctx, me(c), idParam(c))));
   // A person keeps one of their own facts in mind: it then stands in the priming agents read before each turn.
-  app.put("/v1/mind/:id/kept-in-mind", authPerson, async (c) => c.json(await ctx.memories.keepInMind(me(c), idParam(c), true)));
-  app.delete("/v1/mind/:id/kept-in-mind", authPerson, async (c) => c.json(await ctx.memories.keepInMind(me(c), idParam(c), false)));
+  app.put("/v1/mind/:id/kept-in-mind", authPerson, async (c) => c.json(await keepInMind(ctx, me(c), idParam(c), true)));
+  app.delete("/v1/mind/:id/kept-in-mind", authPerson, async (c) => c.json(await keepInMind(ctx, me(c), idParam(c), false)));
   // The owner shares one memory with one agent, or takes it back. Anyone else is told it is not found.
-  app.put("/v1/mind/:id/shares/:agent", authPerson, async (c) => c.json(await ctx.memories.share(me(c), idParam(c), idParam(c, "agent"), true)));
-  app.delete("/v1/mind/:id/shares/:agent", authPerson, async (c) => c.json(await ctx.memories.share(me(c), idParam(c), idParam(c, "agent"), false)));
+  app.put("/v1/mind/:id/shares/:agent", authPerson, async (c) => c.json(await share(ctx, me(c), idParam(c), idParam(c, "agent"), true)));
+  app.delete("/v1/mind/:id/shares/:agent", authPerson, async (c) => c.json(await share(ctx, me(c), idParam(c), idParam(c, "agent"), false)));
   app.get("/v1/mind/:id/traces/:trace/file", authPerson, async (c) =>
-    fileResponse(c, await ctx.memories.mindMedia(me(c), idParam(c), idParam(c, "trace"))));
+    fileResponse(c, await mindMedia(ctx, me(c), idParam(c), idParam(c, "trace"))));
   // Keep a file, or stop keeping it. Only the memory's owner may; anyone else is told it is not found.
   app.put("/v1/mind/:id/traces/:trace/pin", authPerson, async (c) => {
     const b = z.object({ pinned: z.boolean() }).parse(await c.req.json());
@@ -309,7 +315,7 @@ export function createApp(ctx: Ctx, ownerSecrets: readonly string[] = []) {
   // What an agent reads before each model turn: standing, cued and recent memory for everyone who reads the channel.
   app.post("/v1/prime", authAny, async (c) => c.json(await ctx.memories.prime(c.get("caller"), await c.req.json())));
   app.delete("/v1/memories/:id", authAny, async (c) =>
-    c.json(await ctx.memories.forget(c.get("caller"), { id: idParam(c), ...ForgetInput.pick({ channel_id: true, reason: true }).parse(c.req.query()) })),
+    c.json(await forget(ctx, c.get("caller"), { id: idParam(c), ...ForgetInput.pick({ channel_id: true, reason: true }).parse(c.req.query()) })),
   );
 
   // ---- MCP ----

@@ -1,14 +1,14 @@
 import { z } from "zod";
 import { admitted, anyWord, type Admitted, type AdmittedId, type Select } from "../access/admitted.js";
 import { audienceFor } from "../access/audience.js";
-import { channelFor, requireAction, type Channel, type ChannelReader, type OwnerReader, type Viewer } from "../access/channel.js";
+import { channelFor, requireAction, type Channel, type ChannelReader } from "../access/channel.js";
 import { logDecision, POLICY_VERSION, writeDecision } from "../access/decisions.js";
 import type { Db, Queryable } from "../db/index.js";
 import {
-  BadRequest, Forbidden, MEMORY_KINDS, SourceRef, NotFound, SELF_KINDS, SKILL_KINDS, WORLD_KINDS,
+  BadRequest, Forbidden, SourceRef, NotFound, SELF_KINDS, SKILL_KINDS, WORLD_KINDS,
   classificationRank, isSelfKind, landsAsCandidate, trustFor, type Caller, type Classification, type MemoryKind,
 } from "../domain.js";
-import { ChannelId, CUE_DIMENSIONS, RememberInput, type Cue, type Trace } from "../encode/contracts.js";
+import { RememberInput } from "../encode/contracts.js";
 import { Priming, PrimeInput, type PrimingItem } from "../prime/contracts.js";
 import { fillBudget, itemOf, primingRefs, renderPrimingLayer, type Candidate } from "../prime/render.js";
 import {
@@ -23,16 +23,8 @@ import { memoryMediaStore, plainMime, plainName, takes, type MediaFile, type Med
 import { looksLikeSecret } from "./secrets.js";
 import { audienceCovers, holdsRoleOf } from "./roles.js";
 import { SkillDescription, skillMd, skillOf, type Skill } from "./skill.js";
-
-/** Free-text reasons end up in the ledger: bounded, with control characters removed. */
-export const Reason = z.string().max(500).transform((s) => s.replace(/[\u0000-\u001f\u007f]/g, " "));
-
-export const ForgetInput = z.object({
-  id: z.string().uuid(),
-  channel_id: ChannelId,
-  reason: Reason.optional(),
-});
-export type ForgetInput = z.input<typeof ForgetInput>;
+import { tracesOf, cuesOf, associationsOf, fileOf } from "../recall/expand.js";
+import { retireSkillsNamed, supersede } from "../revise/supersede.js";
 
 /** Most rows one selection reads. A layer's budget is far smaller, so it never binds before the budget does. */
 const PRIMING_FETCH = 200;
@@ -51,69 +43,6 @@ function takeTurns<T>(lists: T[][]): T[] {
   for (let i = 0; i < Math.max(0, ...lists.map((l) => l.length)); i++) for (const l of lists) if (i < l.length) out.push(l[i]!);
   return out;
 }
-
-export const MEMORY_STATUSES = ["candidate", "active", "archived"] as const;
-
-/** One mind, for the mind view: an agent's id, a shared mind's id, or "person" for the signed-in person's own. */
-export const MindOf = z.union([z.literal("person"), z.string().uuid()]);
-export type MindOf = z.infer<typeof MindOf>;
-
-export const MindInput = z.object({
-  query: z.string().max(1_000).default(""),
-  agent: MindOf.optional(),
-  kinds: z.array(z.enum(MEMORY_KINDS)).optional(),
-  statuses: z.array(z.enum(MEMORY_STATUSES)).optional(),
-  limit: z.number().int().min(1).max(500).default(50),
-  offset: z.number().int().min(0).default(0),
-});
-export type MindInput = z.input<typeof MindInput>;
-
-export type MindMemory = {
-  id: string;
-  kind: string;
-  status: string;
-  content: string;
-  payload: Record<string, unknown>;
-  classification: string;
-  source_type: string;
-  source_trust: string;
-  source_refs: unknown[];
-  recorded_at: string;
-  valid_from: string | null;
-  valid_to: string | null;
-  superseded_by: string | null;
-  derived_from: string[];
-  subject_ids: string[];
-  salience: number;
-  /** Set on a skill: the name of its file. */
-  skill_name: string | null;
-  /** When the person asked to keep this fact in mind, if they did. */
-  kept_in_mind_at: string | null;
-  owner_id: string;
-  agent_id: string | null;
-  writer_id: string;
-  /** The shared mind it is in, or null for its writer's own. */
-  mind_id: string | null;
-  confidence: number | null;
-  recall_count: number;
-  last_recalled_at: string | null;
-  /** The days (UTC, oldest first, the latest 50) on which the memory was handed to an agent: by recall, as what another memory brought to mind, or as a file. */
-  recalled_on: string[];
-  audience_kind: string;
-  audience_member_ids: string[] | null;
-};
-
-/** How many recall days the mind view gives for one memory: the latest ones. */
-export const RECALL_DAYS = 50;
-
-const MIND_COLUMNS = `m.id, m.kind, m.status, m.content_text as content, m.payload, m.classification,
-  m.source_type, m.source_trust, m.source_refs, m.recorded_at, m.valid_from, m.valid_to, m.superseded_by,
-  m.derived_from, m.subject_ids, m.salience, m.skill_name, m.kept_in_mind_at, m.owner_id, m.agent_id, m.writer_id, m.mind_id, m.confidence, m.recall_count, m.last_recalled_at,
-  a.kind as audience_kind,
-  (select array_agg(am.principal_id) from audience_member am where am.audience_id = m.audience_id) as audience_member_ids,
-  (select coalesce(array_agg(to_char(d, 'YYYY-MM-DD') order by d), '{}') from (
-     select distinct (ad.at at time zone 'UTC')::date as d from access_decision ad
-     where ad.tenant_id = m.tenant_id and ad.admitted_ids @> array[m.id] order by d desc limit ${RECALL_DAYS}) days) as recalled_on`;
 
 /** Where a new memory goes. A null audience is the channel's own. */
 type Placement = { mindId: string | null; agentId: string | null; audienceId: string | null };
@@ -317,7 +246,7 @@ export class Memories {
       });
       // After the remember event, so the new memory's own ledger starts with it. A candidate replaces nothing until its owner promotes it.
       if (supersedes && status === "active") await supersede(q, caller.tenantId, caller.actorId, supersedes, m!.id);
-      if (input.skill && status === "active") await this.retireSkillsNamed(q, caller.tenantId, caller.actorId, m!.id);
+      if (input.skill && status === "active") await retireSkillsNamed(q, caller.tenantId, caller.actorId, m!.id);
       return { id: m!.id, status, kind: input.kind, classification: label, audience_id: audienceId, recorded_at: m!.recorded_at, trace_ids: traces.map((t) => t.id) };
     }).catch(async (err) => {
       // The rows were rolled back, so no trace names these bytes. Take them out again.
@@ -363,43 +292,8 @@ export class Memories {
     return { mindId: m.id, agentId: caller.agentId, audienceId: m.audience_id };
   }
 
-  /**
-   * The traces of memories that have already passed a visibility check. A trace is never read on its own:
-   * `memoryIds` must come from admitted() or from the mind view's own check, in the same call.
-   * The content is left out unless the exact form was asked for.
-   */
-  private async tracesOf(q: Queryable, tenantId: string, memoryIds: readonly AdmittedId[], withContent: boolean): Promise<Trace[]> {
-    if (!memoryIds.length) return [];
-    return q.query<Trace>(
-      `select id, memory_id, modality, fidelity, origin, locator, media, derived_by, captured_at, recorded_at, pinned, faded_at
-              ${withContent ? ", content_text as content" : ""}
-       from memory_trace where tenant_id = $1 and memory_id = any($2::uuid[]) order by memory_id, position`,
-      [tenantId, memoryIds],
-    );
-  }
-
   /** The cues of memories that have already passed a visibility check. Like a trace, a cue is never read on its own. */
-  private async cuesOf(q: Queryable, tenantId: string, memoryIds: readonly AdmittedId[]): Promise<Cue[]> {
-    if (!memoryIds.length) return [];
-    return q.query<Cue>(
-      `select memory_id, dimension, value, origin from memory_cue
-       where tenant_id = $1 and memory_id = any($2::uuid[])
-       order by memory_id, array_position($3::text[], dimension), lower(value)`,
-      [tenantId, memoryIds, CUE_DIMENSIONS],
-    );
-  }
-
   /** The other ends of associations, both ways, as pairs. Callers must check each end before showing it. */
-  private async associationsOf(q: Queryable, tenantId: string, memoryIds: readonly AdmittedId[]): Promise<{ memory_id: string; other_id: string }[]> {
-    if (!memoryIds.length) return [];
-    return q.query<{ memory_id: string; other_id: string }>(
-      `select from_id as memory_id, to_id as other_id from memory_association where tenant_id = $1 and from_id = any($2::uuid[])
-       union
-       select to_id, from_id from memory_association where tenant_id = $1 and to_id = any($2::uuid[])`,
-      [tenantId, memoryIds],
-    );
-  }
-
   async recall(caller: Caller, raw: RecallInput) {
     requireAction(caller, "recall");
     const input = RecallInput.parse(raw);
@@ -408,12 +302,12 @@ export class Memories {
       const reader: ChannelReader = { via: "channel", caller, channel };
       const items = await admitted(q, reader, { query: input.query, kinds: input.kinds ?? WORLD_KINDS, limit: input.limit, cue: input.cue });
       const ids = items.map((i) => i.id);
-      const traces = await this.tracesOf(q, caller.tenantId, ids, input.verbatim);
+      const traces = await tracesOf(q, caller.tenantId, ids, input.verbatim);
       for (const i of items) i.traces = traces.filter((t) => t.memory_id === i.id);
-      const cues = await this.cuesOf(q, caller.tenantId, ids);
+      const cues = await cuesOf(q, caller.tenantId, ids);
       for (const i of items) i.cues = cues.filter((c) => c.memory_id === i.id).map(({ dimension, value, origin }) => ({ dimension, value, origin }));
       // An association is shown only when its other end passes the same check, for these viewers, now.
-      const pairs = await this.associationsOf(q, caller.tenantId, ids);
+      const pairs = await associationsOf(q, caller.tenantId, ids);
       const others = [...new Set(pairs.map((p) => p.other_id))];
       const reachable = others.length
         ? await admitted(q, reader, { ids: others, limit: others.length, query: "", kinds: WORLD_KINDS })
@@ -432,14 +326,6 @@ export class Memories {
   }
 
   /** The row of one file trace of one memory. The caller has already shown that the memory may be seen. */
-  private async fileOf(q: Queryable, tenantId: string, memoryId: AdmittedId, traceId: string): Promise<Media> {
-    const [t] = await q.query<{ media: MediaInfo | null }>(
-      "select media from memory_trace where tenant_id = $1 and memory_id = $2 and id = $3", [tenantId, memoryId, traceId]);
-    const data = t?.media ? await this.store.get(tenantId, traceId) : null;
-    if (!t?.media || !data) throw new NotFound();
-    return { ...t.media, data };
-  }
-
   /**
    * The file of a trace, for an agent. It passes the same check as recall, for the same viewers, and is
    * written down like any read. A trace is never fetched by its id alone.
@@ -454,7 +340,7 @@ export class Memories {
       const reader: ChannelReader = { via: "channel", caller, channel };
       const items = await admitted(q, reader, { query: "", ids: [input.memory_id], kinds: WORLD_KINDS, limit: 1 });
       if (!items.length) throw new NotFound();
-      const file = await this.fileOf(q, caller.tenantId, items[0]!.id, input.trace_id);
+      const file = await fileOf({ media: this.store }, q, caller.tenantId, items[0]!.id, input.trace_id);
       await opened(q, { tenantId: caller.tenantId, memoryId: input.memory_id, traceId: input.trace_id, actorId: caller.actorId });
       await logDecision(q, reader, "(file)", items, { trace_id: input.trace_id, sha256: file.sha256 });
       return file;
@@ -462,16 +348,6 @@ export class Memories {
   }
 
   /** The file of a trace, for a person looking at their own mind. */
-  async mindMedia(person: Viewer, memoryId: string, traceId: string): Promise<Media> {
-    return this.db.tx(async (q) => {
-      const [seen] = await admitted(q, { via: "owner", person }, { ids: [memoryId] });
-      if (!seen) throw new NotFound();
-      const file = await this.fileOf(q, person.tenantId, seen.id, traceId);
-      await opened(q, { tenantId: person.tenantId, memoryId, traceId, actorId: person.id });
-      return file;
-    });
-  }
-
   /**
    * Who this agent is in this channel: its approved traits, how it works with these people, and its story.
    * It passes the same recall rule as everything else, so a self formed with one audience stays with it.
@@ -544,7 +420,7 @@ export class Memories {
       const search = input.event.text.slice(0, PRIMING_SEARCH);
       const hits = await read({ query: search, kinds: WORLD_KINDS, matchOnly: true, limit: 30 });
       const about = subjectIds.length ? await read({ query: "", kinds: WORLD_KINDS, subjectIds, limit: 30 }) : [];
-      const pairs = await this.associationsOf(q, caller.tenantId, hits.slice(0, 5).map((h) => h.id));
+      const pairs = await associationsOf(q, caller.tenantId, hits.slice(0, 5).map((h) => h.id));
       const others = [...new Set(pairs.map((p) => p.other_id))];
       const tied = others.length ? await read({ query: "", kinds: WORLD_KINDS, ids: others, limit: others.length }) : [];
       const [best] = await read({ query: search, kinds: SKILL_KINDS, matchOnly: true, limit: 1 });
@@ -670,7 +546,7 @@ export class Memories {
       const items = await admitted(q, reader, { query: "", kinds: SKILL_KINDS, skillName: input.name, limit: 1 });
       const [skill] = await this.skillsOf(q, caller.tenantId, items);
       if (!skill) throw new NotFound();
-      items[0]!.traces = await this.tracesOf(q, caller.tenantId, [items[0]!.id], true);
+      items[0]!.traces = await tracesOf(q, caller.tenantId, [items[0]!.id], true);
       await q.query("update memory_record set recall_count = recall_count + 1, last_recalled_at = now() where id = $1", [skill.id]);
       await logDecision(q, reader, `(skill ${input.name})`, items);
       const { file, ...entry } = skill;
@@ -678,314 +554,12 @@ export class Memories {
     });
   }
 
-  /**
-   * Tombstones a memory the caller can see in this channel, then everything derived from it.
-   * Missing and forbidden both answer "not found".
-   */
-  async forget(caller: Caller, raw: ForgetInput) {
-    requireAction(caller, "forget");
-    const parsed = ForgetInput.safeParse(raw);
-    if (!parsed.success) throw new NotFound();
-    const input = parsed.data;
-    return this.db.tx(async (q) => {
-      const channel = await channelFor(q, caller, input.channel_id);
-      const reader: ChannelReader = { via: "channel", caller, channel };
-      const [hit] = await admitted(q, reader, { query: "", ids: [input.id], limit: 1 });
-      if (!hit) throw new NotFound();
-      await this.requireOwner(q, caller.personId, input.id);
-      const [fromFiles] = await q.query("select 1 from memory_record m join shared_mind sm on sm.id = m.mind_id where m.id = $1 and sm.read_only", [input.id]);
-      if (fromFiles && caller.agentId) throw new Forbidden("an agent changes nothing in a mind read from a repository's files");
-      return this.tombstone(q, caller.tenantId, caller.actorId, input.id, input.reason);
-    });
-  }
-
   /** Seeing a memory doesn't make it yours. Changing or deleting it does need that. */
-  private async requireOwner(q: Queryable, personId: string, id: string) {
-    const [m] = await q.query<{ owner_id: string }>("select owner_id from memory_record where id = $1", [id]);
-    if (m?.owner_id !== personId) throw new Forbidden("only the memory's owner can change or forget it");
-  }
-
-  private async tombstone(q: Queryable, tenantId: string, actorId: string, id: string, reason?: string) {
-    const removed: string[] = [];
-    let frontier = [id];
-    while (frontier.length) {
-      const rows = await q.query<{ id: string }>(
-        // Erase the content and everything that describes it. Follow lineage both ways:
-        // memories derived from it, and older versions it superseded.
-        `update memory_record set status = 'tombstoned', content_text = '', payload = '{}',
-                source_refs = '[]', subject_ids = '{}', skill_name = null, kept_in_mind_at = null
-         where tenant_id = $1 and status <> 'tombstoned'
-           and (id = any($2::uuid[]) or derived_from && $2::uuid[] or superseded_by = any($2::uuid[]))
-         returning id`,
-        [tenantId, frontier],
-      );
-      frontier = rows.map((r) => r.id);
-      // Forgetting erases every form of the memory, not only its gist.
-      if (frontier.length) {
-        const gone = await q.query<{ id: string; held: boolean }>(
-          "delete from memory_trace where tenant_id = $1 and memory_id = any($2::uuid[]) returning id, media is not null as held", [tenantId, frontier]);
-        // The bytes go before the change is final. If it then fails, the trace says it held a file that is gone, which is true.
-        for (const t of gone) if (t.held) await this.store.remove(tenantId, t.id);
-      }
-      if (frontier.length) await q.query("delete from memory_cue where tenant_id = $1 and memory_id = any($2::uuid[])", [tenantId, frontier]);
-      if (frontier.length) await q.query("delete from memory_association where tenant_id = $1 and (from_id = any($2::uuid[]) or to_id = any($2::uuid[]))", [tenantId, frontier]);
-      for (const r of frontier) {
-        removed.push(r);
-        await appendEvent(q, { tenantId, actorId, op: r === id ? "forget" : "cascade_forget", recordId: r, detail: { reason: reason ?? null, root: id } });
-      }
-    }
-    return { forgotten: removed };
-  }
-
-  /**
-   * The mind view: every memory one person may see for themselves, in any state.
-   * Superseded, faded and candidate memories are all here. Nothing is hidden.
-   * The viewer is the signed-in person alone, so the check is the recall rule with one viewer:
-   * they were in the audience, and they can still read every source.
-   */
-  async mind(person: Viewer, raw: MindInput = {}): Promise<MindMemory[]> {
-    const input = MindInput.parse(raw);
-    const seen = await admitted(this.db, { via: "owner", person }, {
-      query: input.query, kinds: input.kinds, statuses: input.statuses, mind: input.agent, limit: input.limit, offset: input.offset,
-    });
-    const rows = new Map((await this.mindRows(this.db, person.tenantId, seen.map((s) => s.id))).map((r) => [r.id, r]));
-    return seen.flatMap((s) => rows.get(s.id) ?? []);
-  }
-
   /** How many memories the person may see, by kind and state, of every mind or of one. The map of the mind. */
-  async mindSummary(person: Viewer, agent?: MindOf) {
-    const counts = new Map<string, { kind: string; status: string; n: number }>();
-    for (const { kind, status } of await admitted(this.db, { via: "owner", person }, { mind: agent })) {
-      const row = counts.get(`${kind}/${status}`) ?? { kind, status, n: 0 };
-      row.n++;
-      counts.set(`${kind}/${status}`, row);
-    }
-    return [...counts.values()].sort((a, b) => (a.kind === b.kind ? (a.status < b.status ? -1 : 1) : a.kind < b.kind ? -1 : 1));
-  }
-
   /** The mind view's rows for memories `admitted()` named, oldest first. */
-  private async mindRows(q: Queryable, tenantId: string, ids: readonly AdmittedId[]): Promise<MindMemory[]> {
-    if (!ids.length) return [];
-    return q.query<MindMemory>(
-      `select ${MIND_COLUMNS} from memory_record m join audience a on a.id = m.audience_id
-       where m.tenant_id = $1 and m.id = any($2::uuid[])
-       order by m.recorded_at`,
-      [tenantId, ids],
-    );
-  }
-
-  /**
-   * One memory with its whole story: the versions before and after it, what it was built from,
-   * what was built from it, and every ledger event that touched it.
-   * Missing and not-visible both answer "not found".
-   */
-  async mindItem(person: Viewer, id: string) {
-    const reader: OwnerReader = { via: "owner", person };
-    // A version, a parent or a child that was erased is listed too, with its content blank: the person sees that it existed.
-    const visible = async (ids: string[]) => this.mindRows(this.db, person.tenantId, await admitted(this.db, reader, { ids, erased: true }).then((r) => r.map((x) => x.id)));
-    const [seen] = await admitted(this.db, reader, { ids: [id] });
-    if (!seen) throw new NotFound();
-    const [memory] = await this.mindRows(this.db, person.tenantId, [seen.id]);
-    if (!memory) throw new NotFound();
-
-    // Every version in this memory's chain, older and newer, through superseded_by.
-    const chain = await this.db.query<{ id: string }>(
-      `with recursive chain as (
-         select id, superseded_by from memory_record where tenant_id = $1 and id = $2
-         union
-         select r.id, r.superseded_by from memory_record r join chain c
-           on r.tenant_id = $1 and (r.superseded_by = c.id or r.id = c.superseded_by)
-       ) select id from chain`,
-      [person.tenantId, id],
-    );
-    const derived = await this.db.query<{ id: string }>(
-      "select id from memory_record where tenant_id = $1 and derived_from && array[$2]::uuid[]",
-      [person.tenantId, id],
-    );
-    const linked = await this.associationsOf(this.db, person.tenantId, [seen.id]);
-    const [versions, derivedFrom, derivedInto, associated, events, traces, cues, sharedWith] = await Promise.all([
-      visible(chain.map((r) => r.id)),
-      visible(memory.derived_from),
-      visible(derived.map((r) => r.id)),
-      visible(linked.map((l) => l.other_id)),
-      this.db.query<{ seq: string; at: string; actor_id: string | null; op: string; detail: unknown }>(
-        "select seq, at, actor_id, op, detail from event_log where tenant_id = $1 and record_id = $2 order by seq",
-        [person.tenantId, id],
-      ),
-      // The memory passed the person's own check above. Nothing is hidden from them, so the content comes too.
-      this.tracesOf(this.db, person.tenantId, [seen.id], true),
-      this.cuesOf(this.db, person.tenantId, [seen.id]),
-      this.db.query<{ agent_id: string; shared_by: string; shared_at: string }>(
-        "select agent_id, shared_by, shared_at from mind_share where tenant_id = $1 and memory_id = $2 order by shared_at, agent_id",
-        [person.tenantId, id],
-      ),
-    ]);
-    return {
-      memory, traces, cues: cues.map(({ dimension, value, origin }) => ({ dimension, value, origin })), versions, derived_from: derivedFrom, derived_into: derivedInto,
-      associated: associated.filter((a) => a.status !== "tombstoned"), events, shared_with: sharedWith,
-    };
-  }
-
-  /**
-   * A person keeps one of their own facts in mind, or lets it go. A fact kept in mind stands in every priming an agent
-   * reads where the person's recall check admits it. The mark is not a way to show anything to anyone: only the
-   * person who owns the fact can set it, and only while they can see it themselves. Setting it twice changes nothing.
-   */
-  async keepInMind(person: Viewer, id: string, on: boolean) {
-    return this.db.tx(async (q) => {
-      const [seen] = await admitted(q, { via: "owner", person }, { ids: [id] });
-      if (!seen) throw new NotFound();
-      const [m] = await this.mindRows(q, person.tenantId, [seen.id]);
-      if (!m) throw new NotFound();
-      await this.requireOwner(q, person.id, id);
-      // Letting go is always allowed, so a mark can never be stuck on a fact that is no longer current.
-      if (on && (m.kind !== "fact" || m.status !== "active")) throw new BadRequest("only an active fact can be kept in mind");
-      if ((m.kept_in_mind_at !== null) === on) return { id, kept_in_mind_at: m.kept_in_mind_at };
-      const [row] = await q.query<{ kept_in_mind_at: string | null }>(
-        `update memory_record set kept_in_mind_at = ${on ? "now()" : "null"} where id = $1 and tenant_id = $2 returning kept_in_mind_at`,
-        [id, person.tenantId],
-      );
-      await appendEvent(q, { tenantId: person.tenantId, actorId: person.id, op: on ? "keep_in_mind" : "release_from_mind", recordId: id });
-      return { id, kept_in_mind_at: row!.kept_in_mind_at };
-    });
-  }
-
-  /**
-   * The owner shares one of their memories with one agent, or takes the share back. The agent then reads that memory
-   * as if its grant named the mind that wrote it. The share widens nothing else: the recall check still decides who
-   * sees the answer. Sharing needs the owner to see the memory now. Taking it back needs only that they own it, so a
-   * share never gets stuck. Setting it twice changes nothing and writes nothing.
-   */
-  async share(person: Viewer, id: string, agentId: string, on: boolean) {
-    return this.db.tx(async (q) => {
-      const [m] = await q.query<{ owner_id: string }>("select owner_id from memory_record where tenant_id = $1 and id = $2 and status <> 'tombstoned'", [person.tenantId, id]);
-      const seen = on ? (await admitted(q, { via: "owner", person }, { ids: [id] })).length > 0 : true;
-      // Someone else's memory, one the owner can no longer see, and one that does not exist all look the same.
-      if (!m || m.owner_id !== person.id || !seen) throw new NotFound();
-      const [agent] = await q.query("select 1 from principal where id = $1 and tenant_id = $2 and kind = 'agent'", [agentId, person.tenantId]);
-      if (!agent) throw new NotFound();
-      const changed = on
-        ? await q.query<{ shared_at: string }>(
-          `insert into mind_share (tenant_id, memory_id, agent_id, shared_by) values ($1, $2, $3, $4)
-           on conflict (memory_id, agent_id) do nothing returning shared_at`,
-          [person.tenantId, id, agentId, person.id])
-        : await q.query("delete from mind_share where tenant_id = $1 and memory_id = $2 and agent_id = $3 returning agent_id", [person.tenantId, id, agentId]);
-      if (changed.length) {
-        await appendEvent(q, { tenantId: person.tenantId, actorId: person.id, op: on ? "mind_share" : "mind_unshare", recordId: id, detail: { agent_id: agentId } });
-      }
-      return { memory_id: id, agent_id: agentId, shared: on };
-    });
-  }
-
   /** Owner review: every memory in the account, including candidates waiting for promotion. */
-  async listForOwner(tenantId: string, opts: { status?: string; limit?: number; offset?: number }) {
-    return this.db.query(
-      `select m.id, m.kind, m.status, m.content_text as content, m.classification, m.source_type, m.source_trust,
-              m.recorded_at, m.valid_to, m.agent_id, m.owner_id, m.audience_id, m.source_refs, m.recall_count,
-              a.kind as audience_kind,
-              (select array_agg(am.principal_id) from audience_member am where am.audience_id = m.audience_id) as audience_member_ids
-       from memory_record m join audience a on a.id = m.audience_id
-       where m.tenant_id = $1 and ($2::text is null or m.status = $2) and m.status <> 'tombstoned'
-       order by m.recorded_at desc limit $3 offset $4`,
-      [tenantId, opts.status ?? null, opts.limit ?? 50, opts.offset ?? 0],
-    );
-  }
-
   /** A person holds one skill of a name per audience. A newer one takes the place of the older, which stays as history. */
-  private async retireSkillsNamed(q: Queryable, tenantId: string, actorId: string, id: string) {
-    const older = await q.query<{ id: string }>(
-      `select o.id from memory_record o join memory_record n on n.id = $2
-       where o.tenant_id = $1 and o.kind = 'skill' and o.status = 'active' and o.id <> n.id
-         and o.audience_id = n.audience_id and o.owner_id = n.owner_id and o.skill_name = n.skill_name`,
-      [tenantId, id],
-    );
-    for (const o of older) await supersede(q, tenantId, actorId, o.id, id);
-  }
-
   /** Owner promotes a candidate (an untrusted write, or a change to an agent's self). It replaces the memory it named only now. */
-  async promote(tenantId: string, actorId: string, id: string) {
-    await this.db.tx(async (q) => {
-      const [m] = await q.query<{ supersedes: string | null; kind: MemoryKind; agent_id: string | null; audience_id: string }>(
-        `update memory_record m set status = 'active', supersedes = null from memory_record old
-         where old.id = m.id and m.id = $1 and m.tenant_id = $2 and m.status = 'candidate'
-         returning old.supersedes, m.kind, m.agent_id, m.audience_id`,
-        [id, tenantId],
-      );
-      if (!m) throw new NotFound();
-      await appendEvent(q, { tenantId, actorId, op: "promote", recordId: id });
-      if (m.supersedes) await supersede(q, tenantId, actorId, m.supersedes, id);
-      if (m.kind === "narrative") {
-        // An agent has one story per audience. The new one takes the place of the old.
-        const older = await q.query<{ id: string }>(
-          `select id from memory_record where tenant_id = $1 and kind = 'narrative' and status = 'active'
-             and agent_id = $2 and audience_id = $3 and id <> $4`,
-          [tenantId, m.agent_id, m.audience_id, id],
-        );
-        for (const o of older) await supersede(q, tenantId, actorId, o.id, id);
-      }
-      if (m.kind === "skill") await this.retireSkillsNamed(q, tenantId, actorId, id);
-    });
-  }
-
   /** Owner deletes any memory in the account, with cascade. */
-  async deleteAsOwner(tenantId: string, actorId: string, id: string, reason?: string) {
-    return this.db.tx(async (q) => {
-      const [m] = await q.query("select 1 from memory_record where id = $1 and tenant_id = $2 and status <> 'tombstoned'", [id, tenantId]);
-      if (!m) throw new NotFound();
-      return this.tombstone(q, tenantId, actorId, id, reason);
-    });
-  }
-
-  async decisions(tenantId: string, limit = 50) {
-    return this.db.query(
-      `select id, at, grant_id, subject_id, actor_id, channel_id, viewer_ids, query, admitted_ids, policy_version, context_hash
-       from access_decision where tenant_id = $1 order by at desc limit $2`,
-      [tenantId, limit],
-    );
-  }
-
   /** Full export of an account's live memories, for portability. No lock-in. */
-  async exportAll(tenantId: string) {
-    return this.db.query(
-      `select m.id, m.kind, m.status, m.content_text as content, m.payload, m.owner_id, m.agent_id, m.writer_id,
-              m.valid_from, m.valid_to, m.recorded_at, m.superseded_by, m.source_type, m.source_trust,
-              m.subject_ids, m.source_refs, m.classification, m.confidence, m.derived_from, m.skill_name, m.kept_in_mind_at, m.mind_id,
-              (select array_agg(am.principal_id) from audience_member am where am.audience_id = m.audience_id) as audience_member_ids,
-              coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'modality', t.modality, 'fidelity', t.fidelity, 'origin', t.origin,
-                  'content', t.content_text, 'media', t.media, 'consent_ref', t.consent_ref, 'locator', t.locator, 'derived_by', t.derived_by, 'captured_at', t.captured_at, 'pinned', t.pinned, 'faded_at', t.faded_at) order by t.position)
-                from memory_trace t where t.memory_id = m.id), '[]'::jsonb) as traces,
-              coalesce((select jsonb_agg(jsonb_build_object('dimension', c.dimension, 'value', c.value, 'origin', c.origin) order by c.dimension, lower(c.value))
-                from memory_cue c where c.memory_id = m.id), '[]'::jsonb) as cues,
-              coalesce((select array_agg(x.to_id) from memory_association x where x.from_id = m.id), '{}') as associated_with
-       from memory_record m where tenant_id = $1 and status <> 'tombstoned' order by recorded_at`,
-      [tenantId],
-    );
-  }
-}
-
-/** Archives a current memory in favour of its replacement. Does nothing, and says so, if it was already replaced or deleted. */
-export async function supersede(q: Queryable, tenantId: string, actorId: string, oldId: string, newId: string): Promise<boolean> {
-  const rows = await q.query(
-    `update memory_record set superseded_by = $1, status = 'archived', valid_to = coalesce(valid_to, now())
-     where id = $2 and tenant_id = $3 and superseded_by is null and status not in ('archived', 'tombstoned')
-     returning id`,
-    [newId, oldId, tenantId],
-  );
-  if (!rows.length) return false;
-  await appendEvent(q, { tenantId, actorId, op: "supersede", recordId: oldId, detail: { by: newId } });
-  // A fact its owner keeps in mind passes the mark to the owner's active fact that replaces it, so the fix does not undo the keeping.
-  const moved = await q.query(
-    `with released as (
-       update memory_record o set kept_in_mind_at = null from memory_record n
-       where o.id = $1 and n.id = $2 and o.tenant_id = $3 and n.tenant_id = $3 and o.kept_in_mind_at is not null
-         and n.owner_id = o.owner_id and n.kind = 'fact' and n.status = 'active'
-       returning o.id)
-     update memory_record set kept_in_mind_at = now() where id = $2 and tenant_id = $3 and exists (select 1 from released) returning id`,
-    [oldId, newId, tenantId],
-  );
-  if (moved.length) {
-    await appendEvent(q, { tenantId, actorId, op: "release_from_mind", recordId: oldId, detail: { moved_to: newId } });
-    await appendEvent(q, { tenantId, actorId, op: "keep_in_mind", recordId: newId, detail: { moved_from: oldId } });
-  }
-  return true;
 }

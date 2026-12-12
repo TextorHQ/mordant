@@ -8,6 +8,7 @@ import { ThinkerFailed, type Idea, type Replay, type Thinker } from "../src/serv
 import { testContext, world } from "./helpers.js";
 import { consolidate } from "../src/consolidate/cursor.js";
 import { reflect, reflectionReader } from "../src/consolidate/replay.js";
+import { mindItem } from "../src/review/browse.js";
 
 /** A thinker that answers from a script and keeps what it was shown. No model is called in tests. */
 class Scripted implements Thinker {
@@ -53,10 +54,10 @@ describe("reflection: a ramble becomes several linked memories", () => {
       ["intent", "Ask Dana for honey as a prize for the June fair.", [bees.id]],
       ["fact", "The fair is in June.", []],
     ]);
-    const page = await ctx.memories.mindItem(mind(), r.id);
+    const page = await mindItem(ctx, mind(), r.id);
     expect(page.memory.content).toContain("Walked past the allotment today.");
     expect(page.derived_into.map((m) => m.content).sort()).toEqual(["Ask Dana for honey as a prize for the June fair.", "The fair is in June."]);
-    const idea = await ctx.memories.mindItem(mind(), out.ideas[0]!.id);
+    const idea = await mindItem(ctx, mind(), out.ideas[0]!.id);
     expect(idea.memory.source_type).toBe("consolidated");
     expect(idea.memory.payload).toMatchObject({ mode: "reflection", provider: "Test", model: "scripted" });
     expect(idea.associated.map((a) => a.id)).toEqual([bees.id]);

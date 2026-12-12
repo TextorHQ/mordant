@@ -2,6 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Ctx } from "../src/context.js";
 import { BadRequest, Forbidden } from "../src/domain.js";
 import { testContext, world } from "./helpers.js";
+import { mindItem } from "../src/review/browse.js";
+import { promote } from "../src/revise/approve.js";
 
 let ctx: Ctx;
 let w: Awaited<ReturnType<typeof world>>;
@@ -15,7 +17,7 @@ beforeAll(async () => {
 });
 afterAll(() => ctx.db.close());
 
-const approve = (id: string) => ctx.memories.promote(w.olivia.tenantId, w.olivia.id, id);
+const approve = (id: string) => promote(ctx, w.olivia.tenantId, w.olivia.id, id);
 const propose = (kind: "trait" | "adaptation" | "narrative", content: string, channel = w.ch.private) =>
   ctx.memories.remember(w.caller, { channel_id: channel, kind, content, source_type: "inferred" });
 
@@ -41,7 +43,7 @@ describe("an agent's self", () => {
     expect((await ctx.memories.self(w.caller, { channel_id: w.ch.private })).narrative?.id).toBe(first.id);
     await approve(second.id);
     expect((await ctx.memories.self(w.caller, { channel_id: w.ch.private })).narrative?.id).toBe(second.id);
-    const story = await ctx.memories.mindItem({ id: w.olivia.id, tenantId: w.olivia.tenantId }, first.id);
+    const story = await mindItem(ctx, { id: w.olivia.id, tenantId: w.olivia.tenantId }, first.id);
     expect(story.memory).toMatchObject({ status: "archived", superseded_by: second.id });
   });
 

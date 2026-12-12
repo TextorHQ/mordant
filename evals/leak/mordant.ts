@@ -3,6 +3,12 @@ import { BadRequest, Forbidden, NotFound, type Caller } from "../../src/domain.j
 import type { Person } from "../../src/services/accounts.js";
 import { publishFiles } from "../../src/minds/publish.js";
 import { mindKeys, type ItemLook, type Primed, type Change, type MemorySystem, type PersonLook, type Recalled, type View, type World } from "./model.js";
+import { deleteAsOwner } from "../../src/revise/forget.js";
+import { keepInMind } from "../../src/review/pin.js";
+import { mindItem, mindMedia, mindSummary } from "../../src/review/browse.js";
+import { promote } from "../../src/revise/approve.js";
+import { share } from "../../src/review/share.js";
+import { mindView } from "../../src/review/browse.js";
 
 /** Due in three days for every second intent, and three days ago for every fourth. An active promise stays recalled either way. */
 const dueFor = (n: number) => (n % 2 === 0 ? { valid_to: new Date(Date.now() + 3 * 86_400_000).toISOString() }
@@ -125,12 +131,12 @@ export class MordantSystem implements MemorySystem {
       case "access":
         return accounts.setResourceAccess(this.owner, { resourceServer: "drive", resourceId: `resource-${step.resource}`, principalIds: ids(step.readers) });
       case "promote":
-        return memories.promote(this.owner.tenantId, this.owner.id, this.memories[step.memory]!);
+        return promote(this.ctx, this.owner.tenantId, this.owner.id, this.memories[step.memory]!);
       case "share":
-        await memories.share({ id: this.owners[step.memory]!, tenantId: this.owner.tenantId }, this.memories[step.memory]!, this.agents[step.grant]!, step.on);
+        await share(this.ctx, { id: this.owners[step.memory]!, tenantId: this.owner.tenantId }, this.memories[step.memory]!, this.agents[step.grant]!, step.on);
         return;
       case "erase":
-        await memories.deleteAsOwner(this.owner.tenantId, this.owner.id, this.memories[step.memory]!);
+        await deleteAsOwner(this.ctx, this.owner.tenantId, this.owner.id, this.memories[step.memory]!);
         return;
     }
   }
@@ -208,7 +214,6 @@ export class MordantSystem implements MemorySystem {
    * each shared mind would put in a repository. Anything the view refuses counts as not shown.
    */
   async look(person: number, these: number[], unkept: number[]): Promise<PersonLook> {
-    const { memories } = this.ctx;
     const viewer = { id: this.people[person]!, tenantId: this.owner.tenantId };
     const asPerson = { ...viewer, role: "member" as const, displayName: `Person ${person}` };
     const index = (ids: string[]) => ids.map((id) => this.memories.indexOf(id));
@@ -222,7 +227,7 @@ export class MordantSystem implements MemorySystem {
       }
     };
     const ids = async (agent?: string) => {
-      const rows = await memories.mind(viewer, { limit, ...(agent ? { agent } : {}) });
+      const rows = await mindView(this.ctx, viewer, { limit, ...(agent ? { agent } : {}) });
       if (rows.length >= limit) throw new Error("a read hit its limit: the scenario is too large to compare in full");
       return index(rows.map((r) => r.id));
     };
@@ -230,21 +235,21 @@ export class MordantSystem implements MemorySystem {
     const byMind: number[][] = [];
     for (const key of keys) byMind.push(await ids(key));
     const summary: Record<string, number> = {};
-    for (const r of await memories.mindSummary(viewer)) summary[`${r.kind}/${r.status}`] = r.n;
+    for (const r of await mindSummary(this.ctx, viewer)) summary[`${r.kind}/${r.status}`] = r.n;
     const item: Record<number, ItemLook> = {};
     const media: number[] = [];
     for (const i of these) {
-      const page = await attempt(() => memories.mindItem(viewer, this.memories[i]!));
+      const page = await attempt(() => mindItem(this.ctx, viewer, this.memories[i]!));
       if (page) {
         item[i] = {
           versions: index(page.versions.map((v) => v.id)), derivedFrom: index(page.derived_from.map((v) => v.id)),
           derivedInto: index(page.derived_into.map((v) => v.id)), associated: index(page.associated.map((v) => v.id)),
         };
       }
-      if (await attempt(() => memories.mindMedia(viewer, this.memories[i]!, this.files[i]!))) media.push(i);
+      if (await attempt(() => mindMedia(this.ctx, viewer, this.memories[i]!, this.files[i]!))) media.push(i);
     }
     const released: number[] = [];
-    for (const i of unkept) if (await attempt(() => memories.keepInMind(viewer, this.memories[i]!, false))) released.push(i);
+    for (const i of unkept) if (await attempt(() => keepInMind(this.ctx, viewer, this.memories[i]!, false))) released.push(i);
     const published: number[][] = [];
     for (const mind of this.minds) {
       const got = await attempt(() => publishFiles(this.ctx.db, asPerson, mind, { have: [] }));

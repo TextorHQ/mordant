@@ -2,15 +2,15 @@ import type { Queryable } from "../db/index.js";
 import { classificationRank, type MemoryKind } from "../domain.js";
 import type { RecalledMemory } from "../recall/contracts.js";
 import { audienceCovers } from "../services/roles.js";
-import type { Reader } from "./channel.js";
+import type { ChannelReader, OwnerReader, Reader } from "./channel.js";
 
 declare const admittedBrand: unique symbol;
 /** An id that passed admitted() in this transaction. Only this file mints one. */
 export type AdmittedId = string & { readonly [admittedBrand]: true };
 export type Admitted = Omit<RecalledMemory, "id"> & { id: AdmittedId };
 
-// Temporary: R6 deletes this when the mind view reads through admitted().
-export const ownerAdmitted = (id: string) => id as AdmittedId;
+/** What the person's own view needs to know of each memory it may show: the rest is read by id. */
+export type OwnerAdmitted = { id: AdmittedId; kind: MemoryKind; status: string };
 
 /**
  * Turns the text in parameter `n` into a search that matches a memory sharing any of its words.
@@ -42,16 +42,78 @@ export type Select = {
   keptInMind?: boolean;
 };
 
+/** What a person looking at their own mind may select. The mind view shows every kind, classification and mind, in any state but erased. */
+export type OwnerSelect = {
+  query?: string; kinds?: readonly MemoryKind[]; statuses?: readonly string[]; ids?: string[];
+  /** Only memories of one mind: an agent's own, a shared mind's, or "person" for the person's own. */
+  mind?: string;
+  /** Erased memories too. Their content is blank, and the page of a memory lists the versions it was built from and into. */
+  erased?: boolean;
+  /** No limit when left out. */
+  limit?: number; offset?: number;
+};
+
+/**
+ * The one recall policy. A channel reader (an agent, or a person acting in a channel) gets only memories every
+ * viewer of the channel may see. An owner reader (a person alone, in their own mind) gets what they alone may see.
+ * Either way the check is in the query, never after it.
+ */
+export function admitted(q: Queryable, reader: ChannelReader, opts: Select): Promise<Admitted[]>;
+export function admitted(q: Queryable, reader: OwnerReader, opts: OwnerSelect): Promise<OwnerAdmitted[]>;
+export function admitted(q: Queryable, reader: Reader, opts: Select | OwnerSelect): Promise<Admitted[] | OwnerAdmitted[]> {
+  return reader.via === "owner" ? ownerAdmitted(q, reader, opts as OwnerSelect) : channelAdmitted(q, reader, opts as Select);
+}
+
+// @ael-label person-view-policy
+/**
+ * The same two rules as a channel with the person as its only viewer, and no more:
+ * 1. audience: they were in it when the memory was recorded, or hold a role it names now, or it is public;
+ * 2. sources: they can read every source resource, checked now.
+ * A person's view has no grant, so no kind, classification or mind limits it. Only a memory erased is out of it, unless asked for.
+ */
+async function ownerAdmitted(q: Queryable, { person }: OwnerReader, opts: OwnerSelect): Promise<OwnerAdmitted[]> {
+  return q.query<OwnerAdmitted>(
+    `with tsq as (${anyWord(3)})
+     select m.id, m.kind, m.status
+     from memory_record m cross join tsq
+     join audience a on a.id = m.audience_id
+     where m.tenant_id = $1${opts.erased ? "" : " and m.status <> 'tombstoned'"}
+       -- 1. audience
+       and (
+         a.kind = 'public'
+         or ${audienceCovers("m.audience_id", "$2")})
+       -- 2. sources, live
+       and not exists (
+         select 1 from jsonb_array_elements(m.source_refs) s where not exists (
+           select 1 from resource_access ra
+           where ra.tenant_id = m.tenant_id and ra.principal_id = $2
+             and ra.resource_server = s->>'resource_server' and ra.resource_id = s->>'resource_id'))
+       and ($4::text[] is null or m.kind = any($4::text[]))
+       and ($5::text[] is null or m.status = any($5::text[]))
+       and ($6::uuid[] is null or m.id = any($6::uuid[]))
+       and ($7::text is null
+         or (case when $7::text = 'person' then m.mind_id is null and m.agent_id is null and m.owner_id = $2
+             else m.mind_id::text = lower($7::text) or (m.mind_id is null and m.agent_id::text = lower($7::text)) end))
+       and (tsq.q is null or m.search @@ tsq.q
+         or exists (select 1 from memory_trace t where t.memory_id = m.id and t.search @@ tsq.q)
+         or exists (select 1 from memory_cue c where c.memory_id = m.id and c.origin <> 'observed' and c.search @@ tsq.q))
+     order by coalesce(ts_rank(m.search, tsq.q), 0) desc, m.recorded_at desc
+     limit $8 offset $9`,
+    [person.tenantId, person.id, (opts.query ?? "").trim(), opts.kinds ?? null, opts.statuses ?? null, opts.ids ?? null, opts.mind ?? null,
+      opts.limit ?? null, opts.offset ?? 0],
+  );
+}
+
 // @ael-label recall-policy
 /**
- * The core check. Returns only memories every viewer may see, filtered inside the query:
+ * The core check for a channel. Returns only memories every viewer may see, filtered inside the query:
  * 0. mind: the grant reads the mind it is in (an agent always reads its own; "all" reads shared minds too), it was
  *    shared with this agent, or it is a fact its owner keeps in mind and the owner reads this channel;
  * 1. audience: every viewer was present when it was recorded, or reads the shared mind it is in (or the audience is public);
  * 2. sources: every viewer can read every source resource, checked now;
  * 3. grant: the kind and classification fall inside the agent's grant.
  */
-export async function admitted(q: Queryable, reader: Reader, opts: Select): Promise<Admitted[]> {
+async function channelAdmitted(q: Queryable, reader: ChannelReader, opts: Select): Promise<Admitted[]> {
   const { caller, channel } = reader;
   const allowed: readonly MemoryKind[] = caller.details.kinds;
   const kinds = (opts.kinds ?? allowed).filter((k) => allowed.includes(k));

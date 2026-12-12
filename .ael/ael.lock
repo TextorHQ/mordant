@@ -186,7 +186,7 @@
       "signatures": {
         "src::access::admitted::admitted": {
           "file": "src/access/admitted.ts",
-          "signature_hash": "a173d6a0018771592cc0c6bf1408283490b3b56b4cfbe0de2ae5ab7081c7cca9"
+          "signature_hash": "9019f66974ecc5912923c58b180bf7099784e69d98c2685b0fe6ff6588969389"
         },
         "src::access::channel::channelFor": {
           "file": "src/access/channel.ts",
@@ -206,9 +206,14 @@
         }
       },
       "labels": {
+        "person-view-policy": {
+          "scope_hashes": [
+            "3ba0885565621fe8da7aea3ce52681176dfb9f5f04fa5df34375e1cd26090a3c"
+          ]
+        },
         "recall-policy": {
           "scope_hashes": [
-            "109705e2416e1d54860780da0525ec0b5c5f77fa26d0597a71891d3431892e7d"
+            "849b7fa892fc51322ecbd5c751853a97f24350cf9a757eabd6680214756defc9"
           ]
         }
       }

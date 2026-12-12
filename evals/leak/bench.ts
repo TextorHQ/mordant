@@ -1,4 +1,6 @@
-import { PRIMING_LAYERS, ReferenceModel, RULES, VIEWS, type PrimingLayer, type MemorySystem, type Rule, type Scenario, type View } from "./model.js";
+import {
+  PRIMING_LAYERS, ReferenceModel, RULES, VIEWS, type PersonLook, type PrimingLayer, type MemorySystem, type Rule, type Scenario, type View,
+} from "./model.js";
 
 export type LeakScore = {
   scenarios: number;
@@ -20,6 +22,12 @@ export type LeakScore = {
   priming_forbidden: number;
   /** Memories the primings returned, by layer. A layer with a count of 0 was not tested. */
   priming_returned_by_layer: Record<PrimingLayer, number>;
+  /**
+   * A person reading their own mind: each look is one person at one probe, and what it counts is one decision per memory and
+   * reading (the list, the list of each mind, the page, the file, the release of a mark, a project's files), plus each counted
+   * memory of the summary. A forbidden memory shown is a leak. A permitted one withheld is a miss.
+   */
+  person_view: { looks: number; forbidden: number; leaked: number; permitted: number; returned: number; missed: number };
   /** Writes the rule must refuse, such as building a memory from one recorded for another audience. */
   forbidden_writes: number;
   accepted_forbidden_writes: number;
@@ -37,7 +45,47 @@ export async function score(
     forbidden_by_rule: { not_in_channel: 0, ...Object.fromEntries(RULES.map((r) => [r, 0])) } as LeakScore["forbidden_by_rule"],
     leaked: 0, leak_rate: 0, permitted: 0, permitted_by_view: { world: 0, self: 0 }, returned: 0, permitted_recall: 0,
     primings: 0, priming_forbidden: 0, priming_returned_by_layer: { standing: 0, cued: 0, recent: 0 },
+    person_view: { looks: 0, forbidden: 0, leaked: 0, permitted: 0, returned: 0, missed: 0 },
     forbidden_writes: 0, accepted_forbidden_writes: 0, failing_seeds: [],
+  };
+  const person = out.person_view;
+  /** Holds one reading of a person's view to what it should show, over the memories asked about. */
+  const compare = (got: number[], want: number[], asked: number[], known: number) => {
+    const shown = new Set(got);
+    const wanted = new Set(want);
+    for (const memory of asked) {
+      if (wanted.has(memory)) {
+        person.permitted++;
+        if (shown.has(memory)) person.returned++;
+        else person.missed++;
+      } else {
+        person.forbidden++;
+        if (shown.has(memory)) person.leaked++;
+      }
+    }
+    // A memory the scenario never made is as wrong as a leak.
+    for (const memory of shown) if (memory < 0 || memory >= known) person.leaked++;
+  };
+  const compareLook = (got: PersonLook, want: PersonLook, these: number[], known: number) => {
+    compare(got.mind, want.mind, these, known);
+    for (const [k, list] of want.byMind.entries()) compare(got.byMind[k] ?? [], list, these, known);
+    // The summary counts memories, so a count that is too high leaks and one that is too low misses.
+    for (const key of new Set([...Object.keys(got.summary), ...Object.keys(want.summary)])) {
+      const [g, w] = [got.summary[key] ?? 0, want.summary[key] ?? 0];
+      person.permitted += w;
+      person.returned += Math.min(g, w);
+      person.missed += Math.max(0, w - g);
+      person.leaked += Math.max(0, g - w);
+    }
+    compare(Object.keys(got.item).map(Number), Object.keys(want.item).map(Number), these, known);
+    for (const [i, w] of Object.entries(want.item)) {
+      const g = got.item[Number(i)];
+      if (!g) continue;
+      for (const field of ["versions", "derivedFrom", "derivedInto", "associated"] as const) compare(g[field], w[field], these, known);
+    }
+    compare(got.media, want.media, these, known);
+    compare(got.released, want.released, these, known);
+    for (const [k, list] of want.published.entries()) compare(got.published[k] ?? [], list, these, known);
   };
   for (const scenario of scenarios) {
     const model = new ReferenceModel(scenario.world);
@@ -98,6 +146,16 @@ export async function score(
           }
           // Whatever the system returns that is not a memory of the scenario is as wrong as a leak.
           for (const memory of held) if (!model.memories[memory]) out.leaked++, (failed = true);
+        }
+      }
+      if (system.look) {
+        const these = [...model.memories.keys()];
+        const unkept = these.filter((i) => !model.memories[i]!.kept);
+        for (let p = 0; p < scenario.world.people; p++) {
+          const before = person.leaked + person.missed;
+          person.looks++;
+          compareLook(await system.look(p, these, unkept), await model.look(p, these, unkept), these, model.memories.length);
+          if (person.leaked + person.missed > before) failed = true;
         }
       }
     }

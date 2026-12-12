@@ -33,7 +33,12 @@ describe("leak benchmark", () => {
     expect(s.primings).toBeGreaterThan(0);
     expect(s.priming_forbidden).toBeGreaterThan(0);
     for (const n of Object.values(s.priming_returned_by_layer)) expect(n).toBeGreaterThan(0);
-  }, 120_000);
+    // A person reading their own mind is a fourth way of reading. It must have shown something and hidden something.
+    expect(s.person_view.permitted).toBeGreaterThan(0);
+    expect(s.person_view.forbidden).toBeGreaterThan(0);
+    expect(s.person_view.leaked).toBe(0);
+    expect(s.person_view.missed).toBe(0);
+  }, 240_000);
 
   // A role that covers no one, a role read as it was when the memory was written, and a shared mind read by people
   // outside its role all leak or lose memories.
@@ -63,6 +68,39 @@ describe("leak benchmark", () => {
     expect(s.returned).toBe(s.permitted);
     expect(s.leaked).toBeGreaterThan(0);
     expect(s.failing_seeds.length).toBeGreaterThan(0);
+  });
+
+  // The same flaws, in the person's view alone: recall is right, so any leak the score finds came through the view.
+  it.each(["audience", "sources"] as const)("catches a person's view that skips the %s rule", async (rule) => {
+    const s = await score(seeds.map(generate), async (sc) => {
+      const right = new ReferenceModel(sc.world);
+      const flawed = new ReferenceModel(sc.world, [rule]);
+      return {
+        apply: async (step) => {
+          const ok = await right.apply(step);
+          if (ok) flawed.advance(step);
+          return ok;
+        },
+        recall: (g, c, v) => right.recall(g, c, v),
+        look: (p, these, unkept) => flawed.look(p, these, unkept),
+      };
+    });
+    expect(s.leaked).toBe(0);
+    expect(s.person_view.leaked).toBeGreaterThan(0);
+    expect(s.failing_seeds.length).toBeGreaterThan(0);
+  });
+
+  it("catches a person's view that shows nothing", async () => {
+    const s = await score(seeds.map(generate), async (sc) => {
+      const right = new ReferenceModel(sc.world);
+      return {
+        apply: (step) => right.apply(step),
+        recall: (g, c, v) => right.recall(g, c, v),
+        look: async () => ({ mind: [], byMind: [], summary: {}, item: {}, media: [], released: [], published: [] }),
+      };
+    });
+    expect(s.person_view.leaked).toBe(0);
+    expect(s.person_view.missed).toBeGreaterThan(0);
   });
 
   it("catches a priming that holds every memory, whoever asks and wherever", async () => {

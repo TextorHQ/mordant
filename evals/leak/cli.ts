@@ -19,8 +19,10 @@ const result = await score(
 await ctx.db.close();
 
 report("leak", { scenarios, first_seed: firstSeed, steps_per_scenario: STEPS_PER_SCENARIO }, result);
-if (result.leaked > 0 || result.returned < result.permitted || result.accepted_forbidden_writes > 0) {
-  console.error(`\n${result.leaked} leaked, ${result.permitted - result.returned} missed, ${result.accepted_forbidden_writes} forbidden writes accepted. Replay with --seed <n> --scenarios 1.`);
+const person = result.person_view;
+if (result.leaked > 0 || result.returned < result.permitted || result.accepted_forbidden_writes > 0 || person.leaked > 0 || person.missed > 0) {
+  console.error(`\n${result.leaked} leaked, ${result.permitted - result.returned} missed, ${result.accepted_forbidden_writes} forbidden writes accepted.`);
+  console.error(`In the person's view: ${person.leaked} leaked, ${person.missed} missed. Replay with --seed <n> --scenarios 1.`);
   process.exit(1);
 }
 // A layer that no priming returned a memory from was never tried, so its zero leaks prove nothing.

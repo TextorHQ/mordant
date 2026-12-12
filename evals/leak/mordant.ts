@@ -1,7 +1,8 @@
 import type { Ctx } from "../../src/context.js";
 import { BadRequest, Forbidden, NotFound, type Caller } from "../../src/domain.js";
 import type { Person } from "../../src/services/accounts.js";
-import type { Primed, Change, MemorySystem, Recalled, View, World } from "./model.js";
+import { publishFiles } from "../../src/minds/publish.js";
+import { mindKeys, type ItemLook, type Primed, type Change, type MemorySystem, type PersonLook, type Recalled, type View, type World } from "./model.js";
 
 /** Due in three days for every second intent, and three days ago for every fourth. An active promise stays recalled either way. */
 const dueFor = (n: number) => (n % 2 === 0 ? { valid_to: new Date(Date.now() + 3 * 86_400_000).toISOString() }
@@ -22,7 +23,7 @@ export class MordantSystem implements MemorySystem {
 
   private constructor(
     private ctx: Ctx, private owner: Person, private people: string[], private roles: string[], private channels: string[], private callers: Caller[],
-    private agents: string[], private minds: string[],
+    private agents: string[], private minds: string[], private world: World,
   ) {}
 
   static async create(ctx: Ctx, world: World, name: string): Promise<MordantSystem> {
@@ -59,7 +60,7 @@ export class MordantSystem implements MemorySystem {
       });
       callers.push((await accounts.callerForAgentToken(grant.token))!);
     }
-    return new MordantSystem(ctx, owner, people, roles, channels, callers, agents, minds);
+    return new MordantSystem(ctx, owner, people, roles, channels, callers, agents, minds, world);
   }
 
   async apply(step: Change) {
@@ -199,5 +200,56 @@ export class MordantSystem implements MemorySystem {
       if (e instanceof NotFound) return "denied";
       throw e;
     }
+  }
+
+  /**
+   * A person reading their own mind: the list and the list of each mind, the counts, and for each memory asked about its
+   * page, its file, and, where it is not kept in mind, the release of that mark (which then changes nothing). Then what
+   * each shared mind would put in a repository. Anything the view refuses counts as not shown.
+   */
+  async look(person: number, these: number[], unkept: number[]): Promise<PersonLook> {
+    const { memories } = this.ctx;
+    const viewer = { id: this.people[person]!, tenantId: this.owner.tenantId };
+    const asPerson = { ...viewer, role: "member" as const, displayName: `Person ${person}` };
+    const index = (ids: string[]) => ids.map((id) => this.memories.indexOf(id));
+    const limit = 500;
+    const attempt = async <T>(f: () => Promise<T>): Promise<T | undefined> => {
+      try {
+        return await f();
+      } catch (e) {
+        if (e instanceof NotFound || e instanceof Forbidden || e instanceof BadRequest) return undefined;
+        throw e;
+      }
+    };
+    const ids = async (agent?: string) => {
+      const rows = await memories.mind(viewer, { limit, ...(agent ? { agent } : {}) });
+      if (rows.length >= limit) throw new Error("a read hit its limit: the scenario is too large to compare in full");
+      return index(rows.map((r) => r.id));
+    };
+    const keys = mindKeys(this.world).map((k) => (k === "person" ? "person" : "grant" in k ? this.agents[k.grant]! : this.minds[k.shared]!));
+    const byMind: number[][] = [];
+    for (const key of keys) byMind.push(await ids(key));
+    const summary: Record<string, number> = {};
+    for (const r of await memories.mindSummary(viewer)) summary[`${r.kind}/${r.status}`] = r.n;
+    const item: Record<number, ItemLook> = {};
+    const media: number[] = [];
+    for (const i of these) {
+      const page = await attempt(() => memories.mindItem(viewer, this.memories[i]!));
+      if (page) {
+        item[i] = {
+          versions: index(page.versions.map((v) => v.id)), derivedFrom: index(page.derived_from.map((v) => v.id)),
+          derivedInto: index(page.derived_into.map((v) => v.id)), associated: index(page.associated.map((v) => v.id)),
+        };
+      }
+      if (await attempt(() => memories.mindMedia(viewer, this.memories[i]!, this.files[i]!))) media.push(i);
+    }
+    const released: number[] = [];
+    for (const i of unkept) if (await attempt(() => memories.keepInMind(viewer, this.memories[i]!, false))) released.push(i);
+    const published: number[][] = [];
+    for (const mind of this.minds) {
+      const got = await attempt(() => publishFiles(this.ctx.db, asPerson, mind, { have: [] }));
+      published.push(got ? index([...got.files, ...got.refused].map((f) => f.id)) : []);
+    }
+    return { mind: await ids(), byMind, summary, item, media, released, published };
   }
 }

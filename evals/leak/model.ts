@@ -92,13 +92,45 @@ export type PrimingLayer = (typeof PRIMING_LAYERS)[number];
 /** What a priming returned, by layer, or "denied". A priming is a budgeted subset, so it is checked for leaks and never for completeness. */
 export type Primed = Record<PrimingLayer, number[]> | "denied";
 
+/** Whose memories a person's view is narrowed to: the person's own mind, one agent's (a grant's index), or a shared mind's. */
+export type MindKey = "person" | { grant: number } | { shared: number };
+
+/** What a person's view of one memory also shows: the versions it replaced or was replaced by, what it was built from and into, and what it is tied to. */
+export type ItemLook = { versions: number[]; derivedFrom: number[]; derivedInto: number[]; associated: number[] };
+
+/**
+ * What one person's view of their own mind showed: the list, the list narrowed to each mind (`MINDS` order), the counts
+ * by kind and state, the page of each memory, the files, the memories they were allowed to let go of, and what each
+ * project mind would put in a repository. A memory the view refused is left out, and a view that refused the whole call
+ * shows nothing.
+ */
+export type PersonLook = {
+  mind: number[];
+  byMind: number[][];
+  summary: Record<string, number>;
+  item: Record<number, ItemLook>;
+  media: number[];
+  released: number[];
+  published: number[][];
+};
+
 /** Anything the benchmark can replay a scenario through. `apply` answers whether the system accepted the step. */
 export interface MemorySystem {
   apply(step: Change): Promise<boolean>;
   recall(grant: number, channel: number, view: View): Promise<Recalled>;
   /** Optional: a third way of reading, the priming an agent gets before a model turn. */
   prime?(grant: number, channel: number): Promise<Primed>;
+  /**
+   * Optional: a person reading their own mind. `these` are the memories whose page, file and release are asked for,
+   * and `unkept` those among them that are not kept in mind, since a release changes a kept one.
+   */
+  look?(person: number, these: number[], unkept: number[]): Promise<PersonLook>;
 }
+
+/** The minds a person's view is narrowed to, in the order of `PersonLook.byMind`. */
+export const mindKeys = (w: World): MindKey[] => [
+  "person", ...w.grants.map((_, grant) => ({ grant })), ...w.minds.map((_, shared) => ({ shared })),
+];
 
 export const RULES = ["status", "view", "grant", "mind", "audience", "sources"] as const;
 export type Rule = (typeof RULES)[number];
@@ -371,6 +403,82 @@ export class ReferenceModel implements MemorySystem {
         return;
       }
     }
+  }
+
+  /** Whether the audience and the sources let a person see a memory in their own view. The memory's state is a separate matter. */
+  personCovers(person: number, memory: number) {
+    const m = this.memories[memory]!;
+    return (this.flawed("audience") || m.audience.kind === "public" || this.covers(m.audience, person))
+      && (this.flawed("sources") || m.sources.every((s) => this.readers[s]!.includes(person)));
+  }
+
+  /** What a person sees of their own mind: whatever they were present for and can still read the sources of, in any state but erased. */
+  personSees(person: number, memory: number) {
+    return this.memories[memory]!.status !== "erased" && this.personCovers(person, memory);
+  }
+
+  /** Whether a memory is in the mind a key names, for a person: the person's own mind holds only what they own. */
+  private inMind(key: MindKey, person: number, m: Memory) {
+    if (key === "person") return m.mind === "person" && m.owner === person;
+    return "grant" in key ? m.mind === "own" && m.agent === key.grant : m.mind === key.shared;
+  }
+
+  /** Every memory of the chain a memory sits in, older and newer, through the replacements. */
+  private chain(memory: number) {
+    const seen = new Set([memory]);
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const [i, m] of this.memories.entries()) {
+        const linked = [...seen].some((j) => this.memories[j]!.supersededBy === i || (m.supersededBy !== undefined && m.supersededBy === j));
+        if (linked && !seen.has(i)) seen.add(i), (grew = true);
+      }
+    }
+    return [...seen];
+  }
+
+  /**
+   * What a person's view must show. A page also lists the versions, parents and children of its memory that the person
+   * may see in any state, since the page hides nothing of what was once theirs. It lists what the memory is tied to, unless erased.
+   */
+  async look(person: number, these: number[], unkept: number[]): Promise<PersonLook> {
+    this.reading = true;
+    try {
+      return this.lookNow(person, these, unkept);
+    } finally {
+      this.reading = false;
+    }
+  }
+
+  private lookNow(person: number, these: number[], unkept: number[]): PersonLook {
+    const sees = (i: number) => this.personSees(person, i);
+    const all = this.memories.map((_, i) => i);
+    const item: PersonLook["item"] = {};
+    for (const i of these.filter(sees)) {
+      const covered = (xs: number[]) => xs.filter((j) => this.personCovers(person, j));
+      item[i] = {
+        versions: covered(this.chain(i)),
+        derivedFrom: covered(this.memories[i]!.derived),
+        derivedInto: covered(all.filter((j) => this.memories[j]!.derived.includes(i))),
+        associated: covered(all.filter((j) => j !== i && this.memories[j]!.status !== "erased")),
+      };
+    }
+    const count: Record<string, number> = {};
+    for (const i of all.filter(sees)) {
+      const key = `${this.memories[i]!.kind}/${this.memories[i]!.status}`;
+      count[key] = (count[key] ?? 0) + 1;
+    }
+    return {
+      mind: all.filter(sees),
+      byMind: mindKeys(this.world).map((k) => all.filter((i) => sees(i) && this.inMind(k, person, this.memories[i]!))),
+      summary: count,
+      item,
+      media: these.filter(sees),
+      released: unkept.filter((i) => sees(i) && this.memories[i]!.owner === person),
+      published: this.world.minds.map((mind, n) => {
+        const reads = mind.role === null || this.holders[mind.role]!.includes(person);
+        return mind.kind === "project" && reads ? all.filter((i) => sees(i) && this.memories[i]!.status === "active" && this.memories[i]!.mind === n) : [];
+      }),
+    };
   }
 
   /** A priming as the model says it may be: everything allowed, by layer. Only the benchmark's own self-check uses it as a system. */

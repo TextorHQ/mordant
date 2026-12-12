@@ -104,7 +104,7 @@
     "invariant.recall_filters_inside_the_query": {
       "verifier_files": {
         "evals/leak/model.ts": {
-          "content_hash": "4b530b43fcbce0709589efa3a165d6c8349c2dd7a0c893a503d658359bd751d6"
+          "content_hash": "154b4e031574a5930924109c8bc258b4a9dc313947a42fad5559444bead6678c"
         }
       },
       "verifier_symbols": {

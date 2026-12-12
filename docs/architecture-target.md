@@ -122,7 +122,7 @@ src/
     forget.ts         forget (caller) and erase (cascade over derived_from and older versions) (was memory.ts:1345-1397, 1757-1763)
     approve.ts        approve and reject a proposed memory; M8 grounding check lives here (was promote, memory.ts:1732-1754)
   review/             What a person sees and does, for the CLI and the TUI
-    browse.ts         browse, summary, story of one memory, a trace's file, all through admitted() with an owner reader (was mind, mindSummary, mindItem, mindMedia)
+    browse.ts         browse, reviewSummary, reviewStory of one memory, reviewFile of a trace, all through admitted() with an owner reader (was mind, mindSummary, mindItem, mindMedia)
     pin.ts            Pin a fact (was keepInMind), pin a file and set file retention (was Dreaming.pin, retention)
     share.ts          Share one memory with one agent (was Memories.share)
     audit.ts          decisions, verifyLedger, exportAll (was memory.ts:1765-1789)
@@ -450,10 +450,10 @@ One word per concept. "Security term" marks a word kept on purpose: it names an 
 | statuses `contested`, `faded` | removed | Never set (arch-map section 2). Fade is derived from R (M4). Contested stays a memory-file payload flag until M6 decides. |
 | kinds `belief`, `schema` | removed; `belief` returns with M7 | Unwritable today. |
 | `kept_in_mind_at`, `keepInMind`, why `kept_in_mind` | `pinned_at`, `pin`, why `pinned` | It is a pin (arch-map section 6). It frees "mind" for one meaning. A file pin already uses the word. |
-| mind view (`mind`, `mindSummary`, `mindItem`, `mindMedia`, `/v1/mind`) | review (`browse`, `summary`, `story`, `file`, `/v1/review`) | "Mind" keeps one meaning: a body of memories that is never merged. |
+| mind view (`mind`, `mindSummary`, `mindItem`, `mindMedia`, `/v1/mind`) | review (`browse`, `reviewSummary`, `reviewStory`, `reviewFile`, `/v1/review`) | "Mind" keeps one meaning: a body of memories that is never merged. |
 | `mind_share` table, `mind_share`/`mind_unshare` ops | `memory_share`, `share`/`unshare` | It shares one memory, not a mind. |
 | `MindOf`, `MindEntry`, grant `minds`, shared mind | stay | All use "mind" in its one meaning. |
-| `RecalledMemory.agent_id` (writer) vs `m.agent_id` (whose mind) | `writtenBy` and `mind` | Two concepts that shared one name (`memory.ts:887-889`). |
+| `RecalledMemory.agent_id` (writer) vs `m.agent_id` (whose mind) | `author_id` and `mind` (not `written_by`: the priming already uses that name for "agent" or "person") | Two concepts that shared one name (`memory.ts:887-889`). |
 | consolidate, replay, reflect, thinker, ramble | consolidate (the process), replay (re-reading one episode with what it brings up), consolidator (the model); ramble is an episode | Five words for one act. Replay is the human term M6 uses. |
 | `Dreaming`, dreaming job | `sleep` (the scheduled job), `fade` (files) | Dreaming only faded files (`dreaming.ts`). Sleep is where M6 consolidation runs. |
 | `recall_count`, `last_recalled_at` | removed | A count says nothing about spacing. Strength (S, `rehearsed_day`) is the use signal. `access_decision` is the log of what was returned. |

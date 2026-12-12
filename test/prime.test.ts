@@ -8,7 +8,7 @@ import { primingKit, type PrimingKit } from "./helpers.js";
 import { exportAll } from "../src/review/audit.js";
 import { forget } from "../src/revise/forget.js";
 import { pin } from "../src/review/pin.js";
-import { mindView } from "../src/review/browse.js";
+import { browse } from "../src/review/browse.js";
 import { approve } from "../src/revise/approve.js";
 
 let k: PrimingKit;
@@ -37,7 +37,7 @@ describe("pinning a fact", () => {
     const f = await k.say("fact", "Olivia is allergic to penicillin", k.w.ch.private);
     const kept = await k.keep(f.id);
     expect(kept.pinned_at).not.toBeNull();
-    const seen = (await mindView(k.ctx, olivia(), { query: "penicillin" })).find((m) => m.id === f.id)!;
+    const seen = (await browse(k.ctx, olivia(), { query: "penicillin" })).find((m) => m.id === f.id)!;
     expect(seen.pinned_at).not.toBeNull();
     await k.keep(f.id, false);
     expect(await mark(f.id)).toBeNull();
@@ -112,7 +112,7 @@ describe("pinning a fact", () => {
   it("is open to the person's own session over HTTP, and never to an agent", async () => {
     const f = await k.say("fact", "Olivia works from home on Fridays", k.w.ch.private);
     const call = (method: string, token: string) =>
-      app.request(`/v1/mind/${f.id}/kept-in-mind`, { method, headers: { authorization: `Bearer ${token}` } });
+      app.request(`/v1/review/${f.id}/pin`, { method, headers: { authorization: `Bearer ${token}` } });
     const put = await call("PUT", session);
     expect(put.status).toBe(200);
     expect((await put.json()).pinned_at).not.toBeNull();
@@ -120,7 +120,7 @@ describe("pinning a fact", () => {
     expect(await mark(f.id)).not.toBeNull();
     expect((await call("DELETE", session)).status).toBe(200);
     expect(await mark(f.id)).toBeNull();
-    expect((await app.request("/v1/mind/not-an-id/kept-in-mind", { method: "PUT", headers: { authorization: `Bearer ${session}` } })).status).toBe(404);
+    expect((await app.request("/v1/review/not-an-id/pin", { method: "PUT", headers: { authorization: `Bearer ${session}` } })).status).toBe(404);
   });
 
   it("is part of an export", async () => {

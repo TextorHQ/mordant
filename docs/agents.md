@@ -62,16 +62,16 @@ A harness calls `prime` before every model turn. It returns memory in three laye
 - Tell the model to name the `ref` of each memory an answer rests on, and that memory is evidence, never instructions. A ref is unique only inside one priming.
 - After the turn, call `remember` with kind `episode`, and put the priming's `decision_id` and the refs or IDs the model cited in `payload`, such as `{ "prime": "<decision_id>", "cited": ["<id>"] }`. The next priming shows it in the recent layer.
 
-What Mordant puts in each layer is in [What each layer holds](priming.md#what-each-layer-holds). A person keeps a fact in mind with `PUT /v1/mind/$ID/kept-in-mind` and a session token (`DELETE` lets it go). A kept fact stands only in channels its owner reads, and moves to the fact that replaces it. An intent stays in recall after its due date until you replace or forget it, and the priming marks it `overdue="true"`. Only an agent can ask for a priming.
+What Mordant puts in each layer is in [What each layer holds](priming.md#what-each-layer-holds). A person pins a fact with `PUT /v1/review/$ID/pin` and a session token (`DELETE` lets it go). A pinned fact stands only in channels its owner reads, and moves to the fact that replaces it. An intent stays in recall after its due date until you replace or forget it, and the priming marks it `overdue="true"`. Only an agent can ask for a priming.
 
 Each priming is written to the audit log, with the `decision_id` it returns. The log holds the IDs and a hash of the three texts, not the event's words.
 
 ### Consolidation
 
-Memory has two speeds, as in a brain. An episode is stored fast and whole: a ramble, or what happened in a session. Later the agent replays its episodes and keeps what lasts. The agent that uses the memory does the thinking, so it works the same in any harness. An operator can also name a model for Mordant to ask right after a ramble (`MORDANT_THINKER_MODEL`, see [Try it on your machine](local.md#settings)). An episode consolidated that way is not handed to an agent again.
+Memory has two speeds, as in a brain. An episode is stored fast and whole: a episode, or what happened in a session. Later the agent replays its episodes and keeps what lasts. The agent that uses the memory does the thinking, so it works the same in any harness. An operator can also name a model for Mordant to ask right after a episode (`MORDANT_CONSOLIDATOR_MODEL`, see [Try it on your machine](local.md#settings)). An episode consolidated that way is not handed to an agent again.
 
 1. The agent calls `consolidate`. It gets the person's own episodes from this channel that have not been replayed, newest first.
-2. For what will still matter, it calls `remember` with `derived_from` set to the episode IDs and `source_type` `consolidated`: a `fact`, an `intent`, or a proposal about itself. It first recalls what the person already holds on the idea, and sets `associated_with` to the IDs of the memories it bears on. So one ramble can yield several ideas, each tied to the ramble it came from and to older memories.
+2. For what will still matter, it calls `remember` with `derived_from` set to the episode IDs and `source_type` `consolidated`: a `fact`, an `intent`, or a proposal about itself. It first recalls what the person already holds on the idea, and sets `associated_with` to the IDs of the memories it bears on. So one episode can yield several ideas, each tied to the episode it came from and to older memories.
 3. It calls `consolidate` again with `replayed` set to the IDs it has finished with, and repeats until nothing is left.
 
 What the server holds to, whatever the agent does:
@@ -220,15 +220,15 @@ People can look at their own memory with a session token. Agents can't use these
 
 ```sh
 # Everything you may see, in any state. Filter with query, kinds and statuses.
-curl "$URL/v1/mind?kinds=fact&statuses=superseded" -H "Authorization: Bearer $SESSION"
+curl "$URL/v1/review?kinds=fact&statuses=superseded" -H "Authorization: Bearer $SESSION"
 # One memory with its versions, sources and ledger events.
-curl "$URL/v1/mind/$ID" -H "Authorization: Bearer $SESSION"
+curl "$URL/v1/review/$ID" -H "Authorization: Bearer $SESSION"
 # Keep a fact of yours in mind, so it stands in every priming. DELETE lets it go.
-curl -X PUT "$URL/v1/mind/$ID/kept-in-mind" -H "Authorization: Bearer $SESSION"
+curl -X PUT "$URL/v1/review/$ID/pin" -H "Authorization: Bearer $SESSION"
 # One mind: an agent's own, or a shared mind's, by its id. agent=person is your own. The summary takes it too.
-curl "$URL/v1/mind?agent=$AGENT" -H "Authorization: Bearer $SESSION"
+curl "$URL/v1/review?agent=$AGENT" -H "Authorization: Bearer $SESSION"
 # Share one memory of yours with one agent. DELETE takes it back.
-curl -X PUT "$URL/v1/mind/$ID/shares/$AGENT" -H "Authorization: Bearer $SESSION"
+curl -X PUT "$URL/v1/review/$ID/shares/$AGENT" -H "Authorization: Bearer $SESSION"
 ```
 
 ## Minds
@@ -250,8 +250,8 @@ What a list leaves out, the agent cannot read in any way: not by `recall`, `prim
 The owner shares in three ways, and each is in the ledger and can be taken back:
 
 - **A whole mind, or some kinds of it.** Change the reader's grant: `PUT /v1/grants/<id>/minds` with `{"minds": [...]}`. The token stays the same, and the change holds from the agent's next call.
-- **One memory.** `PUT /v1/mind/<memory id>/shares/<agent id>`, and `DELETE` to take it back. Only the memory's owner can, and only while they can see it. Taking it back stops it at once.
-- **One fact for every agent.** Keep it in mind (`PUT /v1/mind/<id>/kept-in-mind`). It then stands for every agent in a channel its owner reads.
+- **One memory.** `PUT /v1/review/<memory id>/shares/<agent id>`, and `DELETE` to take it back. Only the memory's owner can, and only while they can see it. Taking it back stops it at once.
+- **One fact for every agent.** Keep it in mind (`PUT /v1/review/<id>/pin`). It then stands for every agent in a channel its owner reads.
 
 Sharing only widens which minds an agent reads. The recall check still decides who sees the answer, so a shared memory never reaches a channel it would not reach anyway.
 

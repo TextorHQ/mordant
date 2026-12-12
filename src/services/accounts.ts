@@ -1,6 +1,6 @@
 import type { Db, Queryable } from "../db/index.js";
 import {
-  BadRequest, DIRECT_PERSON_DETAILS, Forbidden, GrantDetails, mindIdsNamed, Minds, NotFound,
+  BadRequest, DIRECT_PERSON_DETAILS, Forbidden, Scope, mindIdsNamed, Minds, NotFound,
   type Caller, type ChannelKind,
 } from "../domain.js";
 import { newToken, sha256 } from "./crypto.js";
@@ -94,26 +94,26 @@ export class Accounts {
     );
     if (!g) return null;
     return {
-      tenantId: g.tenant_id,
-      personId: g.person_id,
-      agentId: g.agent_id,
-      actorId: g.agent_id,
-      grantId: g.id,
-      details: GrantDetails.parse(g.details),
-      defaultChannelId: g.default_channel_id,
+      tenant: g.tenant_id,
+      person: g.person_id,
+      agent: g.agent_id,
+      actor: g.agent_id,
+      grant: g.id,
+      scope: Scope.parse(g.details),
+      defaultChannel: g.default_channel_id,
     };
   }
 
   /** A person acting directly, through the API, holds every right over their own memory. */
   callerForPerson(p: Person, channelId: string | null = null): Caller {
     return {
-      tenantId: p.tenantId,
-      personId: p.id,
-      agentId: null,
-      actorId: p.id,
-      grantId: null,
-      details: DIRECT_PERSON_DETAILS,
-      defaultChannelId: channelId,
+      tenant: p.tenantId,
+      person: p.id,
+      agent: null,
+      actor: p.id,
+      grant: null,
+      scope: DIRECT_PERSON_DETAILS,
+      defaultChannel: channelId,
     };
   }
 
@@ -230,7 +230,7 @@ export class Accounts {
        where c.tenant_id = $1
          and ($2::uuid is null or ${inChannel("c.id", "$2::uuid")})
        group by c.id order by c.created_at`,
-      [caller.tenantId, caller.agentId ? caller.personId : null],
+      [caller.tenant, caller.agent ? caller.person : null],
     );
   }
 
@@ -262,7 +262,7 @@ export class Accounts {
     input: { agentId: string; personId?: string; details: unknown; defaultChannelId?: string; expiresInDays?: number },
   ) {
     requireAdmin(actor);
-    const details = GrantDetails.parse(input.details ?? {});
+    const details = Scope.parse(input.details ?? {});
     const personId = input.personId ?? actor.id;
     const t = newToken("mdt_agent");
     const id = await this.db.tx(async (q) => {
@@ -317,8 +317,8 @@ export class Accounts {
         "select details from agent_grant where id = $1 and tenant_id = $2 and revoked_at is null for update", [grantId, actor.tenantId]);
       if (!g) throw new NotFound();
       await checkMinds(q, actor.tenantId, minds);
-      const before = GrantDetails.parse(g.details);
-      const details = GrantDetails.parse({ ...before, minds });
+      const before = Scope.parse(g.details);
+      const details = Scope.parse({ ...before, minds });
       if (JSON.stringify(before.minds) !== JSON.stringify(details.minds)) {
         await q.query("update agent_grant set details = $2 where id = $1", [grantId, JSON.stringify(details)]);
         await appendEvent(q, { tenantId: actor.tenantId, actorId: actor.id, op: "grant_minds_set", detail: { grant_id: grantId, minds } });

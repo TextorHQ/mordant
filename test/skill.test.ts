@@ -6,7 +6,7 @@ import { sha256 } from "../src/services/crypto.js";
 import { testContext, world } from "./helpers.js";
 import { decisions } from "../src/review/audit.js";
 import { forget } from "../src/revise/forget.js";
-import { mindItem } from "../src/review/browse.js";
+import { reviewStory } from "../src/review/browse.js";
 import { approve as approveMemory } from "../src/revise/approve.js";
 import { recall, skill, skills } from "../src/recall/recall.js";
 import { remember } from "../src/encode/remember.js";
@@ -91,8 +91,8 @@ describe("a skill", () => {
     await approve(second.id);
     expect((await skill(ctx, w.caller, { name: "standup" })).id).toBe(second.id);
     expect((await names(w.caller, w.ch.private)).filter((n) => n === "standup")).toHaveLength(1);
-    const story = await mindItem(ctx, { id: w.olivia.id, tenantId: w.olivia.tenantId }, first.id);
-    expect(story.memory).toMatchObject({ status: "superseded", superseded_by: second.id, skill_name: "standup" });
+    const found = await reviewStory(ctx, { id: w.olivia.id, tenantId: w.olivia.tenantId }, first.id);
+    expect(found.memory).toMatchObject({ status: "superseded", superseded_by: second.id, skill_name: "standup" });
   });
 
   it("is never built by an agent from untrusted sources", async () => {

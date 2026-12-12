@@ -332,7 +332,7 @@ impl.Bind(ref.component("memories")) {
         impl.glob("src/services/memory-files.ts")
         impl.glob("src/services/secrets.ts")
         impl.glob("src/services/skill.ts")
-        impl.glob("src/services/thinker.ts")
+        impl.glob("src/services/consolidator.ts")
     ]
 }
 

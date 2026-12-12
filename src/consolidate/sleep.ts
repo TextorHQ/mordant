@@ -13,8 +13,8 @@ const SLEEP_EVERY_MS = 6 * 3_600_000;
 export function startSleeping(ctx: Pick<Ctx, "db">): () => void {
   let stopped = false;
   const sleep = () => stopped ? undefined : fade(ctx).then(
-    (r) => { if (r.faded) console.log(`dreaming: faded ${r.faded} ${r.faded === 1 ? "file" : "files"}`); },
-    (err) => console.error("dreaming failed:", err),
+    (r) => { if (r.faded) console.log(`sleep: faded ${r.faded} ${r.faded === 1 ? "file" : "files"}`); },
+    (err) => console.error("sleep failed:", err),
   );
   const timers = [setTimeout(sleep, SLEEP_FIRST_MS).unref(), setInterval(sleep, SLEEP_EVERY_MS).unref()];
   return () => {

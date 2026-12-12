@@ -29,6 +29,8 @@ Preconditions:
 - **Find the rooms.** Run `$V/mcp.mjs "$RUN" verify-agent list_channels`. Note the ids of `Sample: you and Bob` (`direct`) and `Sample: the team` (`group`).
 - **Rule over MCP.** Run `$V/mcp.mjs "$RUN" verify-agent 'remember {"kind":"fact","content":"Bob wants a quiet farewell lunch, no speeches.","channel_id":"<bob-room-id>"}' 'recall {"query":"farewell lunch","channel_id":"<team-room-id>"}' 'recall {"query":"farewell lunch","channel_id":"<bob-room-id>"}'`. The team-room recall has `"items": []`. The Bob-room recall returns the lunch memory.
 - **Prime.** Run `$V/mcp.mjs "$RUN" verify-agent 'prime {"event":{"text":"pear trees"}}'`. The `cued.text` holds a `<memory ref=...>` with the pear-tree fact, inside `<memories layer="cued" ...>`.
+- **Author.** In the `recall` reply from the remember-and-recall step, the item has `"author_id"` set to the agent's id, because the agent wrote it. A memory the person wrote (`mordant demo`) has `"author_id": null`.
+- **Review view.** Run `$V/review.mjs "$RUN"` (the person's own view over REST, with the owner session; the CLI has no review command yet). It lists every memory with `"status": "active"`. `$V/review.mjs "$RUN" /v1/review/summary` counts them by kind and status. `$V/review.mjs "$RUN" /v1/review/<id>` shows one memory's story with its events.
 - **Proof.** `transcript.txt` holds each request and reply. The proof of the rule is the empty team-room recall next to the non-empty Bob-room recall for the same memory.
 
 ## Gotchas

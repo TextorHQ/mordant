@@ -87,6 +87,7 @@ For each memory in the sandbox it runs `mordant stop --memory <name>` with the s
 | `mcp.mjs` | `mcp.mjs "$RUN" <agent> [--memory <name>] <call>...` | Speaks MCP over stdio to `mordant mcp <agent>`. |
 | `doctor.sh` | `doctor.sh "$RUN"` | Read-only health and isolation check. |
 | `seed-mind.mjs` | `seed-mind.mjs "$RUN" <name> [repo-url]` | Seed only: makes a writable project mind. |
+| `review.mjs` | `review.mjs "$RUN" [path-and-query]` | The person's review view over REST with the owner session, until the CLI has a review command. |
 | `cleanup.sh` | `cleanup.sh "$RUN"` | Stops this run's daemons, keeps the evidence, removes the sandbox. |
 
 ## Upkeep

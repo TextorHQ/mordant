@@ -11,7 +11,7 @@ import { fileMediaStore, memoryMediaStore, type MediaStore } from "../src/servic
 import { world } from "./helpers.js";
 import { decisions, exportAll } from "../src/review/audit.js";
 import { forget } from "../src/revise/forget.js";
-import { mindItem, mindMedia } from "../src/review/browse.js";
+import { reviewStory, reviewFile } from "../src/review/browse.js";
 import { media, recall } from "../src/recall/recall.js";
 import { remember } from "../src/encode/remember.js";
 
@@ -51,11 +51,11 @@ describe("a memory can hold the thing itself: a picture, a sound, a file", () =>
     memoryId = m.id;
     traceId = m.trace_ids[0]!;
 
-    const story = await mindItem(ctx, mind(), m.id);
-    expect(story.traces).toMatchObject([{ id: traceId, modality: "image", fidelity: "verbatim", origin: "perceived", content: null, media: { mime: "image/png", bytes: PNG.byteLength, name: "whiteboard.png" } }]);
-    const file = await mindMedia(ctx, mind(), m.id, traceId);
-    expect(file.mime).toBe("image/png");
-    expect([...file.data]).toEqual([...PNG]);
+    const found = await reviewStory(ctx, mind(), m.id);
+    expect(found.traces).toMatchObject([{ id: traceId, modality: "image", fidelity: "verbatim", origin: "perceived", content: null, media: { mime: "image/png", bytes: PNG.byteLength, name: "whiteboard.png" } }]);
+    const opened = await reviewFile(ctx, mind(), m.id, traceId);
+    expect(opened.mime).toBe("image/png");
+    expect([...opened.data]).toEqual([...PNG]);
 
     // The ledger says how the file came, without holding it.
     const [exported] = (await exportAll(ctx, w.olivia.tenantId) as { id: string; traces: { consent_ref: string }[] }[]).filter((e) => e.id === m.id);
@@ -84,10 +84,10 @@ describe("a memory can hold the thing itself: a picture, a sound, a file", () =>
     // A trace is never fetched by its id alone: under another memory it does not exist.
     const other = await remember(ctx, w.caller, { channel_id: w.ch.bob, kind: "fact", content: "Bob likes tulips." });
     await expect(media(ctx, w.caller, { channel_id: w.ch.bob, memory_id: other.id, trace_id: traceId })).rejects.toBeInstanceOf(NotFound);
-    await expect(mindMedia(ctx, mind(), other.id, traceId)).rejects.toBeInstanceOf(NotFound);
+    await expect(reviewFile(ctx, mind(), other.id, traceId)).rejects.toBeInstanceOf(NotFound);
     // Another tenant's person sees nothing.
     const { person: mallory } = await ctx.accounts.createTenantForTest("Mallory");
-    await expect(mindMedia(ctx, { id: mallory.id, tenantId: mallory.tenantId }, memoryId, traceId)).rejects.toBeInstanceOf(NotFound);
+    await expect(reviewFile(ctx, { id: mallory.id, tenantId: mallory.tenantId }, memoryId, traceId)).rejects.toBeInstanceOf(NotFound);
   });
 
   it("takes a file from an agent only when it says a person handed it over", async () => {
@@ -130,7 +130,7 @@ describe("a memory can hold the thing itself: a picture, a sound, a file", () =>
     expect(held.has(traceId)).toBe(true);
     await forget(ctx, person(), { channel_id: w.ch.alice, id: memoryId });
     expect(held.has(traceId)).toBe(false);
-    await expect(mindMedia(ctx, mind(), memoryId, traceId)).rejects.toBeInstanceOf(NotFound);
+    await expect(reviewFile(ctx, mind(), memoryId, traceId)).rejects.toBeInstanceOf(NotFound);
     expect(await verifyLedger(ctx.db, w.olivia.tenantId)).toBeNull();
   });
 });
@@ -152,21 +152,21 @@ describe("files over HTTP", () => {
 
     const app = createApp(ctx);
     const get = (path: string, token?: string) => app.request(path, { headers: token ? { authorization: `Bearer ${token}` } : {} });
-    const drawing = await get(`/v1/mind/${made.id}/traces/${made.trace_ids[0]}/file`, session);
+    const drawing = await get(`/v1/review/${made.id}/traces/${made.trace_ids[0]}/file`, session);
     expect(drawing.status).toBe(200);
     expect(drawing.headers.get("content-type")).toBe("image/svg+xml");
     expect(drawing.headers.get("content-disposition")).toBe("attachment");
     expect(drawing.headers.get("x-content-type-options")).toBe("nosniff");
     expect(drawing.headers.get("content-security-policy")).toContain("sandbox");
 
-    const sound = await get(`/v1/mind/${made.id}/traces/${made.trace_ids[1]}/file`, session);
+    const sound = await get(`/v1/review/${made.id}/traces/${made.trace_ids[1]}/file`, session);
     expect(sound.headers.get("content-type")).toBe("audio/ogg");
     expect(sound.headers.get("content-disposition")).toBe("inline");
     expect([...new Uint8Array(await sound.arrayBuffer())]).toEqual([...PNG]);
 
     // No token, no file. An agent's token reads it through its own route, in a channel it may recall in.
-    expect((await get(`/v1/mind/${made.id}/traces/${made.trace_ids[1]}/file`)).status).toBe(401);
-    expect((await get(`/v1/mind/${made.id}/traces/${made.trace_ids[1]}/file`, w.grant.token)).status).toBe(401);
+    expect((await get(`/v1/review/${made.id}/traces/${made.trace_ids[1]}/file`)).status).toBe(401);
+    expect((await get(`/v1/review/${made.id}/traces/${made.trace_ids[1]}/file`, w.grant.token)).status).toBe(401);
     expect((await get(`/v1/memories/${made.id}/traces/${made.trace_ids[1]}/file?channel_id=${w.ch.private}`, w.grant.token)).status).toBe(200);
     expect((await get(`/v1/memories/${made.id}/traces/${made.trace_ids[1]}/file?channel_id=${w.ch.alice}`, w.grant.token)).status).toBe(404);
     expect((await get(`/v1/memories/${made.id}/traces/not-an-id/file`, w.grant.token)).status).toBe(404);

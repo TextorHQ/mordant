@@ -10,7 +10,7 @@ import { verifyLedger } from "../src/services/ledger.js";
 import { memoryMediaStore } from "../src/services/media.js";
 import { world } from "./helpers.js";
 import { forget } from "../src/revise/forget.js";
-import { mindItem, mindMedia } from "../src/review/browse.js";
+import { reviewStory, reviewFile } from "../src/review/browse.js";
 import { media, recall } from "../src/recall/recall.js";
 import { remember as rememberMemory } from "../src/encode/remember.js";
 
@@ -112,7 +112,7 @@ describe("dreaming fades files nothing has touched", () => {
     const a = await remember("the kite on the roof");
     const b = await remember("the lantern on the pier");
     await age(a.imageId, 120); await age(b.imageId, 120);
-    await mindMedia(ctx, mind(), a.memoryId, a.imageId);
+    await reviewFile(ctx, mind(), a.memoryId, a.imageId);
     await media(ctx, w.caller, { channel_id: w.ch.private, memory_id: b.memoryId, trace_id: b.imageId });
     expect((await row(a.imageId)).opened_at).not.toBeNull();
     await fade(ctx);
@@ -175,22 +175,22 @@ describe("a faded file still opens", () => {
     const m = await remember("the map pinned above the desk");
     await age(m.imageId, 100);
     await fade(ctx);
-    const faded = await mindItem(ctx, mind(), m.memoryId);
+    const faded = await reviewStory(ctx, mind(), m.memoryId);
     expect(faded.traces.find((t) => t.id === m.imageId)).toMatchObject({ pinned: false, faded_at: expect.anything() });
     expect(faded.traces.find((t) => t.id === m.textId)).toMatchObject({ pinned: false, faded_at: null });
 
-    const res = await app.request(`/v1/mind/${m.memoryId}/traces/${m.imageId}/file`, { headers: { authorization: `Bearer ${olivia}` } });
+    const res = await app.request(`/v1/review/${m.memoryId}/traces/${m.imageId}/file`, { headers: { authorization: `Bearer ${olivia}` } });
     expect(res.status).toBe(200);
     expect([...new Uint8Array(await res.arrayBuffer())]).toEqual([...PNG]);
     expect((await row(m.imageId)).faded_at).toBeNull();
     expect(await events("media_restored", m.memoryId)).toEqual([{ detail: { trace_id: m.imageId, modality: "image" }, actor_id: w.olivia.id }]);
-    const story = await mindItem(ctx, mind(), m.memoryId);
-    expect(story.events.map((e) => e.op)).toEqual(expect.arrayContaining(["media_faded", "media_restored"]));
+    const found = await reviewStory(ctx, mind(), m.memoryId);
+    expect(found.events.map((e) => e.op)).toEqual(expect.arrayContaining(["media_faded", "media_restored"]));
 
     // It is fresh again, and opening a fresh file writes no second event.
     await fade(ctx, after(10));
     expect((await row(m.imageId)).faded_at).toBeNull();
-    await mindMedia(ctx, mind(), m.memoryId, m.imageId);
+    await reviewFile(ctx, mind(), m.memoryId, m.imageId);
     expect(await events("media_restored", m.memoryId)).toHaveLength(1);
     expect(await verifyLedger(ctx.db, w.olivia.tenantId)).toBeNull();
   });
@@ -209,22 +209,22 @@ describe("a faded file still opens", () => {
 describe("pinning and the setting, over HTTP", () => {
   it("lets only the owner pin, and a pin brings a faded file back", async () => {
     const m = await remember("the quilt of the old house", w.ch.alice);
-    const path = `/v1/mind/${m.memoryId}/traces/${m.imageId}/pin`;
+    const path = `/v1/review/${m.memoryId}/traces/${m.imageId}/pin`;
     // Alice can see this memory, but it is not hers.
-    expect((await call("GET", `/v1/mind/${m.memoryId}`, alice)).status).toBe(200);
+    expect((await call("GET", `/v1/review/${m.memoryId}`, alice)).status).toBe(200);
     expect((await call("PUT", path, alice, { pinned: true })).status).toBe(404);
     expect((await call("PUT", path, undefined, { pinned: true })).status).toBe(401);
     expect((await call("PUT", path, olivia, { pinned: "yes" })).status).toBe(400);
     // The text trace is not a file; a made-up trace is not there.
-    expect((await call("PUT", `/v1/mind/${m.memoryId}/traces/${m.textId}/pin`, olivia, { pinned: true })).status).toBe(404);
-    expect((await call("PUT", `/v1/mind/${m.memoryId}/traces/${m.memoryId}/pin`, olivia, { pinned: true })).status).toBe(404);
+    expect((await call("PUT", `/v1/review/${m.memoryId}/traces/${m.textId}/pin`, olivia, { pinned: true })).status).toBe(404);
+    expect((await call("PUT", `/v1/review/${m.memoryId}/traces/${m.memoryId}/pin`, olivia, { pinned: true })).status).toBe(404);
     expect((await row(m.imageId)).pinned).toBe(false);
 
     await age(m.imageId, 100);
     await fade(ctx);
     expect((await row(m.imageId)).faded_at).not.toBeNull();
     expect(await call("PUT", path, olivia, { pinned: true })).toEqual({ status: 200, body: { pinned: true, faded_at: null, state: "pinned" } });
-    const item = (await call("GET", `/v1/mind/${m.memoryId}`, olivia)).body;
+    const item = (await call("GET", `/v1/review/${m.memoryId}`, olivia)).body;
     expect(item.traces.find((t: { id: string }) => t.id === m.imageId)).toMatchObject({ pinned: true, faded_at: null });
     expect(await events("media_pinned", m.memoryId)).toEqual([{ detail: { trace_id: m.imageId, modality: "image", pinned: true, was: "faded" }, actor_id: w.olivia.id }]);
 

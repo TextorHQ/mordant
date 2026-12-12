@@ -141,7 +141,7 @@
       "labels": {
         "loopback-host-check": {
           "scope_hashes": [
-            "9c1ac51ec27be3c4432c91acfccbc632b56d0632ce9d103ffd65534b0f22f80b"
+            "054f22178085c9d3687ab2c8b65bbf107814c416cbc01925427e9d2e37829b1e"
           ]
         }
       }
@@ -208,7 +208,7 @@
         },
         "recall-policy": {
           "scope_hashes": [
-            "03bfdb76b01fcf9d30efabc476556a58459e905735673dbee9df98036a8bf2bc"
+            "e7faa5f4f0b124524e963567b372e4a8a8fbf6fcf6beff1349ae8a2217e7ca90"
           ]
         }
       }

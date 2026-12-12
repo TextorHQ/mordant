@@ -45,8 +45,8 @@ it("keeps a grant that named belief or schema working, and revokes one left with
   const { dataDir, tenant } = await before0023();
   const ctx = await createContext({ config: loadConfig({ DATA_DIR: dataDir }) });
   try {
-    expect((await ctx.accounts.callerForAgentToken("mixed-token"))?.details.kinds).toEqual(["episode", "fact"]);
-    expect((await ctx.accounts.callerForAgentToken("clean-token"))?.details.kinds).toEqual(["episode"]);
+    expect((await ctx.accounts.callerForAgentToken("mixed-token"))?.scope.kinds).toEqual(["episode", "fact"]);
+    expect((await ctx.accounts.callerForAgentToken("clean-token"))?.scope.kinds).toEqual(["episode"]);
     expect(await ctx.accounts.callerForAgentToken("retired-only-token")).toBeNull();
 
     const revoked = await ctx.db.query<{ op: string }>("select op from event_log where tenant_id = $1 and op = 'grant_revoked'", [tenant]);

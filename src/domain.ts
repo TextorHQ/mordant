@@ -88,7 +88,7 @@ export const Minds = z.union([z.literal("all"), z.array(MindEntry).max(50)]);
 export type Minds = z.infer<typeof Minds>;
 
 /** A grant's authorization_details entry (RFC 9396 shape). */
-export const GrantDetails = z.object({
+export const Scope = z.object({
   type: z.literal("mordant/memory").default("mordant/memory"),
   actions: z.array(z.enum(ACTIONS)).min(1).default(["recall", "remember"]),
   kinds: z.array(z.enum(MEMORY_KINDS)).min(1).default([...MEMORY_KINDS]),
@@ -98,14 +98,14 @@ export const GrantDetails = z.object({
   /** The agent may place a memory in a shared mind the grant reads. The privacy rules still apply to each write. */
   write_shared: z.boolean().default(true),
 });
-export type GrantDetails = z.infer<typeof GrantDetails>;
+export type Scope = z.infer<typeof Scope>;
 
 /** The ids a minds list names: agents and shared minds. "person" names neither. */
 export const mindIdsNamed = (minds: Minds): string[] =>
   minds === "all" ? [] : [...new Set(minds.flatMap((e) => (e.mind === "person" ? [] : [e.mind])))];
 
 /** A person acting directly holds every right over memory they can see. */
-export const DIRECT_PERSON_DETAILS: GrantDetails = {
+export const DIRECT_PERSON_DETAILS: Scope = {
   type: "mordant/memory",
   actions: [...ACTIONS],
   kinds: [...MEMORY_KINDS],
@@ -123,16 +123,16 @@ export type SourceRef = z.infer<typeof SourceRef>;
 
 /** Who is calling. Every memory call carries a person (sub) and, for agents, the acting agent (act). */
 export type Caller = {
-  tenantId: string;
+  tenant: string;
   /** The person the call is made for (token sub). */
-  personId: string;
+  person: string;
   /** The agent making the call (token act). Null when a person calls directly. */
-  agentId: string | null;
+  agent: string | null;
   /** Who is acting: the agent, or the person when they call directly. Recorded in the ledger. */
-  actorId: string;
-  grantId: string | null;
-  details: GrantDetails;
-  defaultChannelId: string | null;
+  actor: string;
+  grant: string | null;
+  scope: Scope;
+  defaultChannel: string | null;
 };
 
 export class NotFound extends Error {

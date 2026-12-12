@@ -4,7 +4,7 @@ import { NotFound } from "../src/domain.js";
 import { createApp } from "../src/http/app.js";
 import { testContext, world } from "./helpers.js";
 import { forget } from "../src/revise/forget.js";
-import { mindItem, mindView } from "../src/review/browse.js";
+import { reviewStory, browse } from "../src/review/browse.js";
 import { recall } from "../src/recall/recall.js";
 import { remember } from "../src/encode/remember.js";
 
@@ -32,28 +32,28 @@ describe("the mind view: nothing is hidden from the person it belongs to", () =>
     expect(ids(recalled.items)).toEqual([next.id]);
 
     // The person still sees both, and can tell which replaced which.
-    const mind = await mindView(ctx, viewer(w.people.olivia), { query: "office" });
+    const mind = await browse(ctx, viewer(w.people.olivia), { query: "office" });
     expect(ids(mind)).toEqual(expect.arrayContaining([old.id, next.id]));
     expect(mind.find((m) => m.id === old.id)).toMatchObject({ status: "superseded", superseded_by: next.id });
 
     for (const id of [old.id, next.id]) {
-      const item = await mindItem(ctx, viewer(w.people.olivia), id);
+      const item = await reviewStory(ctx, viewer(w.people.olivia), id);
       expect(ids(item.versions)).toEqual([old.id, next.id]);
     }
-    const story = await mindItem(ctx, viewer(w.people.olivia), old.id);
-    expect(story.events.map((e) => e.op)).toEqual(["remember", "supersede"]);
+    const found = await reviewStory(ctx, viewer(w.people.olivia), old.id);
+    expect(found.events.map((e) => e.op)).toEqual(["remember", "supersede"]);
   });
 
   it("shows proposed memories that agents cannot recall yet", async () => {
     const c = await remember(ctx, w.caller, { channel_id: w.ch.private, content: "A web page said the moon is cheese", source_type: "web" });
     expect(c.status).toBe("proposed");
     expect(ids((await recall(ctx, w.caller, { channel_id: w.ch.private, query: "moon" })).items)).toEqual([]);
-    expect(ids(await mindView(ctx, viewer(w.people.olivia), { statuses: ["proposed"] }))).toContain(c.id);
+    expect(ids(await browse(ctx, viewer(w.people.olivia), { statuses: ["proposed"] }))).toContain(c.id);
   });
 
   it("filters by kind", async () => {
     const intent = await remember(ctx, w.caller, { channel_id: w.ch.private, kind: "intent", content: "Call the dentist on Friday" });
-    const onlyIntents = await mindView(ctx, viewer(w.people.olivia), { kinds: ["intent"] });
+    const onlyIntents = await browse(ctx, viewer(w.people.olivia), { kinds: ["intent"] });
     expect(ids(onlyIntents)).toContain(intent.id);
     expect(new Set(onlyIntents.map((m) => m.kind))).toEqual(new Set(["intent"]));
   });
@@ -61,8 +61,8 @@ describe("the mind view: nothing is hidden from the person it belongs to", () =>
   it("drops a forgotten memory, because forgetting is real", async () => {
     const m = await remember(ctx, w.caller, { channel_id: w.ch.private, kind: "fact", content: "A wrong phone number" });
     await forget(ctx, w.caller, { id: m.id, channel_id: w.ch.private });
-    expect(ids(await mindView(ctx, viewer(w.people.olivia)))).not.toContain(m.id);
-    await expect(mindItem(ctx, viewer(w.people.olivia), m.id)).rejects.toBeInstanceOf(NotFound);
+    expect(ids(await browse(ctx, viewer(w.people.olivia)))).not.toContain(m.id);
+    await expect(reviewStory(ctx, viewer(w.people.olivia), m.id)).rejects.toBeInstanceOf(NotFound);
   });
 });
 
@@ -71,35 +71,35 @@ describe("the mind view never shows a person what recall would not", () => {
     const withBob = await remember(ctx, w.caller, { channel_id: w.ch.bob, content: "Bob's surprise is a trip to Lisbon" });
     const group = await remember(ctx, w.caller, { channel_id: w.ch.group, content: "Book club reads poetry in May" });
 
-    const alice = ids(await mindView(ctx, viewer(w.people.alice), { limit: 500 }));
+    const alice = ids(await browse(ctx, viewer(w.people.alice), { limit: 500 }));
     expect(alice).toContain(group.id);
     expect(alice).not.toContain(withBob.id);
-    await expect(mindItem(ctx, viewer(w.people.alice), withBob.id)).rejects.toBeInstanceOf(NotFound);
+    await expect(reviewStory(ctx, viewer(w.people.alice), withBob.id)).rejects.toBeInstanceOf(NotFound);
 
-    const bob = ids(await mindView(ctx, viewer(w.people.bob), { limit: 500 }));
+    const bob = ids(await browse(ctx, viewer(w.people.bob), { limit: 500 }));
     expect(bob).toEqual(expect.arrayContaining([group.id, withBob.id]));
 
     // Carol was in none of these channels.
-    expect(ids(await mindView(ctx, viewer(w.people.carol), { limit: 500 }))).toEqual([]);
+    expect(ids(await browse(ctx, viewer(w.people.carol), { limit: 500 }))).toEqual([]);
   });
 
   it("hides a memory from someone who lost access to its source", async () => {
     const ref = { resource_server: "drive", resource_id: "budget.xlsx" };
     await ctx.accounts.setResourceAccess(w.olivia, { resourceServer: ref.resource_server, resourceId: ref.resource_id, principalIds: [w.people.olivia, w.people.alice] });
     const m = await remember(ctx, w.caller, { channel_id: w.ch.alice, content: "The budget is 40 thousand", source_type: "document", source_refs: [ref] });
-    expect(ids(await mindView(ctx, viewer(w.people.alice), { limit: 500 }))).toContain(m.id);
+    expect(ids(await browse(ctx, viewer(w.people.alice), { limit: 500 }))).toContain(m.id);
 
     await ctx.accounts.setResourceAccess(w.olivia, { resourceServer: ref.resource_server, resourceId: ref.resource_id, principalIds: [w.people.olivia] });
-    expect(ids(await mindView(ctx, viewer(w.people.alice), { limit: 500 }))).not.toContain(m.id);
-    await expect(mindItem(ctx, viewer(w.people.alice), m.id)).rejects.toBeInstanceOf(NotFound);
-    expect(ids(await mindView(ctx, viewer(w.people.olivia), { limit: 500 }))).toContain(m.id);
+    expect(ids(await browse(ctx, viewer(w.people.alice), { limit: 500 }))).not.toContain(m.id);
+    await expect(reviewStory(ctx, viewer(w.people.alice), m.id)).rejects.toBeInstanceOf(NotFound);
+    expect(ids(await browse(ctx, viewer(w.people.olivia), { limit: 500 }))).toContain(m.id);
   });
 
   it("does not cross accounts", async () => {
     const { person: other } = await ctx.accounts.createTenantForTest("Mallory");
-    const [mine] = await mindView(ctx, viewer(w.people.olivia), { limit: 1 });
-    await expect(mindItem(ctx, other, mine!.id)).rejects.toBeInstanceOf(NotFound);
-    expect(await mindView(ctx, other)).toEqual([]);
+    const [mine] = await browse(ctx, viewer(w.people.olivia), { limit: 1 });
+    await expect(reviewStory(ctx, other, mine!.id)).rejects.toBeInstanceOf(NotFound);
+    expect(await browse(ctx, other)).toEqual([]);
   });
 });
 
@@ -109,25 +109,25 @@ describe("mind over HTTP", () => {
     const session = await ctx.accounts.startSession(w.olivia);
     const get = (path: string, token: string) => app.request(path, { headers: { authorization: `Bearer ${token}` } });
 
-    const list = await get("/v1/mind?kinds=fact&statuses=superseded", session);
+    const list = await get("/v1/review?kinds=fact&statuses=superseded", session);
     expect(list.status).toBe(200);
     const rows = (await list.json()) as { id: string; kind: string; status: string }[];
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.every((r) => r.kind === "fact" && r.status === "superseded")).toBe(true);
 
-    const one = await get(`/v1/mind/${rows[0]!.id}`, session);
+    const one = await get(`/v1/review/${rows[0]!.id}`, session);
     expect(one.status).toBe(200);
     expect(((await one.json()) as { versions: unknown[] }).versions.length).toBe(2);
 
-    const summary = await get("/v1/mind/summary", session);
+    const summary = await get("/v1/review/summary", session);
     const counts = (await summary.json()) as { kind: string; status: string; n: number }[];
-    const all = (await (await get("/v1/mind?limit=500", session)).json()) as unknown[];
+    const all = (await (await get("/v1/review?limit=500", session)).json()) as unknown[];
     expect(counts.reduce((n, r) => n + r.n, 0)).toBe(all.length);
     expect(counts).toContainEqual({ kind: "fact", status: "superseded", n: 1 });
 
-    expect((await get("/v1/mind/summary", w.grant.token)).status).toBe(401);
-    expect((await get("/v1/mind", w.grant.token)).status).toBe(401);
-    expect((await get("/v1/mind?kinds=nonsense", session)).status).toBe(400);
+    expect((await get("/v1/review/summary", w.grant.token)).status).toBe(401);
+    expect((await get("/v1/review", w.grant.token)).status).toBe(401);
+    expect((await get("/v1/review?kinds=nonsense", session)).status).toBe(400);
   });
 
   it("reads one mind at a time, shares one memory, sets a grant's minds and retires an agent", async () => {
@@ -144,18 +144,18 @@ describe("mind over HTTP", () => {
     const written = await send("POST", "/v1/memories", issued.body.token, { content: "Ivy heard the larkspur plan", kind: "fact" });
     const mine = await remember(ctx, ctx.accounts.callerForPerson(w.olivia, w.ch.private), { content: "Olivia wrote the larkspur list", kind: "fact" });
 
-    const of = async (agent: string) => ((await send("GET", `/v1/mind?query=larkspur&agent=${agent}`)).body as { id: string }[]).map((r) => r.id);
+    const of = async (agent: string) => ((await send("GET", `/v1/review?query=larkspur&agent=${agent}`)).body as { id: string }[]).map((r) => r.id);
     expect(await of(agent)).toEqual([written.body.id]);
     expect(await of("person")).toEqual([mine.id]);
-    expect((await send("GET", `/v1/mind/summary?agent=${agent}`)).body).toEqual([{ kind: "fact", status: "active", n: 1 }]);
-    expect((await send("GET", "/v1/mind?agent=nobody")).status).toBe(400);
+    expect((await send("GET", `/v1/review/summary?agent=${agent}`)).body).toEqual([{ kind: "fact", status: "active", n: 1 }]);
+    expect((await send("GET", "/v1/review?agent=nobody")).status).toBe(400);
 
-    const path = `/v1/mind/${written.body.id}/shares/${reader}`;
+    const path = `/v1/review/${written.body.id}/shares/${reader}`;
     expect((await send("PUT", path)).body).toMatchObject({ shared: true });
-    expect((await send("GET", `/v1/mind/${written.body.id}`)).body.shared_with).toMatchObject([{ agent_id: reader, shared_by: w.olivia.id }]);
+    expect((await send("GET", `/v1/review/${written.body.id}`)).body.shared_with).toMatchObject([{ agent_id: reader, shared_by: w.olivia.id }]);
     expect((await send("PUT", path, w.grant.token)).status).toBe(401);
     expect((await send("DELETE", path)).body).toMatchObject({ shared: false });
-    expect((await send("PUT", `/v1/mind/${written.body.id}/shares/${w.people.alice}`)).status).toBe(404);
+    expect((await send("PUT", `/v1/review/${written.body.id}/shares/${w.people.alice}`)).status).toBe(404);
 
     const set = await send("PUT", `/v1/grants/${issued.body.id}/minds`, session, { minds: [{ mind: reader, kinds: ["fact"] }] });
     expect(set.body.authorization_details.minds).toEqual([{ mind: reader, kinds: ["fact"] }]);
@@ -179,13 +179,13 @@ describe("mind over HTTP", () => {
          values ($1, $2, $3, $3, '{}', $4::uuid[], 'test', 'test')`, [w.olivia.tenantId, at, w.olivia.id, [m.id]]);
     }
     const today = new Date().toISOString().slice(0, 10);
-    const list = await mindView(ctx, viewer(w.olivia.id), { query: "heron marzipan" });
+    const list = await browse(ctx, viewer(w.olivia.id), { query: "heron marzipan" });
     // One entry for each day, oldest first, however many recalls the day held.
     expect(list.find((r) => r.id === m.id)!.recalled_on).toEqual(["2026-11-02", "2026-11-20", today]);
     expect(list.find((r) => r.id === never.id)!.recalled_on).toEqual([]);
-    expect((await mindItem(ctx, viewer(w.olivia.id), m.id)).memory.recalled_on).toEqual(["2026-11-02", "2026-11-20", today]);
+    expect((await reviewStory(ctx, viewer(w.olivia.id), m.id)).memory.recalled_on).toEqual(["2026-11-02", "2026-11-20", today]);
     // Bob was not in that channel: he sees neither the memory nor when it was recalled.
-    expect(ids(await mindView(ctx, viewer(w.people.bob), { query: "heron" }))).not.toContain(m.id);
+    expect(ids(await browse(ctx, viewer(w.people.bob), { query: "heron" }))).not.toContain(m.id);
 
     // Only the latest fifty days are given.
     for (let d = 0; d < 60; d++) {
@@ -194,7 +194,7 @@ describe("mind over HTTP", () => {
          values ($1, $2::timestamptz + make_interval(days => $5), $3, $3, '{}', $4::uuid[], 'test', 'test')`,
         [w.olivia.tenantId, "2026-01-01T12:00:00Z", w.olivia.id, [never.id], d]);
     }
-    const days = (await mindItem(ctx, viewer(w.olivia.id), never.id)).memory.recalled_on;
+    const days = (await reviewStory(ctx, viewer(w.olivia.id), never.id)).memory.recalled_on;
     expect(days).toHaveLength(50);
     expect([days[0], days[49]]).toEqual(["2026-01-11", "2026-03-01"]);
   });
@@ -215,8 +215,8 @@ describe("shared minds over HTTP", () => {
     const mind = made.body.id as string;
     const kept = await remember(ctx, w.caller, { channel_id: w.ch.private, kind: "fact", content: "Quillhttp ships on Friday", mind });
     await remember(ctx, w.caller, { channel_id: w.ch.private, kind: "fact", content: "Quillhttp is also in my own mind" });
-    expect(ids((await call("GET", `/v1/mind?agent=${mind}`, session)).body)).toEqual([kept.id]);
-    expect(ids((await call("GET", `/v1/mind?agent=${w.agent}&query=quillhttp`, session)).body)).not.toContain(kept.id);
+    expect(ids((await call("GET", `/v1/review?agent=${mind}`, session)).body)).toEqual([kept.id]);
+    expect(ids((await call("GET", `/v1/review?agent=${w.agent}&query=quillhttp`, session)).body)).not.toContain(kept.id);
     expect((await call("GET", "/v1/shared-minds", w.grant.token)).body.map((m: { id: string }) => m.id)).toContain(mind);
     expect((await call("POST", "/v1/shared-minds", w.grant.token, { kind: "project", name: "Agent's" })).status).toBe(401);
     expect((await call("POST", `/v1/shared-minds/${mind}/archive`, session)).body.archived_at).not.toBeNull();

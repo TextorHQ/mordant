@@ -10,18 +10,18 @@ import { requireAdmin, type Person } from "../services/accounts.js";
 import { pin, MEDIA_POLICIES, pinFile, retention, setRetention } from "../review/pin.js";
 import type { MediaFile } from "../services/media.js";
 import { ForgetInput, Reason } from "../revise/contracts.js";
-import { MindOf, type MindInput } from "../review/contracts.js";
+import { MindOf, type ReviewInput } from "../review/contracts.js";
 import { publishFiles, readFiles } from "../minds/publish.js";
 import type { Media } from "../recall/contracts.js";
 import { verifyLedger } from "../services/ledger.js";
-import { ThinkerFailed } from "../services/thinker.js";
+import { ConsolidatorFailed } from "../services/consolidator.js";
 import { VERSION } from "../version.js";
 import { handleMcp } from "./mcp.js";
 import { consolidate } from "../consolidate/cursor.js";
-import { reflect, reflectionReader } from "../consolidate/replay.js";
+import { replayEpisode, replayReader } from "../consolidate/replay.js";
 import { deleteAsOwner, forget } from "../revise/forget.js";
 import { approve } from "../revise/approve.js";
-import { mindItem, mindMedia, mindSummary, mindView } from "../review/browse.js";
+import { reviewStory, reviewFile, reviewSummary, browse } from "../review/browse.js";
 import { decisions, exportAll, listForOwner } from "../review/audit.js";
 import { share } from "../review/share.js";
 import { media, recall, self, skills } from "../recall/recall.js";
@@ -98,8 +98,8 @@ export function createApp(ctx: Ctx, ownerSecrets: readonly string[] = []) {
     if (err instanceof BadRequest) return c.json({ error: "bad_request", message: err.message }, 400);
     if (err instanceof ZodError) return c.json({ error: "bad_request", issues: err.issues }, 400);
     if (err instanceof SyntaxError) return c.json({ error: "bad_request", message: "invalid JSON" }, 400);
-    // The ramble is kept and stays unreplayed, so nothing is lost: an agent can still consolidate it.
-    if (err instanceof ThinkerFailed) return c.json({ error: "thinker_failed", message: err.message }, 502);
+    // The episode is kept and stays unreplayed, so nothing is lost: an agent can still consolidate it.
+    if (err instanceof ConsolidatorFailed) return c.json({ error: "consolidator_failed", message: err.message }, 502);
     console.error(err);
     return c.json({ error: "internal" }, 500);
   });
@@ -253,30 +253,30 @@ export function createApp(ctx: Ctx, ownerSecrets: readonly string[] = []) {
     return c.json({ exported_at: new Date().toISOString(), version: VERSION, memories: await exportAll(ctx, me(c).tenantId) });
   });
 
-  // ---- the mind (a person looking at their own memory; agents use recall) ----
+  // ---- review (a person looking at their own memory; agents use recall) ----
   const csv = (v: string | undefined) => (v ? v.split(",") : undefined);
-  app.get("/v1/mind", authPerson, async (c) => {
+  app.get("/v1/review", authPerson, async (c) => {
     const q = c.req.query();
     return c.json(
-      await mindView(ctx, me(c), {
-        ...Page.parse(q), query: q.query, kinds: csv(q.kinds) as MindInput["kinds"], statuses: csv(q.statuses) as MindInput["statuses"],
-        agent: q.agent as MindInput["agent"],
+      await browse(ctx, me(c), {
+        ...Page.parse(q), query: q.query, kinds: csv(q.kinds) as ReviewInput["kinds"], statuses: csv(q.statuses) as ReviewInput["statuses"],
+        agent: q.agent as ReviewInput["agent"],
       }),
     );
   });
   // ?agent=<id> is that agent's own mind or that shared mind's, ?agent=person what the person wrote directly.
-  app.get("/v1/mind/summary", authPerson, async (c) => c.json(await mindSummary(ctx, me(c), MindOf.optional().parse(c.req.query("agent")))));
-  app.get("/v1/mind/:id", authPerson, async (c) => c.json(await mindItem(ctx, me(c), idParam(c))));
-  // A person keeps one of their own facts in mind: it then stands in the priming agents read before each turn.
-  app.put("/v1/mind/:id/kept-in-mind", authPerson, async (c) => c.json(await pin(ctx, me(c), idParam(c), true)));
-  app.delete("/v1/mind/:id/kept-in-mind", authPerson, async (c) => c.json(await pin(ctx, me(c), idParam(c), false)));
+  app.get("/v1/review/summary", authPerson, async (c) => c.json(await reviewSummary(ctx, me(c), MindOf.optional().parse(c.req.query("agent")))));
+  app.get("/v1/review/:id", authPerson, async (c) => c.json(await reviewStory(ctx, me(c), idParam(c))));
+  // A person pins one of their own facts: it then stands in the priming agents read before each turn.
+  app.put("/v1/review/:id/pin", authPerson, async (c) => c.json(await pin(ctx, me(c), idParam(c), true)));
+  app.delete("/v1/review/:id/pin", authPerson, async (c) => c.json(await pin(ctx, me(c), idParam(c), false)));
   // The owner shares one memory with one agent, or takes it back. Anyone else is told it is not found.
-  app.put("/v1/mind/:id/shares/:agent", authPerson, async (c) => c.json(await share(ctx, me(c), idParam(c), idParam(c, "agent"), true)));
-  app.delete("/v1/mind/:id/shares/:agent", authPerson, async (c) => c.json(await share(ctx, me(c), idParam(c), idParam(c, "agent"), false)));
-  app.get("/v1/mind/:id/traces/:trace/file", authPerson, async (c) =>
-    fileResponse(c, await mindMedia(ctx, me(c), idParam(c), idParam(c, "trace"))));
+  app.put("/v1/review/:id/shares/:agent", authPerson, async (c) => c.json(await share(ctx, me(c), idParam(c), idParam(c, "agent"), true)));
+  app.delete("/v1/review/:id/shares/:agent", authPerson, async (c) => c.json(await share(ctx, me(c), idParam(c), idParam(c, "agent"), false)));
+  app.get("/v1/review/:id/traces/:trace/file", authPerson, async (c) =>
+    fileResponse(c, await reviewFile(ctx, me(c), idParam(c), idParam(c, "trace"))));
   // Keep a file, or stop keeping it. Only the memory's owner may; anyone else is told it is not found.
-  app.put("/v1/mind/:id/traces/:trace/pin", authPerson, async (c) => {
+  app.put("/v1/review/:id/traces/:trace/pin", authPerson, async (c) => {
     const b = z.object({ pinned: z.boolean() }).parse(await c.req.json());
     return c.json(await pinFile(ctx, me(c), idParam(c), idParam(c, "trace"), b.pinned));
   });
@@ -312,9 +312,9 @@ export function createApp(ctx: Ctx, ownerSecrets: readonly string[] = []) {
     return c.body(found.content, 200, { "content-type": "text/markdown; charset=utf-8", "cache-control": "private, no-store" });
   });
   app.post("/v1/consolidate", authAny, async (c) => c.json(await consolidate(ctx, c.get("caller"), await c.req.json())));
-  // Consolidation right after a ramble, by the server's own thinker when the operator has set one.
-  app.get("/v1/reflect", authAny, (c) => c.json({ reader: reflectionReader(ctx) }));
-  app.post("/v1/reflect", authAny, async (c) => c.json(await reflect(ctx, c.get("caller"), await c.req.json())));
+  // Consolidation right after an episode, by the server's own consolidator when the operator has set one.
+  app.get("/v1/replay", authAny, (c) => c.json({ reader: replayReader(ctx) }));
+  app.post("/v1/replay", authAny, async (c) => c.json(await replayEpisode(ctx, c.get("caller"), await c.req.json())));
   app.post("/v1/recall", authAny, async (c) => c.json(await recall(ctx, c.get("caller"), await c.req.json())));
   // What an agent reads before each model turn: standing, cued and recent memory for everyone who reads the channel.
   app.post("/v1/prime", authAny, async (c) => c.json(await prime(ctx, c.get("caller"), await c.req.json())));

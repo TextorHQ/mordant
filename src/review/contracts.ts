@@ -7,7 +7,7 @@ export const MEMORY_STATUSES = ["proposed", "active", "superseded"] as const;
 export const MindOf = z.union([z.literal("person"), z.string().uuid()]);
 export type MindOf = z.infer<typeof MindOf>;
 
-export const MindInput = z.object({
+export const ReviewInput = z.object({
   query: z.string().max(1_000).default(""),
   agent: MindOf.optional(),
   kinds: z.array(z.enum(MEMORY_KINDS)).optional(),
@@ -15,9 +15,9 @@ export const MindInput = z.object({
   limit: z.number().int().min(1).max(500).default(50),
   offset: z.number().int().min(0).default(0),
 });
-export type MindInput = z.input<typeof MindInput>;
+export type ReviewInput = z.input<typeof ReviewInput>;
 
-export type MindMemory = {
+export type ReviewMemory = {
   id: string;
   kind: string;
   status: string;

@@ -34,8 +34,8 @@ function takeTurns<T>(lists: T[][]): T[] {
  */
 export async function prime(ctx: Pick<Ctx, "db">, caller: Caller, raw: PrimeInput): Promise<Priming> {
   requireAction(caller, "recall");
-  if (!caller.agentId) throw new BadRequest("only an agent has a priming to read");
-  const agentId = caller.agentId;
+  if (!caller.agent) throw new BadRequest("only an agent has a priming to read");
+  const agentId = caller.agent;
   const input = PrimeInput.parse(raw);
   const now = Date.now();
   return ctx.db.tx(async (q) => {
@@ -43,7 +43,7 @@ export async function prime(ctx: Pick<Ctx, "db">, caller: Caller, raw: PrimeInpu
     const reader: ChannelReader = { via: "channel", caller, channel };
     const subjectIds = [...new Set(input.event.subject_ids)];
     if (subjectIds.length) {
-      const found = await q.query("select id from principal where tenant_id = $1 and kind <> 'role' and id = any($2::uuid[])", [caller.tenantId, subjectIds]);
+      const found = await q.query("select id from principal where tenant_id = $1 and kind <> 'role' and id = any($2::uuid[])", [caller.tenant, subjectIds]);
       if (found.length !== subjectIds.length) throw new NotFound();
     }
     const read = (opts: Select) => admitted(q, reader, opts);
@@ -61,7 +61,7 @@ export async function prime(ctx: Pick<Ctx, "db">, caller: Caller, raw: PrimeInpu
     // Standing: the same for every event, so a harness can cache it. Nothing here depends on the event text.
     const self = await read({ query: "", kinds: SELF_KINDS, limit: 100, agentId });
     const skillMemories = await read({ query: "", kinds: SKILL_KINDS, limit: PRIMING_FETCH });
-    const skills = await skillsOf(q, caller.tenantId, skillMemories);
+    const skills = await skillsOf(q, caller.tenant, skillMemories);
     const kept = await read({ query: "", kinds: ["fact"], pinned: true, limit: PRIMING_FETCH });
     const standingCandidates = [
       ...self.filter((i) => i.kind !== "narrative").map((i) => cand(i, i.kind as PrimingItem["why"])),
@@ -80,11 +80,11 @@ export async function prime(ctx: Pick<Ctx, "db">, caller: Caller, raw: PrimeInpu
     const search = input.event.text.slice(0, PRIMING_SEARCH);
     const hits = await read({ query: search, kinds: WORLD_KINDS, matchOnly: true, limit: 30 });
     const about = subjectIds.length ? await read({ query: "", kinds: WORLD_KINDS, subjectIds, limit: 30 }) : [];
-    const pairs = await associationsOf(q, caller.tenantId, hits.slice(0, 5).map((h) => h.id));
+    const pairs = await associationsOf(q, caller.tenant, hits.slice(0, 5).map((h) => h.id));
     const others = [...new Set(pairs.map((p) => p.other_id))];
     const tied = others.length ? await read({ query: "", kinds: WORLD_KINDS, ids: others, limit: others.length }) : [];
     const [best] = await read({ query: search, kinds: SKILL_KINDS, matchOnly: true, limit: 1 });
-    const [file] = best ? await skillsOf(q, caller.tenantId, [best]) : [];
+    const [file] = best ? await skillsOf(q, caller.tenant, [best]) : [];
     const cued = new Map<string, Candidate>();
     const add = (c: Candidate) => { if (!cued.has(c.memory.id) && !standingIds.has(c.memory.id)) cued.set(c.memory.id, c); };
     for (const m of hits) add(cand(m, "matches_event"));

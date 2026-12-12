@@ -91,11 +91,11 @@ export function mcpServerFor(ctx: Ctx, caller: Caller) {
 
   // The same skills for clients that load them through the Skills extension or as plain resources.
   // These calls carry no channel, so they read the grant's default channel.
-  const listed = async () => (caller.defaultChannelId ? (await skills(ctx, caller)).skills : []);
+  const listed = async () => (caller.defaultChannel ? (await skills(ctx, caller)).skills : []);
   const unknown = (uri: string) => new McpError(ErrorCode.InvalidParams, `No skill is served at ${uri}`);
   const read = async (uri: string) => {
     const name = skillNameOf(uri);
-    if (!name || !caller.defaultChannelId) throw unknown(uri);
+    if (!name || !caller.defaultChannel) throw unknown(uri);
     return skill(ctx, caller, { name }).catch((err) => { throw err instanceof NotFound ? unknown(uri) : err; });
   };
 
@@ -218,7 +218,7 @@ export function mcpServerFor(ctx: Ctx, caller: Caller) {
       inputSchema: {},
       annotations: { readOnlyHint: true },
     },
-    async () => text({ default_channel_id: caller.defaultChannelId, channels: await ctx.accounts.channelsFor(caller) }),
+    async () => text({ default_channel_id: caller.defaultChannel, channels: await ctx.accounts.channelsFor(caller) }),
   );
 
   return server;

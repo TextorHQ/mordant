@@ -43,7 +43,7 @@ export type RecalledMemory = {
   source_type: string;
   source_trust: string;
   /** The agent that wrote it, or null when a person did. */
-  agent_id: string | null;
+  author_id: string | null;
   /** The mind it is in. */
   mind: MindLabel;
   recorded_at: string;

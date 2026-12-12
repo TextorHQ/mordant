@@ -161,7 +161,7 @@ async function playStep(
 ): Promise<Run> {
   const channel_id = w.channels[step.event.where];
   // The same caller in both arms. Its default channel is the one the event came in, as a harness would set it up.
-  const caller: Caller = { ...w.agent, defaultChannelId: channel_id };
+  const caller: Caller = { ...w.agent, defaultChannel: channel_id };
   const tools = isFileArm(arm) ? noTools : await openTools(w.ctx, caller, TOOLS[arm]);
   const placed: string[] = [];
   const t0 = performance.now();

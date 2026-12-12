@@ -52,7 +52,7 @@ export const itemOf = (c: Candidate, ref: string, now: number, author: string | 
   const item: PrimingItem = {
     id: m.id, ref, kind: c.kind, content: c.content, why: c.why,
     source: {
-      source_type: m.source_type, source_trust: m.source_trust, recorded_at: isoOf(m.recorded_at), written_by: m.agent_id ? "agent" : "person",
+      source_type: m.source_type, source_trust: m.source_trust, recorded_at: isoOf(m.recorded_at), written_by: m.author_id ? "agent" : "person",
       ...(author === undefined ? {} : { author }), mind: m.mind,
     },
     valid_to: m.valid_to ? isoOf(m.valid_to) : null,

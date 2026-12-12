@@ -4,10 +4,10 @@ const Env = z.object({
   PORT: z.coerce.number().int().default(8080),
   DATA_DIR: z.string().default("./data"),
   /**
-   * The Claude model that pulls ideas out of a ramble right away, such as "claude-opus-5-5". Unset, no ramble
+   * The Claude model that pulls ideas out of an episode right away, such as "claude-opus-5-5". Unset, no episode
    * leaves the server and a connected agent consolidates. The key is read from ANTHROPIC_API_KEY.
    */
-  MORDANT_THINKER_MODEL: z.string().min(1).optional(),
+  MORDANT_CONSOLIDATOR_MODEL: z.string().min(1).optional(),
   /** The largest file a memory can hold, in megabytes. Files are kept in DATA_DIR/media. */
   MORDANT_MEDIA_MAX_MB: z.coerce.number().int().min(1).max(1024).default(25),
   /**
@@ -27,7 +27,7 @@ const Env = z.object({
 export type Config = {
   port: number;
   dataDir: string;
-  thinkerModel: string | undefined;
+  consolidatorModel: string | undefined;
   mediaMaxBytes: number;
   /** Present on a copy that serves one person on their own machine. */
   local: { idleMinutes: number; bootstrapSecret: string | undefined } | undefined;
@@ -39,7 +39,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   return {
     port: e.PORT,
     dataDir: e.DATA_DIR,
-    thinkerModel: e.MORDANT_THINKER_MODEL,
+    consolidatorModel: e.MORDANT_CONSOLIDATOR_MODEL,
     mediaMaxBytes: e.MORDANT_MEDIA_MAX_MB * 1024 * 1024,
     local: e.MORDANT_LOCAL ? { idleMinutes: e.MORDANT_IDLE_MINUTES, bootstrapSecret: e.MORDANT_BOOTSTRAP_SECRET } : undefined,
   };

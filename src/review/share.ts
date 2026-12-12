@@ -1,5 +1,5 @@
 import { admitted } from "../access/admitted.js";
-import type { Viewer } from "../access/channel.js";
+import type { Person } from "../services/accounts.js";
 import type { Ctx } from "../context.js";
 import { NotFound } from "../domain.js";
 import { appendEvent } from "../services/ledger.js";
@@ -10,7 +10,7 @@ import { appendEvent } from "../services/ledger.js";
  * sees the answer. Sharing needs the owner to see the memory now. Taking it back needs only that they own it, so a
  * share never gets stuck. Setting it twice changes nothing and writes nothing.
  */
-export async function share(ctx: Pick<Ctx, "db">, person: Viewer, id: string, agentId: string, on: boolean) {
+export async function share(ctx: Pick<Ctx, "db">, person: Pick<Person, "id" | "tenantId">, id: string, agentId: string, on: boolean) {
   return ctx.db.tx(async (q) => {
     const [m] = await q.query<{ owner_id: string }>("select owner_id from memory_record where tenant_id = $1 and id = $2 and status <> 'erased'", [person.tenantId, id]);
     const seen = on ? (await admitted(q, { via: "owner", person }, { ids: [id] })).length > 0 : true;

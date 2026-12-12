@@ -6,6 +6,9 @@ import type { Item, Timeline } from "./gen.js";
 import { forget } from "../../src/revise/forget.js";
 import { keepInMind } from "../../src/review/pin.js";
 import { promote } from "../../src/revise/approve.js";
+import { prime } from "../../src/prime/prime.js";
+import { remember } from "../../src/encode/remember.js";
+import { recall as recallMemories } from "../../src/recall/recall.js";
 
 const DAY_S = 86_400;
 const tokensOf = (chars: number) => Math.ceil(chars / 4);
@@ -41,7 +44,7 @@ export async function runMordant(ctx: Ctx, tl: Timeline, o: { variant?: Variant 
   const write = async (it: Item) => {
     const channel_id = w.channels[it.where];
     const caller = it.by === "agent" ? w.agent : ctx.accounts.callerForPerson(w.owner, channel_id);
-    const made = await ctx.memories.remember(caller, {
+    const made = await remember(ctx, caller, {
       channel_id, kind: it.kind, content: it.text, source_type: "user_stated",
       ...(it.supersedes === undefined || variant === "blind" ? {} : { supersedes: ids[it.supersedes]! }),
       ...(it.due_cal === undefined ? {} : { valid_to: new Date(Date.now() + (it.due_cal - it.cal) * DAY_S * 1000).toISOString() }),
@@ -81,8 +84,8 @@ export async function runMordant(ctx: Ctx, tl: Timeline, o: { variant?: Variant 
     for (const p of here) {
       const channel_id = w.channels[p.event.where];
       const caller: Caller = { ...w.agent, defaultChannelId: channel_id };
-      const priming = await ctx.memories.prime(caller, { channel_id, event: { text: p.event.text, kind: p.event.kind, subject_ids: [w.ids[p.event.from]] } });
-      const recall = await ctx.memories.recall(caller, { channel_id, query: p.event.text, limit: 10 });
+      const priming = await prime(ctx, caller, { channel_id, event: { text: p.event.text, kind: p.event.kind, subject_ids: [w.ids[p.event.from]] } });
+      const recall = await recallMemories(ctx, caller, { channel_id, query: p.event.text, limit: 10 });
       const standing = priming.standing.unchanged ? "" : priming.standing.text;
       const primed = [...(priming.standing.unchanged ? [] : priming.standing.items), ...priming.cued.items, ...priming.recent.items];
       const primeParts = primed.map((i) => ({ id: i.why === "skill" ? -1 : index.get(i.id)!, tokens: i.tokens }));

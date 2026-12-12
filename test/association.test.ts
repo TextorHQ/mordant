@@ -4,6 +4,8 @@ import { NotFound } from "../src/domain.js";
 import { testContext, world } from "./helpers.js";
 import { forget } from "../src/revise/forget.js";
 import { mindItem } from "../src/review/browse.js";
+import { recall } from "../src/recall/recall.js";
+import { remember as rememberMemory } from "../src/encode/remember.js";
 
 let ctx: Ctx;
 let w: Awaited<ReturnType<typeof world>>;
@@ -16,9 +18,9 @@ afterAll(() => ctx.db.close());
 
 const mind = () => ({ id: w.olivia.id, tenantId: w.olivia.tenantId });
 const remember = (channel_id: string, content: string, associated_with: string[] = []) =>
-  ctx.memories.remember(w.caller, { channel_id, kind: "fact", content, associated_with });
+  rememberMemory(ctx, w.caller, { channel_id, kind: "fact", content, associated_with });
 const linksOf = async (channel_id: string, query: string, id: string) =>
-  (await ctx.memories.recall(w.caller, { channel_id, query })).items.find((i) => i.id === id)?.associations?.map((a) => a.content);
+  (await recall(ctx, w.caller, { channel_id, query })).items.find((i) => i.id === id)?.associations?.map((a) => a.content);
 
 describe("associations: memories that bring each other to mind", () => {
   it("links an idea to an older memory, and shows the link from both ends", async () => {
@@ -43,7 +45,7 @@ describe("associations: memories that bring each other to mind", () => {
     expect(await linksOf(w.ch.private, "leaving gift", own.id)).toEqual(["Alice is moving to Leeds."]);
     expect(await linksOf(w.ch.private, "Leeds", shared.id)).toEqual(["Find a leaving gift."]);
     // With Alice present, the private end does not exist.
-    const withAlice = await ctx.memories.recall(w.caller, { channel_id: w.ch.alice, query: "Leeds" });
+    const withAlice = await recall(ctx, w.caller, { channel_id: w.ch.alice, query: "Leeds" });
     expect(withAlice.items.find((i) => i.id === shared.id)!.associations).toEqual([]);
     expect(JSON.stringify(withAlice)).not.toContain("leaving gift");
   });
@@ -51,7 +53,7 @@ describe("associations: memories that bring each other to mind", () => {
   it("writes the association ends into the recall log", async () => {
     const a = await remember(w.ch.private, "The boiler was serviced in May.");
     const b = await remember(w.ch.private, "Book the plumber again next spring.", [a.id]);
-    await ctx.memories.recall(w.caller, { channel_id: w.ch.private, query: "plumber spring" });
+    await recall(ctx, w.caller, { channel_id: w.ch.private, query: "plumber spring" });
     const [log] = await ctx.db.query<{ admitted_ids: string[] }>("select admitted_ids from access_decision order by at desc, id desc limit 1");
     expect(log!.admitted_ids).toEqual(expect.arrayContaining([a.id, b.id]));
   });

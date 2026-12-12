@@ -24,6 +24,10 @@ import { promote } from "../revise/approve.js";
 import { mindItem, mindMedia, mindSummary, mindView } from "../review/browse.js";
 import { decisions, exportAll, listForOwner } from "../review/audit.js";
 import { share } from "../review/share.js";
+import { media, recall, self, skills } from "../recall/recall.js";
+import { prime } from "../prime/prime.js";
+import { remember } from "../encode/remember.js";
+import { skill } from "../recall/recall.js";
 
 type Env = { Variables: { person: Person | null; caller: Caller } };
 
@@ -287,7 +291,7 @@ export function createApp(ctx: Ctx, ownerSecrets: readonly string[] = []) {
   // ---- memory (agents and people) ----
   // A memory with files comes as multipart: the memory as JSON in the part `memory`, and the file of trace N in the part `trace.N`.
   app.post("/v1/memories", authAny, async (c) => {
-    if (!isMultipart(c)) return c.json(await ctx.memories.remember(c.get("caller"), await c.req.json()), 201);
+    if (!isMultipart(c)) return c.json(await remember(ctx, c.get("caller"), await c.req.json()), 201);
     const parts = await c.req.parseBody();
     if (typeof parts.memory !== "string") throw new BadRequest("send the memory as JSON in a part named memory");
     const files = new Map<number, MediaFile>();
@@ -295,25 +299,25 @@ export function createApp(ctx: Ctx, ownerSecrets: readonly string[] = []) {
       const n = /^trace\.(\d{1,2})$/.exec(name)?.[1];
       if (n !== undefined && part instanceof File) files.set(Number(n), { mime: part.type, name: part.name, bytes: new Uint8Array(await part.arrayBuffer()) });
     }
-    return c.json(await ctx.memories.remember(c.get("caller"), JSON.parse(parts.memory), files), 201);
+    return c.json(await remember(ctx, c.get("caller"), JSON.parse(parts.memory), files), 201);
   });
   // The file of a trace, for an agent: checked for the channel's viewers like any recall, and written down.
   app.get("/v1/memories/:id/traces/:trace/file", authAny, async (c) =>
-    fileResponse(c, await ctx.memories.media(c.get("caller"), { channel_id: c.req.query("channel_id"), memory_id: idParam(c), trace_id: idParam(c, "trace") })));
-  app.get("/v1/self", authAny, async (c) => c.json(await ctx.memories.self(c.get("caller"), { channel_id: c.req.query("channel_id") })));
-  app.get("/v1/skills", authAny, async (c) => c.json(await ctx.memories.skills(c.get("caller"), { channel_id: c.req.query("channel_id"), query: c.req.query("query") })));
+    fileResponse(c, await media(ctx, c.get("caller"), { channel_id: c.req.query("channel_id"), memory_id: idParam(c), trace_id: idParam(c, "trace") })));
+  app.get("/v1/self", authAny, async (c) => c.json(await self(ctx, c.get("caller"), { channel_id: c.req.query("channel_id") })));
+  app.get("/v1/skills", authAny, async (c) => c.json(await skills(ctx, c.get("caller"), { channel_id: c.req.query("channel_id"), query: c.req.query("query") })));
   // One skill as a file. Saved as <name>/SKILL.md it is a skill folder that Claude, Codex and others load from disk.
   app.get("/v1/skills/:name/SKILL.md", authAny, async (c) => {
-    const skill = await ctx.memories.skill(c.get("caller"), { channel_id: c.req.query("channel_id"), name: c.req.param("name") ?? "" });
-    return c.body(skill.content, 200, { "content-type": "text/markdown; charset=utf-8", "cache-control": "private, no-store" });
+    const found = await skill(ctx, c.get("caller"), { channel_id: c.req.query("channel_id"), name: c.req.param("name") ?? "" });
+    return c.body(found.content, 200, { "content-type": "text/markdown; charset=utf-8", "cache-control": "private, no-store" });
   });
   app.post("/v1/consolidate", authAny, async (c) => c.json(await consolidate(ctx, c.get("caller"), await c.req.json())));
   // Consolidation right after a ramble, by the server's own thinker when the operator has set one.
   app.get("/v1/reflect", authAny, (c) => c.json({ reader: reflectionReader(ctx) }));
   app.post("/v1/reflect", authAny, async (c) => c.json(await reflect(ctx, c.get("caller"), await c.req.json())));
-  app.post("/v1/recall", authAny, async (c) => c.json(await ctx.memories.recall(c.get("caller"), await c.req.json())));
+  app.post("/v1/recall", authAny, async (c) => c.json(await recall(ctx, c.get("caller"), await c.req.json())));
   // What an agent reads before each model turn: standing, cued and recent memory for everyone who reads the channel.
-  app.post("/v1/prime", authAny, async (c) => c.json(await ctx.memories.prime(c.get("caller"), await c.req.json())));
+  app.post("/v1/prime", authAny, async (c) => c.json(await prime(ctx, c.get("caller"), await c.req.json())));
   app.delete("/v1/memories/:id", authAny, async (c) =>
     c.json(await forget(ctx, c.get("caller"), { id: idParam(c), ...ForgetInput.pick({ channel_id: true, reason: true }).parse(c.req.query()) })),
   );

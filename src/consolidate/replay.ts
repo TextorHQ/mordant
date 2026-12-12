@@ -6,6 +6,7 @@ import type { Ctx } from "../context.js";
 import { BadRequest, NotFound, WORLD_KINDS, type Caller } from "../domain.js";
 import type { RecalledMemory } from "../recall/contracts.js";
 import { consolidate } from "./cursor.js";
+import { remember } from "../encode/remember.js";
 import { ReplayInput } from "./contracts.js";
 
 /** A ramble cut into passages short enough to search with: whole sentences, at most twelve. */
@@ -54,11 +55,11 @@ export async function replay(ctx: Pick<Ctx, "db">, caller: Caller, raw: ReplayIn
  * names the ideas in it, and each idea is kept as a memory of its own: built from the ramble, and tied to
  * the older memories it bears on.
  *
- * Every read and write goes through `Memories`, as the person. So the recall check, the audience rule for
+ * Every read and write goes through the stage functions, as the person. So the recall check, the audience rule for
  * derived memory, and the ledger hold here as they do for an agent. With no thinker this does nothing, and
  * the person's next connected agent consolidates the ramble with the `consolidate` tool.
  */
-export async function reflect(ctx: Pick<Ctx, "db" | "memories" | "thinker">, caller: Caller, input: ReplayInput) {
+export async function reflect(ctx: Pick<Ctx, "db" | "media" | "config" | "thinker">, caller: Caller, input: ReplayInput) {
   if (caller.agentId) throw new BadRequest("an agent consolidates with the consolidate tool");
   if (!ctx.thinker) return { reader: null, ideas: [] };
   const { episode, related } = await replay(ctx, caller, input);
@@ -66,7 +67,7 @@ export async function reflect(ctx: Pick<Ctx, "db" | "memories" | "thinker">, cal
   const ideas = [];
   for (const idea of found) {
     const tied = idea.brings_to_mind.flatMap((i) => (related[i] ? [related[i]] : []));
-    const made = await ctx.memories.remember(caller, {
+    const made = await remember(ctx, caller, {
       channel_id: input.channel_id, kind: idea.kind, content: idea.content, source_type: "consolidated",
       derived_from: [episode.id], associated_with: tied.map((t) => t.id),
       // The person did not write these words. The memory says what did.

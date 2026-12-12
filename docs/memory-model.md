@@ -2,13 +2,13 @@
 
 Research only, Dec 11, 2026. No repo code was written. Goal: give Mordant a memory that works like human memory, with weights that keep the important memories, and evals that show where it beats a plain MEMORY.md and where it does not. Long term, the agent should have a past and priorities of its own.
 
-Sources: Owen's four Notion pages (linked in section 5), the primary papers cited inline, and the current code (`src/services/memory.ts`, `src/db/migrations/`, `evals/README.md`). Numbers marked "computed" come from `/tmp/dsr/dsr.mjs`, a 30-line script of the formulas below with the stated defaults.
+Sources: Owen's four Notion pages (linked in section 5), the primary papers cited inline, and the current code (`src/encode/`, `src/recall/`, `src/db/migrations/`, `evals/README.md`). Numbers marked "computed" come from `/tmp/dsr/dsr.mjs`, a 30-line script of the formulas below with the stated defaults.
 
 ## 0. Where Mordant is today
 
 - Recall ranks by `ts_rank` over gist, traces and cues, then `recorded_at desc` (`admitted()`, `src/access/admitted.ts`). Nothing about use, age or importance enters the order.
 - `salience real default 0.5` exists (`0001_init.sql:126`). No code sets it and no query reads it for ranking.
-- `recall_count` and `last_recalled_at` go up for every returned record (`memory.ts:1032`, `1195`), whether or not the agent used it.
+- `recall_count` and `last_recalled_at` go up for every returned record (`recall` in `src/recall/recall.ts` and `prime` in `src/prime/prime.ts`), whether or not the agent used it.
 - Priming has three layers: standing (traits, adaptations, narrative, skill names, kept-in-mind facts), cued (word matches, people, one association step, best skill) and recent (own episodes of 14 days, intents due within 7). See `docs/priming.md#what-each-layer-holds`.
 - Cues (`memory_cue`), traces with verbatim, gist and pointer forms (`memory_trace`), associations, consolidation (`consolidated_at`) and a 90-day fade for media files (`dreaming.ts`) are built.
 - `evals/` already has a MEMORY.md arm. It reaches 100% on the 44 tasks, leaks 10 of 10 forbidden memories, and passes a 200k window at about 7,300 memories (`evals/README.md`, "Priming against a memory file").

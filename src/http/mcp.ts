@@ -13,6 +13,9 @@ import { VERSION } from "../version.js";
 import { consolidate } from "../consolidate/cursor.js";
 import { ConsolidateInput } from "../consolidate/contracts.js";
 import { forget } from "../revise/forget.js";
+import { prime } from "../prime/prime.js";
+import { recall, self, skill, skills } from "../recall/recall.js";
+import { remember } from "../encode/remember.js";
 
 /** The MCP Skills extension (SEP-2640): skills served as `skill://` resources, with `skills/list` and `skills/get`. */
 export const SKILLS_EXTENSION = "io.modelcontextprotocol/skills";
@@ -58,7 +61,7 @@ export function mcpServerFor(ctx: Ctx, caller: Caller) {
       inputSchema: SelfInput.shape,
       annotations: { readOnlyHint: true },
     },
-    async (args) => text(await ctx.memories.self(caller, args)),
+    async (args) => text(await self(ctx, caller, args)),
   );
 
   server.registerTool(
@@ -72,7 +75,7 @@ export function mcpServerFor(ctx: Ctx, caller: Caller) {
       inputSchema: SkillsInput.shape,
       annotations: { readOnlyHint: true },
     },
-    async (args) => text(await ctx.memories.skills(caller, args)),
+    async (args) => text(await skills(ctx, caller, args)),
   );
 
   server.registerTool(
@@ -83,17 +86,17 @@ export function mcpServerFor(ctx: Ctx, caller: Caller) {
       inputSchema: ReadSkillInput.shape,
       annotations: { readOnlyHint: true },
     },
-    async (args) => text((await ctx.memories.skill(caller, args)).content),
+    async (args) => text((await skill(ctx, caller, args)).content),
   );
 
   // The same skills for clients that load them through the Skills extension or as plain resources.
   // These calls carry no channel, so they read the grant's default channel.
-  const listed = async () => (caller.defaultChannelId ? (await ctx.memories.skills(caller)).skills : []);
+  const listed = async () => (caller.defaultChannelId ? (await skills(ctx, caller)).skills : []);
   const unknown = (uri: string) => new McpError(ErrorCode.InvalidParams, `No skill is served at ${uri}`);
   const read = async (uri: string) => {
     const name = skillNameOf(uri);
     if (!name || !caller.defaultChannelId) throw unknown(uri);
-    return ctx.memories.skill(caller, { name }).catch((err) => { throw err instanceof NotFound ? unknown(uri) : err; });
+    return skill(ctx, caller, { name }).catch((err) => { throw err instanceof NotFound ? unknown(uri) : err; });
   };
 
   server.registerResource(
@@ -130,7 +133,7 @@ export function mcpServerFor(ctx: Ctx, caller: Caller) {
       inputSchema: RecallInput.shape,
       annotations: { readOnlyHint: true },
     },
-    async (args) => text(await ctx.memories.recall(caller, args)),
+    async (args) => text(await recall(ctx, caller, args)),
   );
 
   server.registerTool(
@@ -149,7 +152,7 @@ export function mcpServerFor(ctx: Ctx, caller: Caller) {
       inputSchema: PrimeInput.shape,
       annotations: { readOnlyHint: true },
     },
-    async (args) => text(await ctx.memories.prime(caller, args)),
+    async (args) => text(await prime(ctx, caller, args)),
   );
 
   server.registerTool(
@@ -163,7 +166,7 @@ export function mcpServerFor(ctx: Ctx, caller: Caller) {
         "Add `cues` for the situation: where it happened, what was going on, why, and what was sensed or felt.",
       inputSchema: RememberInput.shape,
     },
-    async (args) => text(await ctx.memories.remember(caller, args)),
+    async (args) => text(await remember(ctx, caller, args)),
   );
 
   server.registerTool(

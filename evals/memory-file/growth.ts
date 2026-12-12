@@ -6,6 +6,7 @@ import { CATEGORIES, stepsOf, TASKS, type Category, type Task } from "../prime/t
 import { buildWorld, join, renderMemoryFile, write, writeSeeds, type World } from "../prime/world.js";
 import { background, STORE } from "./background.js";
 import { forget } from "../../src/revise/forget.js";
+import { prime } from "../../src/prime/prime.js";
 
 /** Store sizes, in memories. */
 export const SIZES = [10, 100, 1_000, 10_000, 50_000] as const;
@@ -113,7 +114,7 @@ async function playTask(w: World, task: Task, n: number, repeats: number): Promi
       let priming;
       for (let k = 0; k < repeats; k++) {
         const t0 = performance.now();
-        priming = await w.ctx.memories.prime(caller, request);
+        priming = await prime(w.ctx, caller, request);
         ms.push(performance.now() - t0);
       }
       priming = priming!;

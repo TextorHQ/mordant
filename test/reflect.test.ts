@@ -9,6 +9,7 @@ import { testContext, world } from "./helpers.js";
 import { consolidate } from "../src/consolidate/cursor.js";
 import { reflect, reflectionReader } from "../src/consolidate/replay.js";
 import { mindItem } from "../src/review/browse.js";
+import { remember } from "../src/encode/remember.js";
 
 /** A thinker that answers from a script and keeps what it was shown. No model is called in tests. */
 class Scripted implements Thinker {
@@ -36,12 +37,12 @@ afterAll(() => ctx.db.close());
 
 const mind = () => ({ id: w.olivia.id, tenantId: w.olivia.tenantId });
 const ramble = (channel_id: string, content: string) =>
-  ctx.memories.remember(olivia, { channel_id, kind: "episode", content, payload: { mode: "ramble" } });
+  remember(ctx, olivia, { channel_id, kind: "episode", content, payload: { mode: "ramble" } });
 const at = (replay: Replay, content: string) => replay.related.findIndex((m) => m.content === content);
 
 describe("reflection: a ramble becomes several linked memories", () => {
   it("keeps the ramble whole, and makes each idea a memory built from it and tied to what it bears on", async () => {
-    const bees = await ctx.memories.remember(olivia, { channel_id: w.ch.private, kind: "fact", content: "Dana keeps bees at the allotment." });
+    const bees = await remember(ctx, olivia, { channel_id: w.ch.private, kind: "fact", content: "Dana keeps bees at the allotment." });
     const r = await ramble(w.ch.private, "Walked past the allotment today. The fair is in June and we still need prizes. Dana might have honey.");
     thinker.next = (replay) => [
       { kind: "intent", content: "Ask Dana for honey as a prize for the June fair.", brings_to_mind: [at(replay, "Dana keeps bees at the allotment.")] },
@@ -74,8 +75,8 @@ describe("reflection: a ramble becomes several linked memories", () => {
   });
 
   it("shows the thinker only what the people in the channel may recall", async () => {
-    await ctx.memories.remember(olivia, { channel_id: w.ch.private, kind: "fact", content: "Olivia is planning a surprise party for Alice." });
-    await ctx.memories.remember(olivia, { channel_id: w.ch.alice, kind: "fact", content: "Alice likes a lemon cake at a party." });
+    await remember(ctx, olivia, { channel_id: w.ch.private, kind: "fact", content: "Olivia is planning a surprise party for Alice." });
+    await remember(ctx, olivia, { channel_id: w.ch.alice, kind: "fact", content: "Alice likes a lemon cake at a party." });
     const r = await ramble(w.ch.alice, "Alice and I talked about cake for the party.");
     thinker.next = () => [];
     await reflect(ctx, olivia, { channel_id: w.ch.alice, episode_id: r.id });
@@ -112,7 +113,7 @@ describe("reflection: a ramble becomes several linked memories", () => {
     const plain = await testContext();
     const pw = await world(plain);
     const me = plain.accounts.callerForPerson(pw.olivia);
-    const r = await plain.memories.remember(me, { channel_id: pw.ch.private, kind: "episode", content: "Just a thought." });
+    const r = await remember(plain, me, { channel_id: pw.ch.private, kind: "episode", content: "Just a thought." });
     expect(reflectionReader(plain)).toBeNull();
     expect(await reflect(plain, me, { channel_id: pw.ch.private, episode_id: r.id })).toEqual({ reader: null, ideas: [] });
     const left = await consolidate(plain, pw.caller, { channel_id: pw.ch.private });

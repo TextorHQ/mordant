@@ -6,6 +6,7 @@ import { mcpServerFor } from "../../src/http/mcp.js";
 import type { Model, Block, Msg, ToolDef } from "./model.js";
 import { stepsOf, type Category, type Task } from "./tasks.js";
 import { buildWorld, join, renderMemoryFile, writeBackground, writeSeeds, type World } from "./world.js";
+import { prime } from "../../src/prime/prime.js";
 
 export const ARMS = ["memory_first", "tool_call", "memory_file", "channel_file"] as const;
 export type ArmName = (typeof ARMS)[number];
@@ -168,7 +169,7 @@ async function playStep(
   try {
     let system: { text: string; cache?: boolean }[];
     if (arm === "memory_first") {
-      const priming = await w.ctx.memories.prime(caller, {
+      const priming = await prime(w.ctx, caller, {
         channel_id,
         event: { text: step.event.text, kind: step.event.kind ?? "message", subject_ids: [w.ids[step.event.from]] },
         ...(held.standing ? { standing_hash: held.standing.hash } : {}),

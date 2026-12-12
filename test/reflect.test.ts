@@ -3,7 +3,7 @@ import { createContext, type Ctx } from "../src/context.js";
 import { loadConfig } from "../src/config.js";
 import type { Caller } from "../src/domain.js";
 import { BadRequest, NotFound } from "../src/domain.js";
-import { passages } from "../src/services/memory.js";
+import { passages } from "../src/consolidate/replay.js";
 import { ThinkerFailed, type Idea, type Replay, type Thinker } from "../src/services/thinker.js";
 import { testContext, world } from "./helpers.js";
 

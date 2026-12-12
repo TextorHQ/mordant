@@ -9,7 +9,7 @@ import { memory, type Memory } from "../src/local/home.js";
 import { normalizeRepoUrl } from "../src/local/project.js";
 import { startServer, type Running } from "../src/serve.js";
 import { checkFolder, MEMORY_FORMAT, parseMemoryFile, renderMemoryFile, type MemoryFile } from "../src/services/memory-files.js";
-import type { Priming } from "../src/services/memory.js";
+import type { Priming } from "../src/prime/contracts.js";
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const fact = (n: number, over: Partial<MemoryFile> = {}): MemoryFile =>

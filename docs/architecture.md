@@ -95,15 +95,15 @@ Agent apps reach it through `mordant mcp <agent>`, a pass-through from stdio to 
 
 ## Consolidation
 
-Two-speed memory (McClelland, McNaughton and O'Reilly 1995): episodes are written fast and raw, and structure is found later by replay. `Memories.consolidate()` hands an agent its person's unreplayed episodes for one audience and marks the ones it has finished (`consolidated_at`). The agent writes what it learned with `remember` and `derived_from`.
+Two-speed memory (McClelland, McNaughton and O'Reilly 1995): episodes are written fast and raw, and structure is found later by replay. `consolidate()` (`src/consolidate/cursor.ts`) hands an agent its person's unreplayed episodes for one audience and marks the ones it has finished (`consolidated_at`). The agent writes what it learned with `remember` and `derived_from`.
 
 The server enforces the rules on derived memory inside `remember`: every input must pass the recall check, share the new memory's audience, and its classification and source references are joined onto the result. So information can't flow to a wider audience through consolidation.
 
 ### Right after a ramble
 
-A person who rambles wants the ideas in it now, not when an agent next connects. So an operator can name a model in `MORDANT_THINKER_MODEL`. Then a client calls `POST /v1/reflect` when a ramble is kept, and `Reflection` (`src/services/reflect.ts`) consolidates that one episode:
+A person who rambles wants the ideas in it now, not when an agent next connects. So an operator can name a model in `MORDANT_THINKER_MODEL`. Then a client calls `POST /v1/reflect` when a ramble is kept, and `reflect` (`src/consolidate/replay.ts`) consolidates that one episode:
 
-1. `Memories.replay()` reads the episode and the memories its passages bring up. Both pass the recall check for the people in the channel, and the read is written to the recall log as one decision.
+1. `replay()` (`src/consolidate/replay.ts`) reads the episode and the memories its passages bring up. Both pass the recall check for the people in the channel, and the read is written to the recall log as one decision.
 2. The thinker (`src/services/thinker.ts`) reads that text and names the ideas: each a `fact` or an `intent`, with the positions of the older memories it bears on. It returns positions, not IDs, so it can't name a memory it was not shown.
 3. Each idea is written with `remember`, as the person: `source_type` `consolidated`, `derived_from` the ramble, `associated_with` the memories it bears on, and a `payload` that names the model. The ramble is then marked replayed.
 
@@ -163,13 +163,13 @@ Not built yet: search by what a picture or sound holds (embeddings), dropping th
 
 #### Fading files
 
-People keep the gist of an event longer than its sights and sounds. A file fades the same way (migration `0017`, `src/services/dreaming.ts`, `test/dreaming.test.ts`).
+People keep the gist of an event longer than its sights and sounds. A file fades the same way (migration `0017`, `src/store/fade.ts`, `test/dreaming.test.ts`).
 
 - **Each person chooses how their own store keeps files.** `media_retention` holds one row for each person, `fade` or `keep`. No row means `fade`. Set it at `GET` and `PUT /v1/settings/media-retention`, with `{ "policy": "fade" | "keep" }`. Any signed-in person can, not only admins. It applies from then on: switching to `keep` does not bring back a file that has already faded. Each change is a `media_retention_set` event.
 - **A file fades when nothing has touched it for 90 days.** The memory's owner must have chosen `fade`, the file must not be pinned, and the memory must not be forgotten. A touch is the latest of the file's `recorded_at`, its `opened_at`, and the last time its memory was handed to anyone in a recall (`access_decision`, the log that gives the mind view its recall days). The 90 days is `FADE_AFTER_DAYS`, a first guess to tune.
 - **Text is never touched.** Only a trace with `media` set can fade.
 - **Fading hides nothing and deletes nothing.** The row gets `faded_at`. The bytes stay in the media store, and the file still opens. Opening a file sets `opened_at`, and if it had faded, clears `faded_at` and writes a `media_restored` event in the same transaction.
-- **The dreaming job does the fading.** `Dreaming.run(now)` finds the files due, tenant by tenant, sets `faded_at`, and writes one `media_faded` event for each (the memory is the record, `detail` has the trace and its modality, and no one is the actor). The server runs it a minute after start-up and every six hours. Running it twice, or in two processes, writes each event once: the rows are locked and only a row that has not faded is marked. A failure is logged and the server carries on.
+- **The dreaming job does the fading.** `fade(ctx, now)` finds the files due, tenant by tenant, sets `faded_at`, and writes one `media_faded` event for each (the memory is the record, `detail` has the trace and its modality, and no one is the actor). `startSleeping` (`src/consolidate/sleep.ts`) runs it a minute after start-up and every six hours. Running it twice, or in two processes, writes each event once: the rows are locked and only a row that has not faded is marked. A failure is logged and the server carries on.
 - **A person can pin a file.** `PUT /v1/mind/{memory_id}/traces/{trace_id}/pin` with `{ "pinned": true | false }`. Only the memory's owner can; anyone else gets not found. A pinned file never fades, and pinning a faded file brings it back. Letting go counts as a touch. Each change is a `media_pinned` event.
 - **Every client sees the state.** A memory's traces carry `pinned` and `faded_at`. `mediaState()` reads them as `fresh`, `pinned` or `faded`. A row can't be both pinned and faded.
 

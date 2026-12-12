@@ -6,6 +6,8 @@ import { BadRequest, NotFound } from "../src/domain.js";
 import { passages } from "../src/consolidate/replay.js";
 import { ThinkerFailed, type Idea, type Replay, type Thinker } from "../src/services/thinker.js";
 import { testContext, world } from "./helpers.js";
+import { consolidate } from "../src/consolidate/cursor.js";
+import { reflect, reflectionReader } from "../src/consolidate/replay.js";
 
 /** A thinker that answers from a script and keeps what it was shown. No model is called in tests. */
 class Scripted implements Thinker {
@@ -44,7 +46,7 @@ describe("reflection: a ramble becomes several linked memories", () => {
       { kind: "intent", content: "Ask Dana for honey as a prize for the June fair.", brings_to_mind: [at(replay, "Dana keeps bees at the allotment.")] },
       { kind: "fact", content: "The fair is in June.", brings_to_mind: [] },
     ];
-    const out = await ctx.reflection.reflect(olivia, { channel_id: w.ch.private, episode_id: r.id });
+    const out = await reflect(ctx, olivia, { channel_id: w.ch.private, episode_id: r.id });
 
     expect(out.reader).toEqual({ provider: "Test", model: "scripted" });
     expect(out.ideas.map((i) => [i.kind, i.content, i.associated.map((a) => a.id)])).toEqual([
@@ -63,10 +65,10 @@ describe("reflection: a ramble becomes several linked memories", () => {
   it("replays a ramble once", async () => {
     const r = await ramble(w.ch.private, "The gutter over the back door is leaking again.");
     thinker.next = () => [{ kind: "fact", content: "The gutter over the back door leaks.", brings_to_mind: [] }];
-    await ctx.reflection.reflect(olivia, { channel_id: w.ch.private, episode_id: r.id });
-    await expect(ctx.reflection.reflect(olivia, { channel_id: w.ch.private, episode_id: r.id })).rejects.toThrow(NotFound);
+    await reflect(ctx, olivia, { channel_id: w.ch.private, episode_id: r.id });
+    await expect(reflect(ctx, olivia, { channel_id: w.ch.private, episode_id: r.id })).rejects.toThrow(NotFound);
     // An agent's consolidation does not get it again either.
-    const left = await ctx.memories.consolidate(w.caller, { channel_id: w.ch.private });
+    const left = await consolidate(ctx, w.caller, { channel_id: w.ch.private });
     expect(left.episodes.map((e) => e.id)).not.toContain(r.id);
   });
 
@@ -75,7 +77,7 @@ describe("reflection: a ramble becomes several linked memories", () => {
     await ctx.memories.remember(olivia, { channel_id: w.ch.alice, kind: "fact", content: "Alice likes a lemon cake at a party." });
     const r = await ramble(w.ch.alice, "Alice and I talked about cake for the party.");
     thinker.next = () => [];
-    await ctx.reflection.reflect(olivia, { channel_id: w.ch.alice, episode_id: r.id });
+    await reflect(ctx, olivia, { channel_id: w.ch.alice, episode_id: r.id });
     const shown = thinker.shown.at(-1)!.related.map((m) => m.content);
     expect(shown).toContain("Alice likes a lemon cake at a party.");
     expect(shown).not.toContain("Olivia is planning a surprise party for Alice.");
@@ -87,22 +89,22 @@ describe("reflection: a ramble becomes several linked memories", () => {
   it("drops a link the thinker made up", async () => {
     const r = await ramble(w.ch.private, "Need to renew the passport before spring.");
     thinker.next = () => [{ kind: "intent", content: "Renew the passport before spring.", brings_to_mind: [99, -1] }];
-    const out = await ctx.reflection.reflect(olivia, { channel_id: w.ch.private, episode_id: r.id });
+    const out = await reflect(ctx, olivia, { channel_id: w.ch.private, episode_id: r.id });
     expect(out.ideas[0]!.associated).toEqual([]);
   });
 
   it("leaves the ramble for an agent when the thinker fails", async () => {
     const r = await ramble(w.ch.private, "Thinking about repainting the hall green.");
     thinker.next = () => { throw new ThinkerFailed("the model is busy"); };
-    await expect(ctx.reflection.reflect(olivia, { channel_id: w.ch.private, episode_id: r.id })).rejects.toThrow(ThinkerFailed);
-    const left = await ctx.memories.consolidate(w.caller, { channel_id: w.ch.private });
+    await expect(reflect(ctx, olivia, { channel_id: w.ch.private, episode_id: r.id })).rejects.toThrow(ThinkerFailed);
+    const left = await consolidate(ctx, w.caller, { channel_id: w.ch.private });
     expect(left.episodes.map((e) => e.id)).toContain(r.id);
   });
 
   it("is for a person's own ramble, not an agent's or another's", async () => {
     const r = await ramble(w.ch.private, "A thought of my own.");
-    await expect(ctx.reflection.reflect(w.caller, { channel_id: w.ch.private, episode_id: r.id })).rejects.toThrow(BadRequest);
-    await expect(ctx.reflection.reflect(olivia, { channel_id: w.ch.alice, episode_id: r.id })).rejects.toThrow(NotFound);
+    await expect(reflect(ctx, w.caller, { channel_id: w.ch.private, episode_id: r.id })).rejects.toThrow(BadRequest);
+    await expect(reflect(ctx, olivia, { channel_id: w.ch.alice, episode_id: r.id })).rejects.toThrow(NotFound);
   });
 
   it("does nothing without a thinker, and sends nothing anywhere", async () => {
@@ -110,9 +112,9 @@ describe("reflection: a ramble becomes several linked memories", () => {
     const pw = await world(plain);
     const me = plain.accounts.callerForPerson(pw.olivia);
     const r = await plain.memories.remember(me, { channel_id: pw.ch.private, kind: "episode", content: "Just a thought." });
-    expect(plain.reflection.reader).toBeNull();
-    expect(await plain.reflection.reflect(me, { channel_id: pw.ch.private, episode_id: r.id })).toEqual({ reader: null, ideas: [] });
-    const left = await plain.memories.consolidate(pw.caller, { channel_id: pw.ch.private });
+    expect(reflectionReader(plain)).toBeNull();
+    expect(await reflect(plain, me, { channel_id: pw.ch.private, episode_id: r.id })).toEqual({ reader: null, ideas: [] });
+    const left = await consolidate(plain, pw.caller, { channel_id: pw.ch.private });
     expect(left.episodes.map((e) => e.id)).toContain(r.id);
     await plain.db.close();
   });

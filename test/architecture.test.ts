@@ -12,7 +12,10 @@ const MAY_SELECT_MEMORY_RECORD = new Set([
   // The expand readers (traces, cues, associations, authors, skills, files) and the writes. Every read of what a reader may see uses ids admitted() minted, for an agent and for the person's own view alike.
   "src/services/memory.ts",
   // Joins memory_record to find a file's owner and state. It never returns a memory's content.
-  "src/services/dreaming.ts",
+  "src/store/fade.ts",
+  "src/review/pin.ts",
+  // Marks the episodes an agent replayed. What it hands over comes from admitted().
+  "src/consolidate/cursor.ts",
   // Reads the rows of the memories admitted() named in a project mind, and writes a repository's files into it.
   "src/minds/publish.ts",
 ]);

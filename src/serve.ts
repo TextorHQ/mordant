@@ -6,16 +6,13 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { AddressInfo } from "node:net";
 import { serve } from "@hono/node-server";
 import { loadConfig, type Config } from "./config.js";
+import { startSleeping } from "./consolidate/sleep.js";
 import { createContext, type Ctx } from "./context.js";
 import { createApp } from "./http/app.js";
 import { answers, readRecord, recordPath, RUN_PATH, writeRecord, type Run } from "./local/home.js";
 import { VERSION } from "./version.js";
 
 export type Running = { port: number; close(): Promise<void>; closed: Promise<void> };
-
-/** The dreaming job runs once a short while after start-up, then every six hours. */
-const DREAM_FIRST_MS = 60_000;
-const DREAM_EVERY_MS = 6 * 3_600_000;
 
 const alive = (pid: number) => {
   try {
@@ -114,13 +111,7 @@ export async function startServer(config: Config = loadConfig()): Promise<Runnin
     if (run) writeRecord(home, "run", { ...run, port });
     console.log(`mordant ${VERSION} listening on 127.0.0.1:${port} db=embedded (${config.dataDir})`);
 
-    // The dreaming job fades files nothing has touched for a long time. It deletes nothing. A failure is logged and
-    // the server carries on. The timers are unref'd, so they never keep a local copy awake past its idle shutdown.
-    const dream = () => closing ? undefined : ctx.dreaming.run().then(
-      (r) => { if (r.faded) console.log(`dreaming: faded ${r.faded} ${r.faded === 1 ? "file" : "files"}`); },
-      (err) => console.error("dreaming failed:", err),
-    );
-    const dreams = [setTimeout(dream, DREAM_FIRST_MS).unref(), setInterval(dream, DREAM_EVERY_MS).unref()];
+    const stopSleeping = startSleeping(ctx);
 
     const idleMs = (config.local?.idleMinutes ?? 0) * 60_000;
     const idle = idleMs > 0
@@ -132,7 +123,7 @@ export async function startServer(config: Config = loadConfig()): Promise<Runnin
     const close = () =>
       (closing ??= (async () => {
         clearInterval(idle);
-        for (const d of dreams) clearTimeout(d);
+        stopSleeping();
         // Requests under way get a moment to finish. A connection that stalls must not hold the data folder.
         const cut = setTimeout(() => server.closeAllConnections(), 2_000);
         await new Promise((done) => server.close(done));

@@ -1,23 +1,22 @@
 import { z } from "zod";
 import { admitted, anyWord, type Admitted, type AdmittedId, type Select } from "../access/admitted.js";
 import { audienceFor } from "../access/audience.js";
-import { channelFor, type Channel, type ChannelReader, type OwnerReader, type Viewer } from "../access/channel.js";
+import { channelFor, requireAction, type Channel, type ChannelReader, type OwnerReader, type Viewer } from "../access/channel.js";
 import { logDecision, POLICY_VERSION, writeDecision } from "../access/decisions.js";
 import type { Db, Queryable } from "../db/index.js";
 import {
   BadRequest, Forbidden, MEMORY_KINDS, SourceRef, NotFound, SELF_KINDS, SKILL_KINDS, WORLD_KINDS,
-  classificationRank, isSelfKind, landsAsCandidate, trustFor, type Action, type Caller, type Classification, type MemoryKind,
+  classificationRank, isSelfKind, landsAsCandidate, trustFor, type Caller, type Classification, type MemoryKind,
 } from "../domain.js";
 import { ChannelId, CUE_DIMENSIONS, RememberInput, type Cue, type Trace } from "../encode/contracts.js";
 import { Priming, PrimeInput, type PrimingItem } from "../prime/contracts.js";
 import { fillBudget, itemOf, primingRefs, renderPrimingLayer, type Candidate } from "../prime/render.js";
-import { passages } from "../consolidate/replay.js";
 import {
   MediaInput, ReadSkillInput, RecallInput, SelfInput, SkillsInput,
-  type Associated, type Media, type RecalledMemory,
+  type Associated, type Media,
 } from "../recall/contracts.js";
 import { canonicalJson, sha256 } from "./crypto.js";
-import { opened } from "./dreaming.js";
+import { opened } from "../store/fade.js";
 import { appendEvent } from "./ledger.js";
 import { looksLikeEmail } from "./memory-files.js";
 import { memoryMediaStore, plainMime, plainName, takes, type MediaFile, type MediaInfo, type MediaStore } from "./media.js";
@@ -27,16 +26,6 @@ import { SkillDescription, skillMd, skillOf, type Skill } from "./skill.js";
 
 /** Free-text reasons end up in the ledger: bounded, with control characters removed. */
 export const Reason = z.string().max(500).transform((s) => s.replace(/[\u0000-\u001f\u007f]/g, " "));
-
-export const ConsolidateInput = z.object({
-  channel_id: ChannelId,
-  replayed: z.array(z.string().uuid()).max(100).default([])
-    .describe("IDs of episodes from an earlier batch that you have finished with, whether or not they held anything worth keeping."),
-  limit: z.number().int().min(0).max(50).default(20),
-});
-export const ReplayInput = z.object({ channel_id: ChannelId, episode_id: z.string().uuid() });
-export type ReplayInput = z.input<typeof ReplayInput>;
-export type ConsolidateInput = z.input<typeof ConsolidateInput>;
 
 export const ForgetInput = z.object({
   id: z.string().uuid(),
@@ -139,16 +128,12 @@ export class Memories {
     this.maxMediaBytes = media.maxBytes ?? 25 * 1024 * 1024;
   }
 
-  private requireAction(caller: Caller, a: Action) {
-    if (!caller.details.actions.includes(a)) throw new Forbidden(`this grant does not allow ${a}`);
-  }
-
   /**
    * `files` holds the file of each trace that is one, by the trace's place in `traces`. A file comes only
    * from a person: an agent passes on what it was handed and says so in `consent_ref`.
    */
   async remember(caller: Caller, raw: RememberInput, files: ReadonlyMap<number, MediaFile> = new Map()) {
-    this.requireAction(caller, "remember");
+    requireAction(caller, "remember");
     const input = RememberInput.parse(raw);
     if (!caller.details.kinds.includes(input.kind)) throw new Forbidden(`this grant does not allow ${input.kind} memories`);
     const classification = input.classification ?? (caller.details.max_classification === "public" ? "public" : "internal");
@@ -416,7 +401,7 @@ export class Memories {
   }
 
   async recall(caller: Caller, raw: RecallInput) {
-    this.requireAction(caller, "recall");
+    requireAction(caller, "recall");
     const input = RecallInput.parse(raw);
     return this.db.tx(async (q) => {
       const channel = await channelFor(q, caller, input.channel_id);
@@ -460,7 +445,7 @@ export class Memories {
    * written down like any read. A trace is never fetched by its id alone.
    */
   async media(caller: Caller, raw: MediaInput): Promise<Media> {
-    this.requireAction(caller, "recall");
+    requireAction(caller, "recall");
     const parsed = MediaInput.safeParse(raw);
     if (!parsed.success) throw new NotFound();
     const input = parsed.data;
@@ -492,7 +477,7 @@ export class Memories {
    * It passes the same recall rule as everything else, so a self formed with one audience stays with it.
    */
   async self(caller: Caller, raw: SelfInput = {}) {
-    this.requireAction(caller, "recall");
+    requireAction(caller, "recall");
     if (!caller.agentId) throw new BadRequest("only an agent has a self to read");
     const input = SelfInput.parse(raw);
     return this.db.tx(async (q) => {
@@ -512,7 +497,7 @@ export class Memories {
    * so a priming holds only what every reader of the channel may already see. Cutting to a budget comes after.
    */
   async prime(caller: Caller, raw: PrimeInput): Promise<Priming> {
-    this.requireAction(caller, "recall");
+    requireAction(caller, "recall");
     if (!caller.agentId) throw new BadRequest("only an agent has a priming to read");
     const agentId = caller.agentId;
     const input = PrimeInput.parse(raw);
@@ -661,7 +646,7 @@ export class Memories {
    * reads. They pass the same recall rule as everything else.
    */
   async skills(caller: Caller, raw: SkillsInput = {}) {
-    this.requireAction(caller, "recall");
+    requireAction(caller, "recall");
     const input = SkillsInput.parse(raw);
     return this.db.tx(async (q) => {
       const channel = await channelFor(q, caller, input.channel_id);
@@ -675,7 +660,7 @@ export class Memories {
 
   /** One skill's file, by name. Missing and forbidden both answer "not found". Reading it counts as a use. */
   async skill(caller: Caller, raw: ReadSkillInput) {
-    this.requireAction(caller, "recall");
+    requireAction(caller, "recall");
     const parsed = ReadSkillInput.safeParse(raw);
     if (!parsed.success) throw new NotFound();
     const input = parsed.data;
@@ -694,74 +679,11 @@ export class Memories {
   }
 
   /**
-   * One unreplayed episode of the caller's own, with the memories its words bring up. This is what a
-   * thinker reads to consolidate a ramble right away. It is one read, and it is written down as one.
-   */
-  async replay(caller: Caller, raw: ReplayInput) {
-    this.requireAction(caller, "recall");
-    this.requireAction(caller, "remember");
-    const input = ReplayInput.parse(raw);
-    return this.db.tx(async (q) => {
-      const channel = await channelFor(q, caller, input.channel_id);
-      const reader: ChannelReader = { via: "channel", caller, channel };
-      const audienceId = await audienceFor(q, caller.tenantId, channel.kind, channel.subjectIds);
-      const [episode] = await admitted(q, reader, {
-        kinds: ["episode"], ownerId: caller.personId, unconsolidated: true, audienceId, query: "", ids: [input.episode_id], limit: 1,
-      });
-      if (!episode) throw new NotFound();
-      // Each passage of the ramble is a cue. A few memories per passage, so one long subject can't crowd out the rest.
-      const related = new Map<string, RecalledMemory>();
-      for (const passage of passages(episode.content)) {
-        for (const m of await admitted(q, reader, { query: passage, kinds: WORLD_KINDS, limit: 4 })) {
-          if (m.id !== episode.id && related.size < 24) related.set(m.id, m);
-        }
-      }
-      const found = [...related.values()];
-      await logDecision(q, reader, "(replay)", [episode, ...found]);
-      return { episode: { id: episode.id, content: episode.content }, related: found.map(({ id, kind, content }) => ({ id, kind, content })) };
-    });
-  }
-
-  /**
-   * Consolidation, the slow half of two-speed memory. Rambles and events are stored fast, as raw
-   * episodes. Later the agent replays them and keeps what lasts: facts, intents, and proposals about itself.
-   *
-   * This hands over the person's own episodes that have not been replayed, newest first, and marks
-   * the ones the agent has finished with. The agent writes what it learned with `remember` and `derived_from`.
-   */
-  async consolidate(caller: Caller, raw: ConsolidateInput = {}) {
-    this.requireAction(caller, "recall");
-    this.requireAction(caller, "remember");
-    const input = ConsolidateInput.parse(raw);
-    return this.db.tx(async (q) => {
-      const channel = await channelFor(q, caller, input.channel_id);
-      const reader: ChannelReader = { via: "channel", caller, channel };
-      // Only episodes recorded with exactly this audience: what is built from them must stay with it.
-      const audienceId = await audienceFor(q, caller.tenantId, channel.kind, channel.subjectIds);
-      const mine = { kinds: ["episode"] as const, ownerId: caller.personId, unconsolidated: true, audienceId, query: "" };
-      const replayed = [...new Set(input.replayed)];
-      if (replayed.length) {
-        const seen = await admitted(q, reader, { ...mine, ids: replayed, limit: replayed.length });
-        if (seen.length !== replayed.length) throw new NotFound();
-        await q.query("update memory_record set consolidated_at = now() where id = any($1::uuid[])", [replayed]);
-        await appendEvent(q, { tenantId: caller.tenantId, actorId: caller.actorId, op: "consolidate", detail: { replayed, channel_id: channel.id } });
-      }
-      const batch = await admitted(q, reader, { ...mine, limit: input.limit + 1 });
-      const items = batch.slice(0, input.limit);
-      await logDecision(q, reader, "(consolidate)", items);
-      return {
-        episodes: items.map(({ id, content, recorded_at, source_type, payload }) => ({ id, content, recorded_at, source_type, payload })),
-        more: batch.length > input.limit,
-      };
-    });
-  }
-
-  /**
    * Tombstones a memory the caller can see in this channel, then everything derived from it.
    * Missing and forbidden both answer "not found".
    */
   async forget(caller: Caller, raw: ForgetInput) {
-    this.requireAction(caller, "forget");
+    requireAction(caller, "forget");
     const parsed = ForgetInput.safeParse(raw);
     if (!parsed.success) throw new NotFound();
     const input = parsed.data;

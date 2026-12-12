@@ -184,13 +184,13 @@
     },
     "operation.memories::recall": {
       "signatures": {
-        "src::services::memory::Memories::admitted": {
-          "file": "src/services/memory.ts",
-          "signature_hash": "d4da5b31a9f119df169d824bac55309b30280438b519b68961bbe560f0bbf3fe"
+        "src::access::admitted::admitted": {
+          "file": "src/access/admitted.ts",
+          "signature_hash": "a173d6a0018771592cc0c6bf1408283490b3b56b4cfbe0de2ae5ab7081c7cca9"
         },
-        "src::services::memory::Memories::channelFor": {
-          "file": "src/services/memory.ts",
-          "signature_hash": "55a090eb8a72c065721363e31dfd36ff68e1e9a8790cd703d53ce31e23ec896b"
+        "src::access::channel::channelFor": {
+          "file": "src/access/channel.ts",
+          "signature_hash": "68b069ffea9875c18525f2a6089a0f9286c52464d77df028d87d0c55b0a5610c"
         },
         "src::services::memory::Memories::prime": {
           "file": "src/services/memory.ts",
@@ -208,7 +208,7 @@
       "labels": {
         "recall-policy": {
           "scope_hashes": [
-            "9e870690244b5aa7b61dd053a77bd5edfc0d71d8a66a5decad25fe4cb0608f4f"
+            "109705e2416e1d54860780da0525ec0b5c5f77fa26d0597a71891d3431892e7d"
           ]
         }
       }

@@ -19,7 +19,7 @@ Mordant is one Node.js service on an embedded Postgres (PGlite). It runs on your
 
 ## The recall check
 
-`Memories.admitted()` is the whole policy, in one SQL query. For each candidate memory it requires:
+`admitted()` (`src/access/admitted.ts`) is the whole policy, in one SQL query. For each candidate memory it requires:
 
 0. **Mind.** The grant reads the mind the memory is in, or the memory was shared with the calling agent, or it is a fact its owner keeps in mind and the owner reads the channel. See [Minds](#minds).
 1. **Audience.** Every viewer (a person who will read the answer in the channel) is covered by the memory's audience, or the audience is public. An audience covers a person if it holds them, or holds a role they hold now. A shared mind's `tenant` audience covers every active person of the account.

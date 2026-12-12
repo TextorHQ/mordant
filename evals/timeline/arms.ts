@@ -27,7 +27,7 @@ export const isCapped = (a: Arm) => ["single_fifo", "single_tidy", "single_tidy_
 /** The arms of the main tables, in order. The others are variants, shown in tables of their own. */
 export const MAIN_ARMS: readonly Arm[] = ["mordant_prime", "mordant", "single_uncapped", "single_fifo", "single_tidy", "index_topics", "agents_md", "null"];
 
-/** What Mordant's priming may hold, in tokens: its three layers' budgets at their defaults (src/services/memory.ts, `PrimeInput`). */
+/** What Mordant's priming may hold, in tokens: its three layers' budgets at their defaults (src/prime/contracts.ts, `PrimeInput`). */
 export const PRIMING_BUDGET = { standing: 1500, cued: 1500, recent: 500 } as const;
 /** `recall` returns at most this many memories in this eval, and one is at most this many tokens as JSON. */
 export const RECALL = { limit: 10, item_tokens: 400 } as const;

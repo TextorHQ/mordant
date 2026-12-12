@@ -26,7 +26,7 @@ npm run cli -- demo
 
 ## Rules for changes
 
-- **The recall check is sacred.** Any change to `src/services/memory.ts`, the migrations, or anything that decides who sees what needs a test in `test/leak.test.ts` that would fail without it.
+- **The recall check is sacred.** Any change to `src/access/`, `src/services/memory.ts`, the migrations, or anything that decides who sees what needs a test in `test/leak.test.ts` that would fail without it.
 - **Filter inside the query.** Never fetch memories and then drop the forbidden ones in code.
 - **Same answer for missing and forbidden.** Never let a response reveal that a hidden memory exists.
 - **Viewers come from the server.** Never read who will see an answer from a request body or from memory content.

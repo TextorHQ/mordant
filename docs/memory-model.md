@@ -6,7 +6,7 @@ Sources: Owen's four Notion pages (linked in section 5), the primary papers cite
 
 ## 0. Where Mordant is today
 
-- Recall ranks by `ts_rank` over gist, traces and cues, then `recorded_at desc` (`admitted()`, `src/services/memory.ts` around line 951). Nothing about use, age or importance enters the order.
+- Recall ranks by `ts_rank` over gist, traces and cues, then `recorded_at desc` (`admitted()`, `src/access/admitted.ts`). Nothing about use, age or importance enters the order.
 - `salience real default 0.5` exists (`0001_init.sql:126`). No code sets it and no query reads it for ranking.
 - `recall_count` and `last_recalled_at` go up for every returned record (`memory.ts:1032`, `1195`), whether or not the agent used it.
 - Priming has three layers: standing (traits, adaptations, narrative, skill names, kept-in-mind facts), cued (word matches, people, one association step, best skill) and recent (own episodes of 14 days, intents due within 7). See `docs/priming.md#what-each-layer-holds`.

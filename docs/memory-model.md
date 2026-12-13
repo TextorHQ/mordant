@@ -9,8 +9,8 @@ Sources: Owen's four Notion pages (linked in section 5), the primary papers cite
 - Recall ranks by `ts_rank` over gist, traces and cues, then `recorded_at desc` (`admitted()`, `src/access/admitted.ts`). Nothing about use, age or importance enters the order.
 - `salience real default 0.5` exists (`0001_init.sql:126`). No code sets it and no query reads it for ranking.
 - `recall_count` and `last_recalled_at` go up for every returned record (`recall` in `src/recall/recall.ts` and `prime` in `src/prime/prime.ts`), whether or not the agent used it.
-- Priming has three layers: standing (traits, adaptations, narrative, skill names, kept-in-mind facts), cued (word matches, people, one association step, best skill) and recent (own episodes of 14 days, intents due within 7). See `docs/priming.md#what-each-layer-holds`.
-- Cues (`memory_cue`), traces with verbatim, gist and pointer forms (`memory_trace`), associations, consolidation (`consolidated_at`) and a 90-day fade for media files (`dreaming.ts`) are built.
+- Priming has three layers: standing (traits, adaptations, narrative, skill names, pinned facts), cued (word matches, people, one association step, best skill) and recent (own episodes of 14 days, intents due within 7). See `docs/priming.md#what-each-layer-holds`.
+- Cues (`memory_cue`), traces with verbatim, gist and pointer forms (`memory_trace`), associations, consolidation (`consolidated_at`) and a 90-day fade for media files (`store/fade.ts`) are built.
 - `evals/` already has a MEMORY.md arm. It reaches 100% on the 44 tasks, leaks 10 of 10 forbidden memories, and passes a 200k window at about 7,300 memories (`evals/README.md`, "Priming against a memory file").
 
 So Mordant already has the structure: kinds, cues, traces, supersession and consolidation. It has no weights. This report adds them and the rules that use them.
@@ -147,7 +147,7 @@ conflict         new episode contradicts schema → contested + M5, never merged
 
 Derived records sit beside their episodes, linked by `derived_from`, and never replace them. Each derived record takes the narrowest audience of its sources. Owen's existing rule stays as is.
 
-**Events.** The dream or sleep job, and reflection right after a ramble (`reflect.ts`).
+**Events.** The dream or sleep job, and replay right after an episode (`src/consolidate/replay.ts`).
 
 **What changes.** A pattern seen across many episodes becomes one strong fact that primes cheaply. The episodes fade to gist under M4, but they stay available as evidence.
 
@@ -266,7 +266,7 @@ Preservation is decided by rule, not by weight. A weight floor is a number an at
 
 | Preserved | Rule | Source of the rule |
 | --- | --- | --- |
-| Facts a person keeps in mind | `pinned_at is not null` | Built (`0014_kept_in_mind.sql`) |
+| Facts a person pinned | `pinned_at is not null` | Built (`0014_kept_in_mind.sql`) |
 | Trait and narrative, and adaptation while the relationship lasts | By kind | Schema v1, "Fades? Never" |
 | Open intents | `kind = 'intent' and status = 'active'` | Built: an overdue promise stays |
 | Supersession notes ("was X, now Y, because Z") | By role | Owen's research, option 1: "The link never fades" |

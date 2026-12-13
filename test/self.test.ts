@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Ctx } from "../src/context.js";
 import { BadRequest, Forbidden } from "../src/domain.js";
 import { testContext, world } from "./helpers.js";
-import { mindItem } from "../src/review/browse.js";
+import { reviewStory } from "../src/review/browse.js";
 import { approve as approveMemory } from "../src/revise/approve.js";
 import { recall, self as selfOf } from "../src/recall/recall.js";
 import { remember } from "../src/encode/remember.js";
@@ -45,8 +45,8 @@ describe("an agent's self", () => {
     expect((await selfOf(ctx, w.caller, { channel_id: w.ch.private })).narrative?.id).toBe(first.id);
     await approve(second.id);
     expect((await selfOf(ctx, w.caller, { channel_id: w.ch.private })).narrative?.id).toBe(second.id);
-    const story = await mindItem(ctx, { id: w.olivia.id, tenantId: w.olivia.tenantId }, first.id);
-    expect(story.memory).toMatchObject({ status: "superseded", superseded_by: second.id });
+    const found = await reviewStory(ctx, { id: w.olivia.id, tenantId: w.olivia.tenantId }, first.id);
+    expect(found.memory).toMatchObject({ status: "superseded", superseded_by: second.id });
   });
 
   it("stays with the audience it was formed with", async () => {

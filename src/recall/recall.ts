@@ -15,12 +15,12 @@ export async function recall(ctx: Pick<Ctx, "db">, caller: Caller, raw: RecallIn
     const reader: ChannelReader = { via: "channel", caller, channel };
     const items = await admitted(q, reader, { query: input.query, kinds: input.kinds ?? WORLD_KINDS, limit: input.limit, cue: input.cue });
     const ids = items.map((i) => i.id);
-    const traces = await tracesOf(q, caller.tenantId, ids, input.verbatim);
+    const traces = await tracesOf(q, caller.tenant, ids, input.verbatim);
     for (const i of items) i.traces = traces.filter((t) => t.memory_id === i.id);
-    const cues = await cuesOf(q, caller.tenantId, ids);
+    const cues = await cuesOf(q, caller.tenant, ids);
     for (const i of items) i.cues = cues.filter((c) => c.memory_id === i.id).map(({ dimension, value, origin }) => ({ dimension, value, origin }));
     // An association is shown only when its other end passes the same check, for these viewers, now.
-    const pairs = await associationsOf(q, caller.tenantId, ids);
+    const pairs = await associationsOf(q, caller.tenant, ids);
     const others = [...new Set(pairs.map((p) => p.other_id))];
     const reachable = others.length
       ? await admitted(q, reader, { ids: others, limit: others.length, query: "", kinds: WORLD_KINDS })
@@ -44,12 +44,12 @@ export async function recall(ctx: Pick<Ctx, "db">, caller: Caller, raw: RecallIn
  */
 export async function self(ctx: Pick<Ctx, "db">, caller: Caller, raw: SelfInput = {}) {
   requireAction(caller, "recall");
-  if (!caller.agentId) throw new BadRequest("only an agent has a self to read");
+  if (!caller.agent) throw new BadRequest("only an agent has a self to read");
   const input = SelfInput.parse(raw);
   return ctx.db.tx(async (q) => {
     const channel = await channelFor(q, caller, input.channel_id);
     const reader: ChannelReader = { via: "channel", caller, channel };
-    const items = await admitted(q, reader, { query: "", kinds: SELF_KINDS, limit: 100, agentId: caller.agentId! });
+    const items = await admitted(q, reader, { query: "", kinds: SELF_KINDS, limit: 100, agentId: caller.agent! });
     await logDecision(q, reader, "(self)", items);
     const of = (kind: string) => items.filter((i) => i.kind === kind).map(({ id, content, recorded_at }) => ({ id, content, recorded_at }));
     return { traits: of("trait"), adaptations: of("adaptation"), narrative: of("narrative")[0] ?? null };
@@ -68,7 +68,7 @@ export async function skills(ctx: Pick<Ctx, "db">, caller: Caller, raw: SkillsIn
     const channel = await channelFor(q, caller, input.channel_id);
     const reader: ChannelReader = { via: "channel", caller, channel };
     const items = await admitted(q, reader, { query: input.query, kinds: SKILL_KINDS, limit: 200 });
-    const skills = await skillsOf(q, caller.tenantId, items);
+    const skills = await skillsOf(q, caller.tenant, items);
     await logDecision(q, reader, input.query || "(skills)", items.filter((i) => skills.some((s) => s.id === i.id)));
     return { skills: skills.map(({ file: _file, ...s }) => s) };
   });
@@ -84,9 +84,9 @@ export async function skill(ctx: Pick<Ctx, "db">, caller: Caller, raw: ReadSkill
     const channel = await channelFor(q, caller, input.channel_id);
     const reader: ChannelReader = { via: "channel", caller, channel };
     const items = await admitted(q, reader, { query: "", kinds: SKILL_KINDS, skillName: input.name, limit: 1 });
-    const [skill] = await skillsOf(q, caller.tenantId, items);
+    const [skill] = await skillsOf(q, caller.tenant, items);
     if (!skill) throw new NotFound();
-    items[0]!.traces = await tracesOf(q, caller.tenantId, [items[0]!.id], true);
+    items[0]!.traces = await tracesOf(q, caller.tenant, [items[0]!.id], true);
     await q.query("update memory_record set recall_count = recall_count + 1, last_recalled_at = now() where id = $1", [skill.id]);
     await logDecision(q, reader, `(skill ${input.name})`, items);
     const { file, ...entry } = skill;
@@ -108,8 +108,8 @@ export async function media(ctx: Pick<Ctx, "db" | "media">, caller: Caller, raw:
     const reader: ChannelReader = { via: "channel", caller, channel };
     const items = await admitted(q, reader, { query: "", ids: [input.memory_id], kinds: WORLD_KINDS, limit: 1 });
     if (!items.length) throw new NotFound();
-    const file = await fileOf(ctx, q, caller.tenantId, items[0]!.id, input.trace_id);
-    await opened(q, { tenantId: caller.tenantId, memoryId: input.memory_id, traceId: input.trace_id, actorId: caller.actorId });
+    const file = await fileOf(ctx, q, caller.tenant, items[0]!.id, input.trace_id);
+    await opened(q, { tenantId: caller.tenant, memoryId: input.memory_id, traceId: input.trace_id, actorId: caller.actor });
     await logDecision(q, reader, "(file)", items, { trace_id: input.trace_id, sha256: file.sha256 });
     return file;
   });

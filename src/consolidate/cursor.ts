@@ -8,7 +8,7 @@ import { appendEvent } from "../services/ledger.js";
 import { ConsolidateInput } from "./contracts.js";
 
 /**
- * Consolidation, the slow half of two-speed memory. Rambles and events are stored fast, as raw
+ * Consolidation, the slow half of two-speed memory. Episodes and events are stored fast, as raw
  * episodes. Later the agent replays them and keeps what lasts: facts, intents, and proposals about itself.
  *
  * This hands over the person's own episodes that have not been replayed, newest first, and marks
@@ -22,14 +22,14 @@ export async function consolidate(ctx: Pick<Ctx, "db">, caller: Caller, raw: Con
     const channel = await channelFor(q, caller, input.channel_id);
     const reader: ChannelReader = { via: "channel", caller, channel };
     // Only episodes recorded with exactly this audience: what is built from them must stay with it.
-    const audienceId = await audienceFor(q, caller.tenantId, channel.kind, channel.subjectIds);
-    const mine = { kinds: ["episode"] as const, ownerId: caller.personId, unconsolidated: true, audienceId, query: "" };
+    const audienceId = await audienceFor(q, caller.tenant, channel.kind, channel.subjectIds);
+    const mine = { kinds: ["episode"] as const, ownerId: caller.person, unconsolidated: true, audienceId, query: "" };
     const replayed = [...new Set(input.replayed)];
     if (replayed.length) {
       const seen = await admitted(q, reader, { ...mine, ids: replayed, limit: replayed.length });
       if (seen.length !== replayed.length) throw new NotFound();
       await q.query("update memory_record set consolidated_at = now() where id = any($1::uuid[])", [replayed]);
-      await appendEvent(q, { tenantId: caller.tenantId, actorId: caller.actorId, op: "consolidate", detail: { replayed, channel_id: channel.id } });
+      await appendEvent(q, { tenantId: caller.tenant, actorId: caller.actor, op: "consolidate", detail: { replayed, channel_id: channel.id } });
     }
     const batch = await admitted(q, reader, { ...mine, limit: input.limit + 1 });
     const items = batch.slice(0, input.limit);

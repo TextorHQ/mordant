@@ -64,7 +64,7 @@ Each session becomes one episode in your private channel:
 
 Run it again whenever you like. It keeps count in `ingested.json` and adds only new sessions and what was said since. Six hundred sessions took about ten seconds in a test.
 
-The episodes are raw material, as they are in a person. To turn them into lasting facts, ask a connected agent to consolidate, or set `MORDANT_THINKER_MODEL`.
+The episodes are raw material, as they are in a person. To turn them into lasting facts, ask a connected agent to consolidate, or set `MORDANT_CONSOLIDATOR_MODEL`.
 
 Know what you are bringing in. A session can hold anything you typed or Claude wrote back, a pasted key included. Every agent you connect to that memory can recall it. A separate memory for imports (`mordant new archive`) keeps them apart until you have looked.
 
@@ -102,7 +102,7 @@ The setting tells the app to run `mordant mcp <name>`. That small program speaks
 | `MORDANT_PORT` | `4673`, then one more for each memory | Port on `127.0.0.1`, for this run only. |
 | `MORDANT_IDLE_MINUTES` | `30` | Quiet minutes before it stops. `0` keeps it running. |
 | `MORDANT_BOOTSTRAP_SECRET` | unset | For an app that starts Mordant as its child. See [child process](child-process.md). |
-| `MORDANT_THINKER_MODEL` | unset | The Claude model that pulls ideas out of a ramble right away. The key is read from `ANTHROPIC_API_KEY`. Unset, a connected agent consolidates. |
+| `MORDANT_CONSOLIDATOR_MODEL` | unset | The Claude model that pulls ideas out of an episode right away. The key is read from `ANTHROPIC_API_KEY`. Unset, a connected agent consolidates. |
 
 An app can also start Mordant as its own child process, with no account step. See [run Mordant as a child process](child-process.md).
 

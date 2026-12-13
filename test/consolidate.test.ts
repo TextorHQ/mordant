@@ -5,7 +5,7 @@ import { verifyLedger } from "../src/services/ledger.js";
 import { testContext, world } from "./helpers.js";
 import { consolidate } from "../src/consolidate/cursor.js";
 import { forget } from "../src/revise/forget.js";
-import { mindItem } from "../src/review/browse.js";
+import { reviewStory } from "../src/review/browse.js";
 import { approve } from "../src/revise/approve.js";
 import { recall } from "../src/recall/recall.js";
 import { remember } from "../src/encode/remember.js";
@@ -45,8 +45,8 @@ describe("consolidation", () => {
     // The fact is recalled, and its history points back to the ramble it came from.
     const recalled = await recall(ctx, w.caller, { channel_id: w.ch.private, query: "Dana emails", kinds: ["fact"] });
     expect(recalled.items.map((i) => i.id)).toEqual([fact.id]);
-    const story = await mindItem(ctx, { id: w.olivia.id, tenantId: w.olivia.tenantId }, fact.id);
-    expect(story.derived_from.map((m) => m.id)).toEqual([b.id]);
+    const found = await reviewStory(ctx, { id: w.olivia.id, tenantId: w.olivia.tenantId }, fact.id);
+    expect(found.derived_from.map((m) => m.id)).toEqual([b.id]);
     // The raw episode is kept: replaying is not deleting.
     expect((await recall(ctx, w.caller, { channel_id: w.ch.private, query: "launch slip" })).items.map((i) => i.id)).toContain(a.id);
   });
@@ -89,8 +89,8 @@ describe("consolidation", () => {
       channel_id: w.ch.private, kind: "fact", content: "Hiring pauses and bands change in March.", source_type: "consolidated", derived_from: [a.id, b.id],
     });
     expect(fact.classification).toBe("confidential");
-    const story = await mindItem(ctx, { id: w.olivia.id, tenantId: w.olivia.tenantId }, fact.id);
-    expect(story.memory.source_refs).toEqual([{ resource_server: "drive", resource_id: "plan.doc" }]);
+    const found = await reviewStory(ctx, { id: w.olivia.id, tenantId: w.olivia.tenantId }, fact.id);
+    expect(found.memory.source_refs).toEqual([{ resource_server: "drive", resource_id: "plan.doc" }]);
     // Olivia loses the document: the fact built from it goes with it.
     await ctx.accounts.setResourceAccess(w.olivia, { resourceServer: "drive", resourceId: "plan.doc", principalIds: [] });
     expect((await recall(ctx, w.caller, { channel_id: w.ch.private, query: "hiring pauses" })).items).toEqual([]);

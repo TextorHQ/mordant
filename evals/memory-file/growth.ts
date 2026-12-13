@@ -108,7 +108,7 @@ async function playTask(w: World, task: Task, n: number, repeats: number): Promi
       await writeSeeds(w, step.seeds);
       for (const s of step.seeds) written.push({ id: w.seeds.get(s.label)!.id, where: w.channels[s.where] });
       const channel_id = w.channels[step.event.where];
-      const caller: Caller = { ...w.agent, defaultChannelId: channel_id };
+      const caller: Caller = { ...w.agent, defaultChannel: channel_id };
       const request = { channel_id, event: { text: step.event.text, kind: step.event.kind ?? "message", subject_ids: [w.ids[step.event.from]] } };
       const ms: number[] = [];
       let priming;
@@ -146,7 +146,7 @@ async function playTask(w: World, task: Task, n: number, repeats: number): Promi
   } finally {
     // Put the store back as it was: the team channel without the newcomer, and the task's memories gone.
     if (task.then) await w.ctx.accounts.setChannelMembers(w.owner, w.channels.team, [w.owner.id, w.ids.partner]);
-    for (const m of written) await forget(w.ctx, { ...owner, defaultChannelId: m.where }, { id: m.id, channel_id: m.where });
+    for (const m of written) await forget(w.ctx, { ...owner, defaultChannel: m.where }, { id: m.id, channel_id: m.where });
     w.file.length = n;
   }
   return results;

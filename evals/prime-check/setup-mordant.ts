@@ -29,7 +29,7 @@ export async function setupMordant(base: string, session: string, fetch: Fetch =
   const marker = `primestanding${randomBytes(4).toString("hex").replace(/\d/g, (d) => "ghijklmnop"[Number(d)]!)}`;
   for (const [channel, content] of [[narrow, `The ${marker} code is kept with the narrow channel only.`], [wide, "The wide channel meets on Mondays."]] as const) {
     const { id } = await call("POST", "/v1/memories", agent, { channel_id: channel, kind: "fact", content });
-    await call("PUT", `/v1/mind/${id}/kept-in-mind`, session);
+    await call("PUT", `/v1/review/${id}/pin`, session);
   }
   return {
     mcp: new URL("/mcp", base).href, agent, narrow_channel_id: narrow, wide_channel_id: wide, subject_id: reader,

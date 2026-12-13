@@ -5,10 +5,10 @@ import { publishFiles } from "../../src/minds/publish.js";
 import { mindKeys, type ItemLook, type Primed, type Change, type MemorySystem, type PersonLook, type Recalled, type View, type World } from "./model.js";
 import { deleteAsOwner } from "../../src/revise/forget.js";
 import { pin } from "../../src/review/pin.js";
-import { mindItem, mindMedia, mindSummary } from "../../src/review/browse.js";
+import { reviewStory, reviewFile, reviewSummary } from "../../src/review/browse.js";
 import { approve } from "../../src/revise/approve.js";
 import { share } from "../../src/review/share.js";
-import { mindView } from "../../src/review/browse.js";
+import { browse } from "../../src/review/browse.js";
 import { media, self } from "../../src/recall/recall.js";
 import { remember } from "../../src/encode/remember.js";
 import { prime } from "../../src/prime/prime.js";
@@ -121,7 +121,7 @@ export class MordantSystem implements MemorySystem {
           await this.ctx.db.query("insert into memory_association (tenant_id, from_id, to_id) values ($1, $2, $3)", [this.owner.tenantId, m.id, earlier]);
         }
         this.memories.push(m.id);
-        this.owners.push(this.callers[step.grant]!.personId);
+        this.owners.push(this.callers[step.grant]!.person);
         // Every second fact is kept in mind, set directly and whoever wrote it or whatever its state: the rule must not depend on it.
         if (step.kind === "fact" && this.facts++ % 2 === 1) {
           await this.ctx.db.query("update memory_record set pinned_at = now() where id = $1", [m.id]);
@@ -230,26 +230,26 @@ export class MordantSystem implements MemorySystem {
       }
     };
     const ids = async (agent?: string) => {
-      const rows = await mindView(this.ctx, viewer, { limit, ...(agent ? { agent } : {}) });
+      const rows = await browse(this.ctx, viewer, { limit, ...(agent ? { agent } : {}) });
       if (rows.length >= limit) throw new Error("a read hit its limit: the scenario is too large to compare in full");
       return index(rows.map((r) => r.id));
     };
     const keys = mindKeys(this.world).map((k) => (k === "person" ? "person" : "grant" in k ? this.agents[k.grant]! : this.minds[k.shared]!));
     const byMind: number[][] = [];
     for (const key of keys) byMind.push(await ids(key));
-    const summary: Record<string, number> = {};
-    for (const r of await mindSummary(this.ctx, viewer)) summary[`${r.kind}/${r.status}`] = r.n;
+    const counts: Record<string, number> = {};
+    for (const r of await reviewSummary(this.ctx, viewer)) counts[`${r.kind}/${r.status}`] = r.n;
     const item: Record<number, ItemLook> = {};
     const media: number[] = [];
     for (const i of these) {
-      const page = await attempt(() => mindItem(this.ctx, viewer, this.memories[i]!));
+      const page = await attempt(() => reviewStory(this.ctx, viewer, this.memories[i]!));
       if (page) {
         item[i] = {
           versions: index(page.versions.map((v) => v.id)), derivedFrom: index(page.derived_from.map((v) => v.id)),
           derivedInto: index(page.derived_into.map((v) => v.id)), associated: index(page.associated.map((v) => v.id)),
         };
       }
-      if (await attempt(() => mindMedia(this.ctx, viewer, this.memories[i]!, this.files[i]!))) media.push(i);
+      if (await attempt(() => reviewFile(this.ctx, viewer, this.memories[i]!, this.files[i]!))) media.push(i);
     }
     const released: number[] = [];
     for (const i of unkept) if (await attempt(() => pin(this.ctx, viewer, this.memories[i]!, false))) released.push(i);
@@ -258,6 +258,6 @@ export class MordantSystem implements MemorySystem {
       const got = await attempt(() => publishFiles(this.ctx.db, asPerson, mind, { have: [] }));
       published.push(got ? index([...got.files, ...got.refused].map((f) => f.id)) : []);
     }
-    return { mind: await ids(), byMind, summary, item, media, released, published };
+    return { mind: await ids(), byMind, summary: counts, item, media, released, published };
   }
 }

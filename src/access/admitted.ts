@@ -115,10 +115,10 @@ async function ownerAdmitted(q: Queryable, { person }: OwnerReader, opts: OwnerS
  */
 async function channelAdmitted(q: Queryable, reader: ChannelReader, opts: Select): Promise<Admitted[]> {
   const { caller, channel } = reader;
-  const allowed: readonly MemoryKind[] = caller.details.kinds;
+  const allowed: readonly MemoryKind[] = caller.scope.kinds;
   const kinds = (opts.kinds ?? allowed).filter((k) => allowed.includes(k));
   const publicOnly = channel.kind === "public";
-  const maxRank = publicOnly ? 0 : classificationRank(caller.details.max_classification);
+  const maxRank = publicOnly ? 0 : classificationRank(caller.scope.max_classification);
   const search = opts.query.trim() !== "";
   return q.query<Admitted>(
     `with viewers as (select unnest($3::uuid[]) as pid),
@@ -136,7 +136,7 @@ async function channelAdmitted(q: Queryable, reader: ChannelReader, opts: Select
               select m.id, 0 from tsq join memory_record m on m.tenant_id = $1 where tsq.q is null
             ) r group by id)` : ""}
      select m.id, m.kind, m.content_text as content, m.classification, m.source_type, m.source_trust,
-            case when m.writer_id <> m.owner_id then m.writer_id end as agent_id,
+            case when m.writer_id <> m.owner_id then m.writer_id end as author_id,
             case when sm.id is not null then jsonb_build_object('kind', sm.kind, 'id', sm.id, 'name', sm.name)
                  when m.agent_id is not null then jsonb_build_object('kind', 'agent', 'id', m.agent_id)
                  else '{"kind": "person"}'::jsonb end as mind,
@@ -189,10 +189,10 @@ async function channelAdmitted(q: Queryable, reader: ChannelReader, opts: Select
                and ra.resource_server = s->>'resource_server' and ra.resource_id = s->>'resource_id')))
      order by score desc, m.recorded_at desc, m.id
      limit $8`,
-    [caller.tenantId, kinds, channel.viewerIds, opts.query.trim(), maxRank, publicOnly, opts.ids ?? null, opts.limit, opts.agentId ?? null,
+    [caller.tenant, kinds, channel.viewerIds, opts.query.trim(), maxRank, publicOnly, opts.ids ?? null, opts.limit, opts.agentId ?? null,
       opts.ownerId ?? null, opts.unconsolidated ?? false, opts.audienceId ?? null, opts.cue?.dimension ?? null, opts.cue?.value ?? null,
       opts.skillName ?? null, opts.matchOnly ?? false, opts.subjectIds ?? null, opts.recordedAfter?.toISOString() ?? null,
       opts.dueBefore?.toISOString() ?? null, opts.pinned ?? false,
-      caller.details.minds === "all" ? null : JSON.stringify(caller.details.minds), caller.agentId, caller.personId],
+      caller.scope.minds === "all" ? null : JSON.stringify(caller.scope.minds), caller.agent, caller.person],
   );
 }

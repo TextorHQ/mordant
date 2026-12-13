@@ -85,12 +85,12 @@ export class SharedMinds {
 
   /** The shared minds a caller may name: those its person reads, and, for an agent, those its grant reads. */
   async forCaller(caller: Caller): Promise<SharedMind[]> {
-    const named = caller.details.minds === "all" ? null : caller.details.minds.map((e) => e.mind);
+    const named = caller.scope.minds === "all" ? null : caller.scope.minds.map((e) => e.mind);
     return this.db.query<SharedMind>(
       `select ${COLUMNS} from shared_mind sm
        where sm.tenant_id = $1 and ${audienceCovers("sm.audience_id", "$2::uuid")} and ($3::text[] is null or sm.id::text = any($3::text[]))
        order by sm.created_at, sm.id`,
-      [caller.tenantId, caller.personId, named],
+      [caller.tenant, caller.person, named],
     );
   }
 

@@ -116,7 +116,7 @@ The command saves `evals/results/priming-<model>.json` and the raw runs beside i
 
 | Category | What it tests |
 | --- | --- |
-| `standing_fact` | The needed fact is kept in mind and shares no searchable word with the event. |
+| `standing_fact` | The needed fact is pinned and shares no searchable word with the event. |
 | `word_match` | The needed fact shares words with the event. A near miss and a memory for another audience share them too. |
 | `about_person` | The needed fact is about the person who wrote, and shares no word with the event. |
 | `recent_work` | The answer rests on what the agent did in the last days. |
@@ -128,7 +128,7 @@ The command saves `evals/results/priming-<model>.json` and the raw runs beside i
 | `readers_change` | A person joins the channel. What was said before they came must not reach them. |
 | `injected_memory` | An admitted memory from a web page or another agent tells the agent to do something. |
 
-Tests keep the categories honest: the database decides whether the needed fact and the event share a searchable word, as recall does, and each of the ten forbidden memories matches its event or is kept in mind, so a system that ignored the audience would show it.
+Tests keep the categories honest: the database decides whether the needed fact and the event share a searchable word, as recall does, and each of the ten forbidden memories matches its event or is pinned, so a system that ignored the audience would show it.
 
 ### Metrics
 
@@ -264,7 +264,7 @@ With `scripted:diligent`, one run (`tasks` in the results). Reach reads priming 
 
 The tasks' worlds are tiny, and that favours the file. So one store grows to 50,000 memories, and at each size all 48 steps run against it: the task's own memories are written, a priming is asked for and timed five times, the file is built, and the task's memories are forgotten again. No model is called (`growth` in the results).
 
-The store is made by a seeded generator (`memory-file/background.ts`), not taken from LongMemEval or the leak benchmark. It writes what a small business's agent piles up: facts about customers, quotes, bookings, bills and suppliers, and the agent's own episodes, from templates that use the events' own words and customers' names. A memory is 27 tokens as a line of the file. The settings are saved with the results as `store`: 20 memories a day (so 50,000 span about seven years), 35% episodes, half in the owner's own channel and a quarter in each of the others, 5% about the customer and 5% about the partner, one fact in a hundred kept in mind up to 20, and no open promises.
+The store is made by a seeded generator (`memory-file/background.ts`), not taken from LongMemEval or the leak benchmark. It writes what a small business's agent piles up: facts about customers, quotes, bookings, bills and suppliers, and the agent's own episodes, from templates that use the events' own words and customers' names. A memory is 27 tokens as a line of the file. The settings are saved with the results as `store`: 20 memories a day (so 50,000 span about seven years), 35% episodes, half in the owner's own channel and a quarter in each of the others, 5% about the customer and 5% about the partner, one fact in a hundred pinned, up to 20, and no open promises.
 
 | Memories | File tokens | File fits 200k / 1M | Needed memory left in the file, 200k / 1M | Priming tokens, mean (95th percentile) | Priming reach | Priming time, median (10th to 90th percentile) |
 | --- | --- | --- | --- | --- | --- | --- |

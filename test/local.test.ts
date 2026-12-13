@@ -385,7 +385,7 @@ describe("mordant demo", () => {
 
   it("loads the sample mind once", async () => {
     const api = await ownerApi(me);
-    const count = async () => (await api.get<{ items: unknown[] }>("/v1/mind?limit=100")).items?.length;
+    const count = async () => (await api.get<{ items: unknown[] }>("/v1/review?limit=100")).items?.length;
     const before = await count();
     const lines: string[] = [];
     await demo(api, (l) => lines.push(l));

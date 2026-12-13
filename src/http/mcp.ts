@@ -91,11 +91,11 @@ export function mcpServerFor(ctx: Ctx, caller: Caller) {
 
   // The same skills for clients that load them through the Skills extension or as plain resources.
   // These calls carry no channel, so they read the grant's default channel.
-  const listed = async () => (caller.defaultChannelId ? (await skills(ctx, caller)).skills : []);
+  const listed = async () => (caller.defaultChannel ? (await skills(ctx, caller)).skills : []);
   const unknown = (uri: string) => new McpError(ErrorCode.InvalidParams, `No skill is served at ${uri}`);
   const read = async (uri: string) => {
     const name = skillNameOf(uri);
-    if (!name || !caller.defaultChannelId) throw unknown(uri);
+    if (!name || !caller.defaultChannel) throw unknown(uri);
     return skill(ctx, caller, { name }).catch((err) => { throw err instanceof NotFound ? unknown(uri) : err; });
   };
 
@@ -142,7 +142,7 @@ export function mcpServerFor(ctx: Ctx, caller: Caller) {
       title: "Priming for a turn",
       description:
         "Call this before each model turn. It gives you the memory for the turn in three layers, in text you can put in the prompt as it is. " +
-        "`standing` is who you are here, your skills, and the facts the person keeps in mind: it is the same for every turn, so put it first and let your host cache it, " +
+        "`standing` is who you are here, your skills, and the facts the person pinned: it is the same for every turn, so put it first and let your host cache it, " +
         "and send its `hash` back as `standing_hash` to skip the text while it has not changed. " +
         "`cued` is what the event brings to mind: pass what arrived as `event.text`, and the people it is about as `event.subject_ids`. " +
         "`recent` is your latest episodes and the promises that fall due soon. " +
@@ -174,7 +174,7 @@ export function mcpServerFor(ctx: Ctx, caller: Caller) {
     {
       title: "Consolidate",
       description:
-        "Replay episodes that have not been consolidated yet: the person's rambles and what happened in past sessions, newest first. " +
+        "Replay episodes that have not been consolidated yet: what the person said and what happened in past sessions, newest first. " +
         "For each batch, `remember` what will still matter later, with `derived_from` set to the episode IDs and source_type `consolidated`: " +
         "a fact for each lasting claim (supersede an older fact it corrects), an intent for each commitment, and, where the episodes show it, " +
         "a trait, adaptation or narrative about yourself. Where they show a way of doing a task that will come up again, write it as a skill, " +
@@ -218,7 +218,7 @@ export function mcpServerFor(ctx: Ctx, caller: Caller) {
       inputSchema: {},
       annotations: { readOnlyHint: true },
     },
-    async () => text({ default_channel_id: caller.defaultChannelId, channels: await ctx.accounts.channelsFor(caller) }),
+    async () => text({ default_channel_id: caller.defaultChannel, channels: await ctx.accounts.channelsFor(caller) }),
   );
 
   return server;

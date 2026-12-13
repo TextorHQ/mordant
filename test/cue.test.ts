@@ -3,7 +3,7 @@ import type { Ctx } from "../src/context.js";
 import type { Caller } from "../src/domain.js";
 import { testContext, world } from "./helpers.js";
 import { forget } from "../src/revise/forget.js";
-import { mindItem, mindView } from "../src/review/browse.js";
+import { reviewStory, browse } from "../src/review/browse.js";
 import { recall } from "../src/recall/recall.js";
 import { remember } from "../src/encode/remember.js";
 
@@ -50,7 +50,7 @@ describe("cues: the situation a memory was formed in", () => {
     expect(said(byCue.items)).toEqual(["Alice showed me how to prune the roses."]);
     const elsewhere = await recall(ctx, w.caller, { channel_id: w.ch.alice, cue: { dimension: "where", value: "the office" } });
     expect(elsewhere.items).toEqual([]);
-    expect(said(await mindView(ctx, mind(), { query: "cut grass" }))).toEqual(["Alice showed me how to prune the roses."]);
+    expect(said(await browse(ctx, mind(), { query: "cut grass" }))).toEqual(["Alice showed me how to prune the roses."]);
   });
 
   it("keeps a cue with its memory's audience", async () => {
@@ -66,8 +66,8 @@ describe("cues: the situation a memory was formed in", () => {
     const m = await remember(ctx, olivia, {
       channel_id: w.ch.private, kind: "episode", content: "Burnt the toast again.", cues: [{ dimension: "sense", value: "smell of burnt toast" }],
     });
-    const story = await mindItem(ctx, mind(), m.id);
-    expect(story.cues).toContainEqual({ dimension: "sense", value: "smell of burnt toast", origin: "stated" });
+    const found = await reviewStory(ctx, mind(), m.id);
+    expect(found.cues).toContainEqual({ dimension: "sense", value: "smell of burnt toast", origin: "stated" });
   });
 
   it("does not take who was there, or what the server observed, from the caller", async () => {
@@ -94,15 +94,15 @@ describe("cues: the situation a memory was formed in", () => {
     const m = await remember(ctx, w.caller, {
       channel_id: w.ch.private, content: "Twice told.", cues: [{ dimension: "what", value: "Release" }, { dimension: "what", value: "release" }],
     });
-    const story = await mindItem(ctx, mind(), m.id);
-    expect(story.cues.filter((c) => c.dimension === "what")).toHaveLength(1);
+    const found = await reviewStory(ctx, mind(), m.id);
+    expect(found.cues.filter((c) => c.dimension === "what")).toHaveLength(1);
   });
 
   it("erases cues when the memory is forgotten, and keeps their words out of the ledger", async () => {
     const m = await remember(ctx, w.caller, {
       channel_id: w.ch.private, kind: "episode", content: "Met the lawyer.", cues: [{ dimension: "where", value: "clinic on Elm Street" }],
     });
-    const { events } = await mindItem(ctx, mind(), m.id);
+    const { events } = await reviewStory(ctx, mind(), m.id);
     expect(JSON.stringify(events)).not.toContain("Elm Street");
     await forget(ctx, w.caller, { id: m.id, channel_id: w.ch.private });
     expect(await ctx.db.query("select 1 from memory_cue where memory_id = $1", [m.id])).toHaveLength(0);

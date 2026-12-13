@@ -68,7 +68,7 @@ export async function authorsOf(q: Queryable, { caller, channel }: ChannelReader
                        when m.owner_id <> $3 then p.display_name end as author
      from memory_record m join principal p on p.id = m.owner_id
      where m.tenant_id = $1 and m.id = any($2::uuid[])`,
-    [caller.tenantId, memoryIds, caller.personId],
+    [caller.tenant, memoryIds, caller.person],
   );
   return new Map(rows.flatMap((r) => {
     const name = r.author?.trim();

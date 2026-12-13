@@ -1,12 +1,13 @@
 import { admitted, type AdmittedId } from "../access/admitted.js";
-import type { OwnerReader, Viewer } from "../access/channel.js";
+import type { OwnerReader } from "../access/channel.js";
+import type { Person } from "../services/accounts.js";
 import type { Ctx } from "../context.js";
 import type { Queryable } from "../db/index.js";
 import { NotFound } from "../domain.js";
 import { opened } from "../store/fade.js";
 import { associationsOf, cuesOf, fileOf, tracesOf } from "../recall/expand.js";
 import type { Media } from "../recall/contracts.js";
-import { MindInput, type MindMemory, type MindOf } from "./contracts.js";
+import { ReviewInput, type ReviewMemory, type MindOf } from "./contracts.js";
 
 /** How many recall days the mind view gives for one memory: the latest ones. */
 export const RECALL_DAYS = 50;
@@ -21,9 +22,9 @@ const MIND_COLUMNS = `m.id, m.kind, m.status, m.content_text as content, m.paylo
      where ad.tenant_id = m.tenant_id and ad.admitted_ids @> array[m.id] order by d desc limit ${RECALL_DAYS}) days) as recalled_on`;
 
 /** The mind view's rows for memories `admitted()` named, oldest first. */
-export async function mindRows(q: Queryable, tenantId: string, ids: readonly AdmittedId[]): Promise<MindMemory[]> {
+export async function reviewRows(q: Queryable, tenantId: string, ids: readonly AdmittedId[]): Promise<ReviewMemory[]> {
   if (!ids.length) return [];
-  return q.query<MindMemory>(
+  return q.query<ReviewMemory>(
     `select ${MIND_COLUMNS} from memory_record m join audience a on a.id = m.audience_id
      where m.tenant_id = $1 and m.id = any($2::uuid[])
      order by m.recorded_at`,
@@ -37,17 +38,17 @@ export async function mindRows(q: Queryable, tenantId: string, ids: readonly Adm
  * The viewer is the signed-in person alone, so the check is the recall rule with one viewer:
  * they were in the audience, and they can still read every source.
  */
-export async function mindView(ctx: Pick<Ctx, "db">, person: Viewer, raw: MindInput = {}): Promise<MindMemory[]> {
-  const input = MindInput.parse(raw);
+export async function browse(ctx: Pick<Ctx, "db">, person: Pick<Person, "id" | "tenantId">, raw: ReviewInput = {}): Promise<ReviewMemory[]> {
+  const input = ReviewInput.parse(raw);
   const seen = await admitted(ctx.db, { via: "owner", person }, {
     query: input.query, kinds: input.kinds, statuses: input.statuses, mind: input.agent, limit: input.limit, offset: input.offset,
   });
-  const rows = new Map((await mindRows(ctx.db, person.tenantId, seen.map((s) => s.id))).map((r) => [r.id, r]));
+  const rows = new Map((await reviewRows(ctx.db, person.tenantId, seen.map((s) => s.id))).map((r) => [r.id, r]));
   return seen.flatMap((s) => rows.get(s.id) ?? []);
 }
 
 /** How many memories the person may see, by kind and state, of every mind or of one. The map of the mind. */
-export async function mindSummary(ctx: Pick<Ctx, "db">, person: Viewer, agent?: MindOf) {
+export async function reviewSummary(ctx: Pick<Ctx, "db">, person: Pick<Person, "id" | "tenantId">, agent?: MindOf) {
   const counts = new Map<string, { kind: string; status: string; n: number }>();
   for (const { kind, status } of await admitted(ctx.db, { via: "owner", person }, { mind: agent })) {
     const row = counts.get(`${kind}/${status}`) ?? { kind, status, n: 0 };
@@ -62,13 +63,13 @@ export async function mindSummary(ctx: Pick<Ctx, "db">, person: Viewer, agent?: 
  * what was built from it, and every ledger event that touched it.
  * Missing and not-visible both answer "not found".
  */
-export async function mindItem(ctx: Pick<Ctx, "db">, person: Viewer, id: string) {
+export async function reviewStory(ctx: Pick<Ctx, "db">, person: Pick<Person, "id" | "tenantId">, id: string) {
   const reader: OwnerReader = { via: "owner", person };
   // A version, a parent or a child that was erased is listed too, with its content blank: the person sees that it existed.
-  const visible = async (ids: string[]) => mindRows(ctx.db, person.tenantId, await admitted(ctx.db, reader, { ids, erased: true }).then((r) => r.map((x) => x.id)));
+  const visible = async (ids: string[]) => reviewRows(ctx.db, person.tenantId, await admitted(ctx.db, reader, { ids, erased: true }).then((r) => r.map((x) => x.id)));
   const [seen] = await admitted(ctx.db, reader, { ids: [id] });
   if (!seen) throw new NotFound();
-  const [memory] = await mindRows(ctx.db, person.tenantId, [seen.id]);
+  const [memory] = await reviewRows(ctx.db, person.tenantId, [seen.id]);
   if (!memory) throw new NotFound();
 
   // Every version in this memory's chain, older and newer, through superseded_by.
@@ -110,7 +111,7 @@ export async function mindItem(ctx: Pick<Ctx, "db">, person: Viewer, id: string)
 }
 
 /** The file of a trace, for a person looking at their own mind. */
-export async function mindMedia(ctx: Pick<Ctx, "db" | "media">, person: Viewer, memoryId: string, traceId: string): Promise<Media> {
+export async function reviewFile(ctx: Pick<Ctx, "db" | "media">, person: Pick<Person, "id" | "tenantId">, memoryId: string, traceId: string): Promise<Media> {
   return ctx.db.tx(async (q) => {
     const [seen] = await admitted(q, { via: "owner", person }, { ids: [memoryId] });
     if (!seen) throw new NotFound();

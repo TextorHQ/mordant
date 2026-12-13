@@ -58,10 +58,10 @@ export async function forget(ctx: Pick<Ctx, "db" | "media">, caller: Caller, raw
     const reader: ChannelReader = { via: "channel", caller, channel };
     const [hit] = await admitted(q, reader, { query: "", ids: [input.id], limit: 1 });
     if (!hit) throw new NotFound();
-    await requireOwner(q, caller.personId, input.id);
+    await requireOwner(q, caller.person, input.id);
     const [fromFiles] = await q.query("select 1 from memory_record m join shared_mind sm on sm.id = m.mind_id where m.id = $1 and sm.read_only", [input.id]);
-    if (fromFiles && caller.agentId) throw new Forbidden("an agent changes nothing in a mind read from a repository's files");
-    return erase(ctx, q, caller.tenantId, caller.actorId, input.id, input.reason);
+    if (fromFiles && caller.agent) throw new Forbidden("an agent changes nothing in a mind read from a repository's files");
+    return erase(ctx, q, caller.tenant, caller.actor, input.id, input.reason);
   });
 }
 

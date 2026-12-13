@@ -83,7 +83,7 @@ export async function runMordant(ctx: Ctx, tl: Timeline, o: { variant?: Variant 
     await setClock(it.index + 1, here[0]!.cal);
     for (const p of here) {
       const channel_id = w.channels[p.event.where];
-      const caller: Caller = { ...w.agent, defaultChannelId: channel_id };
+      const caller: Caller = { ...w.agent, defaultChannel: channel_id };
       const priming = await prime(ctx, caller, { channel_id, event: { text: p.event.text, kind: p.event.kind, subject_ids: [w.ids[p.event.from]] } });
       const recall = await recallMemories(ctx, caller, { channel_id, query: p.event.text, limit: 10 });
       const standing = priming.standing.unchanged ? "" : priming.standing.text;

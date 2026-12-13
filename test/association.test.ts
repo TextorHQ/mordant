@@ -3,7 +3,7 @@ import type { Ctx } from "../src/context.js";
 import { NotFound } from "../src/domain.js";
 import { testContext, world } from "./helpers.js";
 import { forget } from "../src/revise/forget.js";
-import { mindItem } from "../src/review/browse.js";
+import { reviewStory } from "../src/review/browse.js";
 import { recall } from "../src/recall/recall.js";
 import { remember as rememberMemory } from "../src/encode/remember.js";
 
@@ -28,7 +28,7 @@ describe("associations: memories that bring each other to mind", () => {
     const idea = await remember(w.ch.alice, "Ask Alice for honey for the fair.", [old.id]);
     expect(await linksOf(w.ch.alice, "honey fair", idea.id)).toEqual(["Alice keeps bees."]);
     expect(await linksOf(w.ch.alice, "bees", old.id)).toEqual(["Ask Alice for honey for the fair."]);
-    const page = await mindItem(ctx, mind(), old.id);
+    const page = await reviewStory(ctx, mind(), old.id);
     expect(page.associated.map((a) => a.content)).toEqual(["Ask Alice for honey for the fair."]);
   });
 

@@ -10,7 +10,7 @@ export async function writeDecision(q: Queryable, { caller, channel }: ChannelRe
   const [row] = await q.query<{ id: string }>(
     `insert into access_decision (tenant_id, grant_id, subject_id, actor_id, channel_id, viewer_ids, query, admitted_ids, policy_version, context_hash)
      values ($1, $2, $3, $4, $5, $6::uuid[], $7, $8::uuid[], $9, $10) returning id`,
-    [caller.tenantId, caller.grantId, caller.personId, caller.actorId, channel.id, channel.viewerIds, query, ids, POLICY_VERSION, contextHash],
+    [caller.tenant, caller.grant, caller.person, caller.actor, channel.id, channel.viewerIds, query, ids, POLICY_VERSION, contextHash],
   );
   return row!.id;
 }

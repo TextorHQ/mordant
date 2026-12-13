@@ -5,7 +5,7 @@ import { verifyLedger } from "../src/services/ledger.js";
 import { testContext, world } from "./helpers.js";
 import { exportAll } from "../src/review/audit.js";
 import { forget } from "../src/revise/forget.js";
-import { mindItem, mindView } from "../src/review/browse.js";
+import { reviewStory, browse } from "../src/review/browse.js";
 import { recall } from "../src/recall/recall.js";
 import { remember } from "../src/encode/remember.js";
 
@@ -48,7 +48,7 @@ describe("traces: a memory is more than its gist", () => {
   it("finds a memory by words that only its verbatim trace holds", async () => {
     const found = await recall(ctx, w.caller, { channel_id: w.ch.alice, query: "signed 12th" });
     expect(found.items.map((i) => i.content)).toContain("Alice promised the contract by Friday.");
-    const person = await mindView(ctx, mind(), { query: "signed 12th" });
+    const person = await browse(ctx, mind(), { query: "signed 12th" });
     expect(person.map((p) => p.content)).toContain("Alice promised the contract by Friday.");
   });
 
@@ -72,9 +72,9 @@ describe("traces: a memory is more than its gist", () => {
     await access("handbook", [w.people.olivia]);
     expect(await ask()).toBeUndefined();
     // Olivia can still read it, so it is still in her own mind.
-    expect((await mindItem(ctx, mind(), m.id)).traces).toHaveLength(1);
+    expect((await reviewStory(ctx, mind(), m.id)).traces).toHaveLength(1);
     await access("handbook", []);
-    await expect(mindItem(ctx, mind(), m.id)).rejects.toThrow(NotFound);
+    await expect(reviewStory(ctx, mind(), m.id)).rejects.toThrow(NotFound);
   });
 
   it("shows a person every trace of a memory, with its content", async () => {
@@ -85,8 +85,8 @@ describe("traces: a memory is more than its gist", () => {
         { fidelity: "gist", origin: "derived", derived_by: "helper-summary", content: "Two beds, beans and squash." },
       ],
     });
-    const story = await mindItem(ctx, mind(), m.id);
-    expect(story.traces.map((t) => [t.fidelity, t.origin, t.derived_by, t.content])).toEqual([
+    const found = await reviewStory(ctx, mind(), m.id);
+    expect(found.traces.map((t) => [t.fidelity, t.origin, t.derived_by, t.content])).toEqual([
       ["verbatim", "perceived", null, "Bed one: beans. Bed two: squash."],
       ["gist", "derived", "helper-summary", "Two beds, beans and squash."],
     ]);
@@ -109,7 +109,7 @@ describe("traces: a memory is more than its gist", () => {
     const m = await remember(ctx, w.caller, {
       channel_id: w.ch.private, kind: "episode", content: "A secret was said.", traces: [{ fidelity: "verbatim", content: "The safe code is 4471." }],
     });
-    const { events } = await mindItem(ctx, mind(), m.id);
+    const { events } = await reviewStory(ctx, mind(), m.id);
     expect((events[0]!.detail as { traces: { id: string }[] }).traces.map((t) => t.id)).toEqual(m.trace_ids);
 
     await forget(ctx, w.caller, { id: m.id, channel_id: w.ch.private });

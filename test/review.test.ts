@@ -95,6 +95,22 @@ describe("the mind view never shows a person what recall would not", () => {
     expect(ids(await browse(ctx, viewer(w.people.olivia), { limit: 500 }))).toContain(m.id);
   });
 
+  it("keeps hiding an erased child from someone who cannot read its source", async () => {
+    const ref = { resource_server: "drive", resource_id: "salaries.xlsx" };
+    await ctx.accounts.setResourceAccess(w.olivia, { resourceServer: ref.resource_server, resourceId: ref.resource_id, principalIds: [w.people.olivia] });
+    const parent = await remember(ctx, w.caller, { channel_id: w.ch.bob, kind: "fact", content: "Bob is planning the team offsite" });
+    const child = await remember(ctx, w.caller, {
+      channel_id: w.ch.bob, kind: "fact", content: "The offsite budget comes from the salary sheet", derived_from: [parent.id],
+      source_type: "document", source_refs: [ref],
+    });
+    const children = async (person: string) => ids((await reviewStory(ctx, viewer(person), parent.id)).derived_into);
+    expect(await children(w.people.bob)).toEqual([]);
+
+    await forget(ctx, w.caller, { id: child.id, channel_id: w.ch.private });
+    expect(await children(w.people.olivia)).toEqual([child.id]);
+    expect(await children(w.people.bob)).toEqual([]);
+  });
+
   it("does not cross accounts", async () => {
     const { person: other } = await ctx.accounts.createTenantForTest("Mallory");
     const [mine] = await browse(ctx, viewer(w.people.olivia), { limit: 1 });

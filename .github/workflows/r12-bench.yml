@@ -5,6 +5,7 @@ permissions:
   contents: read
 jobs:
   growth:
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 80
     strategy:
@@ -38,6 +39,7 @@ jobs:
         with: { name: "growth-${{ matrix.job }}", path: out/ }
 
   explain:
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:

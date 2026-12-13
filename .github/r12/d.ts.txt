@@ -171,8 +171,8 @@ async function channelAdmitted(q: Queryable, reader: ChannelReader, opts: Select
            select 1 from viewers v where not exists (
              select 1 from resource_access ra
              where ra.tenant_id = m.tenant_id and ra.principal_id = v.pid
-               and ra.resource_server = s->>'resource_server' and ra.resource_id = s->>'resource_id')))),
-${search ? `     -- 2. found: the visible memories the words match, each once, with the best rank of its gist, traces and cues.
+               and ra.resource_server = s->>'resource_server' and ra.resource_id = s->>'resource_id'))))${search ? `,
+     -- 2. found: the visible memories the words match, each once, with the best rank of its gist, traces and cues.
      found as (
        select v.*, w.rel from visible v join (
          select id, max(rank)::float8 as rel from (

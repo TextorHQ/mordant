@@ -2,6 +2,9 @@
 # Dispatch it with scripts/pull-eval-results.sh <branch>. It never pushes: download the artifact, commit it, and CI runs as usual.
 name: eval-results
 on:
+  # TEMPORARY: proves the workflow before it is on main. Removed in the next commit.
+  pull_request:
+    paths: [.github/workflows/eval-results.yml]
   workflow_dispatch:
     inputs:
       ref:

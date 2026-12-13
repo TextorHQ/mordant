@@ -158,7 +158,7 @@ describe("the standing layer", () => {
     const priming = await b.ask(ch, "hello");
     if (priming.standing.unchanged) throw new Error("expected the text");
     expect(priming.standing.items.map((i) => [i.kind, i.why])).toEqual([
-      ["trait", "trait"], ["adaptation", "adaptation"], ["narrative", "narrative"], ["skill", "skill"], ["fact", "kept_in_mind"],
+      ["trait", "trait"], ["adaptation", "adaptation"], ["narrative", "narrative"], ["skill", "skill"], ["fact", "pinned"],
     ]);
     // A skill stands as its name and what it is for. Its steps come only when the event calls for them.
     expect(priming.standing.items[3]!.content).toBe("weekly-report: Use when asked for the weekly report.");
@@ -174,7 +174,7 @@ describe("the standing layer", () => {
     const mine = await b.say("fact", "Olivia wrote this one herself", ch, {}, b.ctx.accounts.callerForPerson(b.w.olivia));
     await b.keep(mine.id);
     const priming = await b.ask(ch, "hello");
-    expect(layerOf(priming)[0]).toMatchObject({ why: "kept_in_mind", source: { written_by: "person", source_type: "user_stated", source_trust: "t1_verified_user" } });
+    expect(layerOf(priming)[0]).toMatchObject({ why: "pinned", source: { written_by: "person", source_type: "user_stated", source_trust: "t1_verified_user" } });
   }));
 
   it("stands as one newest narrative, and as nothing at all for a new agent", using(async (b) => {

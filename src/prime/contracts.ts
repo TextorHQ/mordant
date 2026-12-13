@@ -29,7 +29,7 @@ export type PrimeInput = z.input<typeof PrimeInput>;
 
 /** Why an item is in a priming. */
 export const PRIMING_WHYS = [
-  "trait", "adaptation", "narrative", "skill", "kept_in_mind",
+  "trait", "adaptation", "narrative", "skill", "pinned",
   "matches_event", "about_these_people", "open_promise", "associated", "skill_instructions", "recent",
 ] as const;
 

@@ -1,6 +1,6 @@
 # Priming
 
-**Draft 0.3. Proposed by Textor. Not yet submitted anywhere.**
+**Draft 0.4. Proposed by Textor. Not yet submitted anywhere.**
 
 Priming is a proposed open standard for the memory an agent reads before it thinks. Before every model turn, the harness the agent runs in asks a memory server one question: what should the model know, here, for these people? The server answers with memory in three layers, as text ready for the prompt, and it promises that every memory in the answer is one that every person who will read the reply may already see.
 
@@ -125,7 +125,7 @@ Each item:
 | `ref` | What the model cites. See [Refs](#refs). |
 | `kind` | What sort of memory it is. Mordant's kinds are `episode`, `fact`, `intent` (a promise or reminder), `trait`, `adaptation`, `narrative` and `skill`. Only `intent` has a meaning in this standard. |
 | `content` | The text the model is shown, whole and not escaped. It is the memory's text, except that Mordant shows a skill in standing as `name: description`, and in cued as its whole `SKILL.md`. |
-| `why` | Why it is in this priming: `trait`, `adaptation`, `narrative`, `skill` or `kept_in_mind` in standing; `matches_event`, `about_these_people`, `open_promise`, `associated` or `skill_instructions` in cued; `recent` in recent. |
+| `why` | Why it is in this priming: `trait`, `adaptation`, `narrative`, `skill` or `pinned` in standing; `matches_event`, `about_these_people`, `open_promise`, `associated` or `skill_instructions` in cued; `recent` in recent. |
 | `source` | `source_type` (where it came from), `source_trust` (the trust that follows from that), `recorded_at` (when it was stored, ISO 8601 in UTC), `written_by` (`person` or `agent`), `author`, and `mind`, the mind it is in: `{ "kind": "person" }`, `{ "kind": "agent", "id" }`, or for a shared mind `{ "kind": "project" or "organization", "id", "name" }`. `mind` is new in 0.2: a server SHOULD send it, and a harness MUST NOT rely on it from a 0.1 server. Mordant always sends it. `author` is new in 0.3: the name of the person who wrote the memory, or whose agent did, when that is not the person the agent works for, so an agent and an auditor can trace it. It is a name, never an email address or an account id from another system. A server MUST NOT send it where a reader of the channel could not already see that name. Mordant sends it for every memory read from a repository's files, as the file's `written_by`, and for a memory another person in the account wrote, as that person's display name. It sends none in a public channel, whose readers are unknown. |
 | `valid_to` | When it ends, ISO 8601 in UTC, or null. For an `intent` this is its due date. |
 | `overdue` | True for an `intent` whose `valid_to` had passed when the priming was made. Always false for any other kind. |
@@ -318,7 +318,7 @@ Mordant answers `200` with a priming, `400` for a request that breaks the schema
 
 Two versions, for two things:
 
-- **The standard's version** names this page: `0.3-draft`. It is in the titles of the two schemas. It changes when the request, the answer, the memory block or a promise changes. Until 1.0, any change may break a harness or a server.
+- **The standard's version** names this page: `0.4-draft`. It is in the titles of the two schemas. It changes when the request, the answer, the memory block or a promise changes. Until 1.0, any change may break a harness or a server.
 - **`policy_version`** is the server's own. It names the version of the rule that decided what the readers may see, and changes whenever that rule does. It goes in the server's log with each priming, so an old decision can be read against the rule that made it. Mordant's today is `2026-12-10.shared-minds-audience-roles-sources-grant.v5`.
 
 An answer does not yet say which version of the standard it follows. A later draft may add a field for it.
@@ -326,6 +326,8 @@ An answer does not yet say which version of the standard it follows. A later dra
 0.2 adds only: `source.mind` on each item, and the `mind` and `mind_name` attributes for an item from a shared mind. An answer that is valid under 0.1 is valid under 0.2, and an item from no shared mind renders to the same bytes.
 
 0.3 adds only: `source.author` on each item, and the `author` attribute for an item that has one. An answer that is valid under 0.2 is valid under 0.3, and an item with no author renders to the same bytes.
+
+0.4 changes only: the `why` of a fact a person pinned is `pinned`, not `kept_in_mind`. A harness that switches on `why` must accept the new value. An answer with any other `why` is valid under 0.3 and 0.4.
 
 ## Checking a server
 
@@ -360,7 +362,7 @@ What it needs is in [`evals/prime-check/README.md`](../evals/prime-check/README.
 
 ## Status
 
-Draft 0.3, proposed by Textor, and not yet submitted to any standards body or project. Mordant implements it, and its tests hold every memory promise above. It may change in any way before 1.0.
+Draft 0.4, proposed by Textor, and not yet submitted to any standards body or project. Mordant implements it, and its tests hold every memory promise above. It may change in any way before 1.0.
 
 This page, its diagrams and the two JSON Schemas in `docs/priming/` are under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), so anyone may copy, adapt and implement the standard with credit to Textor. Mordant's code stays under its own licences.
 

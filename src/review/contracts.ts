@@ -47,7 +47,7 @@ export type ReviewMemory = {
   recall_count: number;
   last_recalled_at: string | null;
   /** The days (UTC, oldest first, the latest 50) on which the memory was handed to an agent: by recall, as what another memory brought to mind, or as a file. */
-  recalled_on: string[];
+  returned_on: string[];
   audience_kind: string;
   audience_member_ids: string[] | null;
 };

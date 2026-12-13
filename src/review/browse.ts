@@ -19,7 +19,7 @@ const MIND_COLUMNS = `m.id, m.kind, m.status, m.content_text as content, m.paylo
   (select array_agg(am.principal_id) from audience_member am where am.audience_id = m.audience_id) as audience_member_ids,
   (select coalesce(array_agg(to_char(d, 'YYYY-MM-DD') order by d), '{}') from (
      select distinct (ad.at at time zone 'UTC')::date as d from access_decision ad
-     where ad.tenant_id = m.tenant_id and ad.admitted_ids @> array[m.id] order by d desc limit ${RECALL_DAYS}) days) as recalled_on`;
+     where ad.tenant_id = m.tenant_id and ad.admitted_ids @> array[m.id] order by d desc limit ${RECALL_DAYS}) days) as returned_on`;
 
 /** The mind view's rows for memories `admitted()` named, oldest first. */
 export async function reviewRows(q: Queryable, tenantId: string, ids: readonly AdmittedId[]): Promise<ReviewMemory[]> {

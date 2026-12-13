@@ -3,6 +3,7 @@ import { channelFor, requireAction, type ChannelReader } from "../access/channel
 import { POLICY_VERSION, writeDecision } from "../access/decisions.js";
 import type { Ctx } from "../context.js";
 import { BadRequest, NotFound, SELF_KINDS, SKILL_KINDS, WORLD_KINDS, type Caller } from "../domain.js";
+import { KIND_RULES, type MemoryKind } from "../domain/kinds.js";
 import { associationsOf, authorsOf, skillsOf } from "../recall/expand.js";
 import { canonicalJson, sha256 } from "../services/crypto.js";
 import { Priming, PrimeInput, type PrimingItem } from "./contracts.js";
@@ -14,7 +15,9 @@ const PRIMING_FETCH = 200;
 const PRIMING_SEARCH = 1_000;
 
 const DAY = 86_400_000;
-const STANDING_ORDER = ["trait", "adaptation", "narrative", "skill", "fact"];
+/** A kind that keeps one current version stands once, by its newest. */
+const currentOf = (items: Admitted[]) => items.filter((i, at) => KIND_RULES[i.kind as MemoryKind].current.by === "explicit" || items.findIndex((o) => o.kind === i.kind) === at);
+const standingRank = (kind: string) => KIND_RULES[kind as MemoryKind]?.standing ?? -1;
 const byTime = (a: Admitted, b: Admitted) => new Date(a.recorded_at).getTime() - new Date(b.recorded_at).getTime() || (a.id < b.id ? -1 : 1);
 /** The cued layer's reasons, in order. The first of each comes before the rest of any, so no one reason fills the layer. */
 const CUED_ORDER: PrimingItem["why"][][] = [["matches_event"], ["skill_instructions"], ["about_these_people", "open_promise"], ["associated"]];
@@ -64,11 +67,10 @@ export async function prime(ctx: Pick<Ctx, "db">, caller: Caller, raw: PrimeInpu
     const skills = await skillsOf(q, caller.tenant, skillMemories);
     const kept = await read({ query: "", kinds: ["fact"], pinned: true, limit: PRIMING_FETCH });
     const standingCandidates = [
-      ...self.filter((i) => i.kind !== "narrative").map((i) => cand(i, i.kind as PrimingItem["why"])),
-      ...self.filter((i) => i.kind === "narrative").slice(0, 1).map((i) => cand(i, "narrative")),
+      ...currentOf(self).map((i) => cand(i, i.kind as PrimingItem["why"])),
       ...skills.map((k) => { const m = skillMemories.find((i) => i.id === k.id)!; return cand(m, "skill", `${k.name}: ${k.description}`); }),
       ...kept.map((i) => cand(i, "pinned")),
-    ].sort((a, b) => STANDING_ORDER.indexOf(a.kind) - STANDING_ORDER.indexOf(b.kind) || byTime(a.memory, b.memory));
+    ].sort((a, b) => standingRank(a.kind) - standingRank(b.kind) || byTime(a.memory, b.memory));
     name(standingCandidates.map((c) => c.memory.id), []);
     const standingItems = fillBudget(await itemsOf(standingCandidates), input.budget.standing, true);
     const standingText = renderPrimingLayer("standing", standingItems);

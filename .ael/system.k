@@ -304,7 +304,7 @@ ael.Decision("local_first_clients_use_the_api") {
 # ---------------------------------------------------------------- bindings
 
 impl.Bind(ref.component("domain")) {
-    owns = [impl.glob("src/domain.ts")]
+    owns = [impl.glob("src/domain.ts"), impl.glob("src/domain/*.ts")]
     code = [impl.symbol("NotFound")]
 }
 

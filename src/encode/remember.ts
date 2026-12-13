@@ -3,10 +3,11 @@ import { audienceFor } from "../access/audience.js";
 import { channelFor, requireAction, type ChannelReader } from "../access/channel.js";
 import type { Ctx } from "../context.js";
 import {
-  BadRequest, Forbidden, NotFound, classificationRank, isSelfKind, landsAsProposed, trustFor,
+  BadRequest, Forbidden, NotFound, classificationRank, landsAsProposed, trustFor,
   type Caller, type Classification, type SourceRef,
 } from "../domain.js";
-import { retireSkillsNamed, supersede } from "../revise/supersede.js";
+import { KIND_RULES, isProposal } from "../domain/kinds.js";
+import { retireOlder, supersede } from "../revise/supersede.js";
 import { canonicalJson, sha256 } from "../services/crypto.js";
 import { appendEvent } from "../services/ledger.js";
 import { plainMime, plainName, takes, type MediaFile, type MediaInfo } from "../services/media.js";
@@ -28,11 +29,12 @@ export async function remember(ctx: Pick<Ctx, "db" | "media" | "config">, caller
     throw new Forbidden(`this grant allows at most ${caller.scope.max_classification}`);
   }
   const trust = trustFor(input.source_type, caller.agent === null ? "person" : "agent");
-  const self = isSelfKind(input.kind);
+  const rule = KIND_RULES[input.kind];
+  const self = rule.writer === "agent";
   if (self && !caller.agent) throw new BadRequest(`a ${input.kind} describes an agent, so an agent proposes it`);
   // A change to who the agent is, or to what it will do unasked, always waits for a person.
   // An agent follows a skill as instructions, so one it wrote counts only once a person has read it.
-  const proposal = self || (input.kind === "skill" && caller.agent !== null);
+  const proposal = isProposal(input.kind, caller.agent !== null);
   const untrusted = new Forbidden(self ? "an agent's self is never built from untrusted sources" : "an agent never builds a skill from untrusted sources");
   if (proposal && landsAsProposed(trust)) throw untrusted;
   const status = proposal || landsAsProposed(trust) ? "proposed" : "active";
@@ -204,7 +206,7 @@ export async function remember(ctx: Pick<Ctx, "db" | "media" | "config">, caller
     });
     // After the remember event, so the new memory's own ledger starts with it. A proposed memory replaces nothing until its owner approves it.
     if (supersedes && status === "active") await supersede(q, caller.tenant, caller.actor, supersedes, m!.id);
-    if (input.skill && status === "active") await retireSkillsNamed(q, caller.tenant, caller.actor, m!.id);
+    if (status === "active") await retireOlder(q, caller.tenant, caller.actor, m!.id, input.kind);
     return { id: m!.id, status, kind: input.kind, classification: label, audience_id: audienceId, recorded_at: m!.recorded_at, trace_ids: traces.map((t) => t.id) };
   }).catch(async (err) => {
     // The rows were rolled back, so no trace names these bytes. Take them out again.

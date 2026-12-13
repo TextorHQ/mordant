@@ -1,9 +1,7 @@
 import { z } from "zod";
 
-export const MEMORY_KINDS = [
-  "episode", "fact", "skill", "trait", "adaptation", "narrative", "intent",
-] as const;
-export type MemoryKind = (typeof MEMORY_KINDS)[number];
+import { MEMORY_KINDS, type MemoryKind } from "./domain/kinds.js";
+export { MEMORY_KINDS, type MemoryKind };
 
 /** What recall searches: what happened, what is true, what is owed. */
 export const WORLD_KINDS = ["episode", "fact", "intent"] as const satisfies readonly MemoryKind[];
@@ -14,7 +12,6 @@ export const WORLD_KINDS = ["episode", "fact", "intent"] as const satisfies read
  * them and a person approves them. They are read with `self`, not `recall`.
  */
 export const SELF_KINDS = ["trait", "adaptation", "narrative"] as const satisfies readonly MemoryKind[];
-export const isSelfKind = (k: MemoryKind): k is (typeof SELF_KINDS)[number] => (SELF_KINDS as readonly MemoryKind[]).includes(k);
 
 /**
  * How to do something. An agent proposes a skill and a person approves it, because a skill is

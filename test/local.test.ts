@@ -493,6 +493,72 @@ describe("the review commands", () => {
     await expect(review.show(api, io(), undefined)).rejects.toThrow(/Name the memory/);
   });
 
+  /** A server that answers the prefix query with what it holds, and records what was asked and every change sent. */
+  const serving = (held: { id: string; status?: string }[]) => {
+    const asked: string[] = [];
+    const sent: string[] = [];
+    const api = {
+      url, privateChannelId: "",
+      get: async (path: string) => {
+        asked.push(path);
+        const prefix = decodeURIComponent(/query=([^&]*)/.exec(path)?.[1] ?? "").replace(/^id:/i, "").toLowerCase();
+        return held.filter((m) => m.id.startsWith(prefix));
+      },
+      send: async (path: string, _body: unknown, method = "POST") => {
+        sent.push(`${method} ${path}`);
+        return { forgotten: [] };
+      },
+    } as unknown as Awaited<ReturnType<typeof ownerApi>>;
+    return { api, asked, sent };
+  };
+
+  it("names an ambiguous short id and changes nothing", async () => {
+    const { api, sent } = serving([{ id: "abcd0001-0000-4000-8000-000000000000" }, { id: "abcd0002-0000-4000-8000-000000000000" }]);
+    for (const run of [
+      () => review.forget(api, io(), "abcd", { yes: true }),
+      () => review.approve(api, io(), "abcd"),
+      () => review.reject(api, io(), "abcd"),
+      () => review.pin(api, io(), "abcd", true),
+      () => review.show(api, io(), "abcd"),
+    ]) await expect(run()).rejects.toThrow("abcd starts 2 memories. Type more of the id.");
+    expect(sent).toEqual([]);
+    // Typing enough of one id settles it.
+    await review.forget(api, io(), "abcd0002", { yes: true });
+    expect(sent).toEqual(["DELETE /v1/review/abcd0002-0000-4000-8000-000000000000"]);
+  });
+
+  it("asks the server for the short id, so a memory outside any window is still found", async () => {
+    const { api, asked, sent } = serving([{ id: "abcd0001-0000-4000-8000-000000000000" }]);
+    await review.forget(api, io(), "ABCD", { yes: true });
+    expect(asked.every((q) => q.includes("query=id%3AABCD"))).toBe(true);
+    expect(sent).toEqual(["DELETE /v1/review/abcd0001-0000-4000-8000-000000000000"]);
+  });
+
+  it("shows an erased memory by its short id, and the other commands refuse it", async () => {
+    const api = await ownerApi(me);
+    const { id } = await api.send<{ id: string }>("/v1/memories", { kind: "fact", content: "The gate code is 4821.", channel_id: api.privateChannelId });
+    await review.forget(api, io(false), id, { yes: true });
+    said();
+    await review.show(api, io(), id.slice(0, 8));
+    expect(said()).toContain("This memory was erased");
+    for (const run of [() => review.approve(api, io(), id.slice(0, 8)), () => review.pin(api, io(), id.slice(0, 8), false), () => review.forget(api, io(), id.slice(0, 8), { yes: true })])
+      await expect(run()).rejects.toThrow(/Not found/);
+  });
+
+  it("says when review --all shows only part of the list", async () => {
+    const now = Date.now();
+    const row = (i: number) => ({ id: `${String(i).padStart(8, "0")}-0000-4000-8000-000000000000`, kind: "fact", status: "active", content: `memory ${i}`, skill_name: null, recorded_at: new Date(now).toISOString(), agent_id: null, audience_kind: "owner_only" });
+    const api = {
+      get: async (path: string) => {
+        if (path.startsWith("/v1/review/summary")) return [{ kind: "fact", status: "active", n: 700 }, { kind: "fact", status: "proposed", n: 3 }];
+        if (path.startsWith("/v1/principals")) return [];
+        return Array.from({ length: 500 }, (_, i) => row(i));
+      },
+    } as unknown as Awaited<ReturnType<typeof ownerApi>>;
+    await review.list(api, io(), { all: true }, now);
+    expect(said()).toContain("Showing the newest 500 of 703 memories.");
+  });
+
   it("lists nothing when nothing is waiting", async () => {
     const api = await ownerApi(me);
     for (const m of await api.get<{ id: string }[]>("/v1/review?statuses=proposed")) await review.reject(api, io(), m.id);
@@ -504,7 +570,8 @@ describe("the review commands", () => {
   it("does not let an agent decide: a grant token is refused the review routes", async () => {
     const id = await propose("trait", "I act on my own approval.");
     const res = await fetch(`${url}/v1/review/${id}/approve`, { method: "POST", headers: { authorization: `Bearer ${agent}` } });
-    expect(res.status).toBeGreaterThanOrEqual(401);
-    expect(res.status).toBeLessThan(500);
+    expect(res.status).toBe(401);
+    await review.show(await ownerApi(me), io(), id);
+    expect(said()).toContain("Status:   proposed");
   });
 });

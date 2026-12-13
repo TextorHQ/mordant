@@ -268,4 +268,66 @@ describe("a person decides on proposals", () => {
     await expect(forgetOwn(ctx, viewer(w.people.olivia), m.id)).rejects.toThrow(NotFound);
     await ctx.db.close();
   });
+
+  it("answers not found to someone who can see a memory but does not own it, and changes nothing", async () => {
+    const k = await primingKit();
+    const { ctx, w } = k;
+    const viewer = (id: string) => ({ id, tenantId: w.olivia.tenantId });
+    // Olivia owns it, and the book club's audience (Alice among them) can read it.
+    const m = await remember(ctx, k.agent, { channel_id: w.ch.group, kind: "trait", content: "I answer in lists.", source_type: "inferred" });
+    const alice = viewer(w.people.alice);
+    expect(ids(await browse(ctx, alice, { statuses: ["proposed"] }))).toContain(m.id);
+
+    await expect(approveProposal(ctx, alice, m.id)).rejects.toThrow(NotFound);
+    await expect(rejectProposal(ctx, alice, m.id)).rejects.toThrow(NotFound);
+    await expect(forgetOwn(ctx, alice, m.id)).rejects.toThrow(NotFound);
+    expect((await reviewStory(ctx, viewer(w.people.olivia), m.id)).memory.status).toBe("proposed");
+    await ctx.db.close();
+  });
+});
+
+describe("a short id is matched by the server, among everything the person may see", () => {
+  /** A fact of Olivia's, copied from a real one with an id of our choosing, so two can share a start. */
+  const withId = async (id: string, content: string) => {
+    const real = await remember(ctx, w.caller, { channel_id: w.ch.private, kind: "fact", content });
+    await ctx.db.query(
+      `insert into memory_record (id, tenant_id, owner_id, writer_id, kind, status, content_text, source_type, source_trust, audience_id)
+       select $2, tenant_id, owner_id, writer_id, kind, status, content_text || ' copy', source_type, source_trust, audience_id from memory_record where id = $1`,
+      [real.id, id],
+    );
+    return id;
+  };
+  const olivia = () => viewer(w.people.olivia);
+
+  it("lists every memory the id starts, however many newer ones there are, and nothing else", async () => {
+    const a = await withId("abcd0001-0000-4000-8000-000000000000", "Prefix probe one");
+    const b = await withId("abcd0002-0000-4000-8000-000000000000", "Prefix probe two");
+    for (let i = 0; i < 3; i++) await remember(ctx, w.caller, { channel_id: w.ch.private, kind: "fact", content: `Newer filler ${i}` });
+
+    // Newer memories fill a window of 2, and the older pair is still found whole.
+    expect(ids(await browse(ctx, olivia(), { query: "id:abcd", limit: 2 })).sort()).toEqual([a, b]);
+    expect(ids(await browse(ctx, olivia(), { query: "ID:ABCD0001" }))).toEqual([a]);
+    expect(await browse(ctx, olivia(), { query: "id:abce" })).toEqual([]);
+    // Text that is not hex names nothing, and never turns into a list of everything.
+    expect(await browse(ctx, olivia(), { query: "id:zz%" })).toEqual([]);
+    expect(await browse(ctx, olivia(), { query: "id:ab_d" })).toEqual([]);
+    // Someone who may not see them gets none.
+    expect(await browse(ctx, viewer(w.people.bob), { query: "id:abcd" })).toEqual([]);
+  });
+
+  it("finds an erased memory by its start only when erased ones are asked for", async () => {
+    const id = await withId("beef0001-0000-4000-8000-000000000000", "Prefix erased probe");
+    await forgetOwn(ctx, olivia(), id);
+    expect(await browse(ctx, olivia(), { query: "id:beef" })).toEqual([]);
+    expect(ids(await browse(ctx, olivia(), { query: "id:beef", statuses: ["erased"] }))).toEqual([id]);
+    expect(await browse(ctx, viewer(w.people.bob), { query: "id:beef", statuses: ["erased"] })).toEqual([]);
+  });
+
+  it("answers over HTTP, and a text search still works", async () => {
+    const app = createApp(ctx);
+    const session = await ctx.accounts.startSession(w.olivia);
+    const get = async (path: string) => (await (await app.request(path, { headers: { authorization: `Bearer ${session}` } })).json()) as { id: string }[];
+    expect(ids(await get("/v1/review?query=id%3Aabcd&limit=500")).sort()).toEqual(expect.arrayContaining([expect.stringMatching(/^abcd000[12]/)]));
+    expect(ids(await get("/v1/review?query=probe")).length).toBeGreaterThan(0);
+  });
 });

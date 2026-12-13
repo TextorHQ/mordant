@@ -11,7 +11,7 @@ export const ReviewInput = z.object({
   query: z.string().max(1_000).default(""),
   agent: MindOf.optional(),
   kinds: z.array(z.enum(MEMORY_KINDS)).optional(),
-  statuses: z.array(z.enum(MEMORY_STATUSES)).optional(),
+  statuses: z.array(z.enum([...MEMORY_STATUSES, "erased"])).optional(),
   limit: z.number().int().min(1).max(500).default(50),
   offset: z.number().int().min(0).default(0),
 });

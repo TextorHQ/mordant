@@ -1,7 +1,7 @@
 import { admitted } from "../access/admitted.js";
 import type { Ctx } from "../context.js";
 import type { Queryable } from "../db/index.js";
-import { NotFound } from "../domain.js";
+import { Forbidden, NotFound } from "../domain.js";
 import { approve } from "../revise/approve.js";
 import { erase, requireOwner } from "../revise/forget.js";
 import type { Person } from "../services/accounts.js";
@@ -15,7 +15,7 @@ async function ownStatus(q: Queryable, person: Who, id: string): Promise<string>
   const [m] = seen ? await reviewRows(q, person.tenantId, [seen.id]) : [];
   if (!m) throw new NotFound();
   // Seeing a memory does not make it theirs, and a stranger is told no more than for a missing one.
-  await requireOwner(q, person.id, id).catch(() => { throw new NotFound(); });
+  await requireOwner(q, person.id, id).catch((err) => { throw err instanceof Forbidden ? new NotFound() : err; });
   return m.status;
 }
 

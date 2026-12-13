@@ -32,6 +32,9 @@ export const terminal = (): Io => ({
 });
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const LIVE = "proposed,active,superseded";
+const ERASED_TOO = `${LIVE},erased`;
+const LIST_LIMIT = 500;
 const short = (id: string) => id.slice(0, 8);
 
 /** Missing and forbidden read alike, as the server answers them. */
@@ -45,12 +48,12 @@ async function seen<T>(ref: string, work: Promise<T>): Promise<T> {
 }
 
 /** The id a person typed: a whole id, or the start of one that only one memory they may see has. */
-async function resolve(api: OwnerApi, ref: string | undefined): Promise<string> {
+async function resolve(api: OwnerApi, ref: string | undefined, opts: { erased?: boolean } = {}): Promise<string> {
   if (!ref) throw new Error("Name the memory, as in `mordant show 1a2b3c4d`. `mordant review` lists them.");
   if (UUID.test(ref)) return ref;
   if (!/^[0-9a-f]{4,}$/i.test(ref)) throw new Error(`Not found: ${ref}`);
-  const all = await api.get<Memory[]>("/v1/review?limit=500&statuses=proposed,active,superseded");
-  const hits = all.filter((m) => m.id.startsWith(ref.toLowerCase()));
+  // The server matches the start of the id among every memory the person may see, so a clash is never missed.
+  const hits = await api.get<Memory[]>(`/v1/review?limit=500&statuses=${opts.erased ? ERASED_TOO : LIVE}&query=${encodeURIComponent(`id:${ref}`)}`);
   if (hits.length > 1) throw new Error(`${ref} starts ${hits.length} memories. Type more of the id.`);
   if (!hits[0]) throw new Error(`Not found: ${ref}`);
   return hits[0].id;
@@ -73,12 +76,22 @@ async function names(api: OwnerApi): Promise<(id: string | null) => string> {
   return (id) => (id ? (all.get(id) ?? short(id)) : "you");
 }
 
+/** How many memories the person may see in these states, from the server's own count. */
+async function count(api: OwnerApi, statuses: string[]): Promise<number> {
+  const rows = await api.get<{ status: string; n: number }[]>("/v1/review/summary");
+  return rows.filter((r) => statuses.includes(r.status)).reduce((sum, r) => sum + r.n, 0);
+}
+
 /** What is waiting for the person: the proposals agents made. With `all`, every memory they may see that is not erased, so a fact can be found to pin. */
 export async function list(api: OwnerApi, io: Io, opts: { all?: boolean } = {}, now = Date.now()) {
-  const shown = await api.get<Memory[]>(`/v1/review?statuses=${opts.all ? "proposed,active,superseded" : "proposed"}&limit=500`);
+  const statuses = opts.all ? LIVE : "proposed";
+  const shown = await api.get<Memory[]>(`/v1/review?statuses=${statuses}&limit=${LIST_LIMIT}`);
   if (!shown.length) return io.say(opts.all ? "Nothing is remembered yet." : "Nothing is waiting for review.");
   const who = await names(api);
-  io.say(opts.all ? `${shown.length} memories.\n` : `${shown.length} waiting for review. \`mordant show <id>\` reads one, \`mordant approve <id>\` or \`mordant reject <id>\` decides it.\n`);
+  const total = shown.length < LIST_LIMIT ? shown.length : await count(api, statuses.split(","));
+  const noun = opts.all ? "memories" : "waiting for review";
+  const head = total > shown.length ? `Showing the newest ${shown.length} of ${total} ${noun}.` : `${total} ${noun}.`;
+  io.say(`${head}${opts.all ? "" : " \`mordant show <id>\` reads one, \`mordant approve <id>\` or \`mordant reject <id>\` decides it."}\n`);
   const widths = opts.all ? [8, 10, 10, 14, 10, 8] : [8, 10, 14, 10, 8];
   // Everything waiting is proposed, so the state is only worth a column when other states are listed too.
   const row = (c: string[]) => `  ${c.map((cell, i) => (i < widths.length ? cell.padEnd(widths[i]!) : cell)).join("  ")}`;
@@ -89,7 +102,7 @@ export async function list(api: OwnerApi, io: Io, opts: { all?: boolean } = {}, 
 
 /** One memory's page: what it says, where it stands and what happened to it. */
 export async function show(api: OwnerApi, io: Io, ref: string | undefined) {
-  const id = await resolve(api, ref);
+  const id = await resolve(api, ref, { erased: true });
   const page = await seen(ref!, api.get<Story>(`/v1/review/${id}?erased=true`));
   const who = await names(api);
   const { memory: m } = page;

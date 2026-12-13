@@ -45,12 +45,12 @@ class EmbeddedDb implements Db {
     for (const r of rows) await this.lite.exec(`analyze ${r.name}`);
   }
   /**
-   * Named prepared statements by SQL text, least recently used first. PGlite's own query() parses and plans every call
-   * from scratch; a named statement is parsed once, and Postgres keeps its plan as plan_cache_mode says.
+   * Named prepared statements by SQL text, least recently used first. PGlite's own query() parses, analyzes and
+   * describes every call from scratch; a named statement does that once, and only the plan is made per call.
    */
   private statements = new Map<string, { name: string; types: number[] }>();
   private named = 0;
-  /** Runs a query with parameters through a named statement. Postgres replans it itself when a table it reads changes. */
+  /** Runs a query with parameters through a named statement. Postgres re-analyzes it itself when a table it reads changes. */
   private async prepared<T>(sql: string, params: unknown[], inTx: boolean): Promise<T[]> {
     const { serialize } = protocol;
     const send = (m: Uint8Array) => this.lite.execProtocolStream(m, { syncToFs: false });

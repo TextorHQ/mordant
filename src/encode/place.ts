@@ -1,5 +1,6 @@
 import type { Queryable } from "../db/index.js";
-import { BadRequest, Forbidden, NotFound, WORLD_KINDS, type Caller, type MemoryKind } from "../domain.js";
+import { BadRequest, Forbidden, NotFound, type Caller } from "../domain.js";
+import { KIND_RULES } from "../domain/kinds.js";
 import { audienceCovers } from "../services/roles.js";
 import { looksLikeSecret } from "../services/secrets.js";
 import type { Channel } from "../access/channel.js";
@@ -19,7 +20,7 @@ export type Refusal = { refused: Error; reason: "not_found" | "archived" | "read
 export async function place(q: Queryable, caller: Caller, channel: Channel, input: z.output<typeof RememberInput>): Promise<Placement | Refusal> {
   const target = input.mind ?? "own";
   if (target === "own") return { mindId: null, agentId: caller.agent, audienceId: null };
-  const world = (WORLD_KINDS as readonly MemoryKind[]).includes(input.kind);
+  const world = KIND_RULES[input.kind].sharedMind;
   // Who an agent is, and what it will do unasked, stays in the agent's own mind.
   if (caller.agent && !world) return { refused: new BadRequest(`a ${input.kind} stays in the agent's own mind`), reason: "kind" };
   if (target === "person") return { mindId: null, agentId: null, audienceId: null };

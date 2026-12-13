@@ -1,4 +1,5 @@
 import type { Queryable } from "../db/index.js";
+import { KIND_RULES, type MemoryKind } from "../domain/kinds.js";
 import { appendEvent } from "../services/ledger.js";
 
 /** Archives a current memory in favour of its replacement. Does nothing, and says so, if it was already replaced or deleted. */
@@ -28,13 +29,21 @@ export async function supersede(q: Queryable, tenantId: string, actorId: string,
   return true;
 }
 
-/** A person holds one skill of a name per audience. A newer one takes the place of the older, which stays as history. */
-export async function retireSkillsNamed(q: Queryable, tenantId: string, actorId: string, id: string) {
+const COLUMN = { agent: "agent_id", owner: "owner_id", audience: "audience_id", skill_name: "skill_name" } as const;
+
+/**
+ * A kind that keeps one current version retires the active memories of its kind that match the new one on every key
+ * of its rule: an agent has one narrative per audience, and a person one skill of a name per audience.
+ * A newer one takes the place of the older, which stays as history. A kind that names its replacement retires nothing here.
+ */
+export async function retireOlder(q: Queryable, tenantId: string, actorId: string, id: string, kind: MemoryKind) {
+  const rule = KIND_RULES[kind].current;
+  if (rule.by !== "one_per") return;
+  const same = rule.key.map((k) => `and o.${COLUMN[k]} = n.${COLUMN[k]}`).join(" ");
   const older = await q.query<{ id: string }>(
     `select o.id from memory_record o join memory_record n on n.id = $2
-     where o.tenant_id = $1 and o.kind = 'skill' and o.status = 'active' and o.id <> n.id
-       and o.audience_id = n.audience_id and o.owner_id = n.owner_id and o.skill_name = n.skill_name`,
-    [tenantId, id],
+     where o.tenant_id = $1 and o.kind = $3 and o.status = 'active' and o.id <> n.id ${same}`,
+    [tenantId, id, kind],
   );
   for (const o of older) await supersede(q, tenantId, actorId, o.id, id);
 }

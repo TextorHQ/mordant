@@ -128,3 +128,69 @@ jobs:
             await ctx.db.close();
           TS
           for s in base branch base branch; do (cd branch && npx tsx "$RUNNER_TEMP/explain.mts" "$GITHUB_WORKSPACE/$s" $s 10000); done
+
+  micro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ github.event.pull_request.head.sha }}", fetch-depth: 0 }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26.14.0 }
+      - run: npm ci
+      - name: old, A (ranked as a CTE) and B (ranked as the final select), call for call on one 10k store
+        run: |
+          git show ${{ github.event.pull_request.base.sha }}:src/access/admitted.ts > src/access/zz_old.ts
+          git show 0280228:src/access/admitted.ts > src/access/zz_a.ts
+          cp src/access/admitted.ts src/access/zz_b.ts
+          cat > "$RUNNER_TEMP/micro.mts" <<'TS'
+            import { join } from "node:path";
+            import { pathToFileURL } from "node:url";
+            const root = process.argv[2]!; const n = Number(process.argv[3] ?? 2000);
+            const imp = (p: string) => import(pathToFileURL(join(root, p)).href);
+            const { loadConfig } = await imp("src/config.ts");
+            const { createContext } = await imp("src/context.ts");
+            const { buildWorld, write } = await imp("evals/prime/world.ts");
+            const { background, STORE } = await imp("evals/memory-file/background.ts");
+            const { prime } = await imp("src/prime/prime.ts");
+            const { TASKS } = await imp("evals/prime/tasks.ts");
+            const variants: Record<string, any> = { old: await imp("src/access/zz_old.ts"), A: await imp("src/access/zz_a.ts"), B: await imp("src/access/zz_b.ts") };
+            const ctx = await createContext({ config: loadConfig(), inMemory: true });
+            const w = await buildWorld(ctx, "micro");
+            const ids: string[] = [];
+            for (const m of background(n)) ids.push(await write(w, { label: "background", ...m }));
+            const day = 86_400 / STORE.per_day;
+            await ctx.db.query(`update memory_record m set recorded_at = now() - make_interval(secs => a.age) from unnest($1::uuid[], $2::float8[]) as a(id, age) where m.id = a.id`, [ids, ids.map((_, i) => (n - i) * day)]);
+            await ctx.db.query("analyze");
+            const captured: unknown[][] = [];
+            const db = ctx.db;
+            const c = { ...ctx, db: { query: (s: string, p?: unknown[]) => db.query(s, p), tx: (fn: any) => db.tx((q: any) => fn({ query: (s: string, p: unknown[] = []) => { if (s.includes("with viewers as (select unnest")) captured.push(p); return q.query(s, p); } })) } };
+            const events = TASKS.slice(0, 8).map((t: any) => ({ channel_id: w.channels[t.event.where], event: { text: t.event.text, kind: "message", subject_ids: [w.ids[t.event.from]] } }));
+            for (const e of events) await prime(c, { ...w.agent, defaultChannel: e.channel_id }, e);
+            const sqlOf: Record<string, Record<string, string>> = {};
+            const reader = { via: "channel", caller: { tenant: "x", scope: { kinds: ["fact"], max_classification: "internal", minds: "all" }, agent: "a", person: "p" }, channel: { kind: "direct", viewerIds: [] } };
+            for (const [k, m] of Object.entries(variants)) {
+              sqlOf[k] = {};
+              for (const query of ["", "word"]) await m.admitted({ query: async (s: string) => { sqlOf[k]![query ? "s" : "n"] = s; return []; } }, reader, { query, limit: 1 });
+            }
+            const med = (xs: number[]) => [...xs].sort((a, b) => a - b)[xs.length >> 1]!;
+            for (let round = 1; round <= 3; round++) {
+              const tot: Record<string, { s: number; n: number }> = {};
+              for (const p of captured) {
+                const kind = p[3] !== "" ? "s" : "n";
+                const ms: Record<string, number[]> = { old: [], A: [], B: [] };
+                for (let r = 0; r < 15; r++) for (const k of Object.keys(variants)) { const t0 = performance.now(); await db.query(sqlOf[k]![kind]!, p); ms[k]!.push(performance.now() - t0); }
+                for (const k of Object.keys(ms)) (tot[k] ??= { s: 0, n: 0 })[kind as "s" | "n"] += med(ms[k]!);
+              }
+              console.log(`round ${round}: n=${n}, ${captured.length} calls over 8 primings; sum of per-call medians, ms (search / no search)`);
+              for (const [k, v] of Object.entries(tot)) console.log(`  ${k.padEnd(4)} ${v.s.toFixed(1)} / ${v.n.toFixed(1)}`);
+            }
+            for (const kind of ["n", "s"]) for (const k of Object.keys(variants)) {
+              const ps = captured.filter((p) => (p[3] !== "" ? "s" : "n") === kind);
+              const plan: number[] = [];
+              for (const p of ps) { const rows = await db.query<any>(`explain (summary on) ${sqlOf[k]![kind]}`, p); plan.push(Number(/([\d.]+) ms/.exec(rows.at(-1)["QUERY PLAN"])![1])); }
+              console.log(`planning ${kind === "s" ? "search" : "no search"} ${k}: median ${med(plan).toFixed(2)} ms over ${plan.length}`);
+            }
+            await db.close();
+          TS
+          npx tsx "$RUNNER_TEMP/micro.mts" "$PWD" 10000

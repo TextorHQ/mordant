@@ -23,3 +23,7 @@ it("answers the same in a transaction, after an error, and past as many statemen
     { ids: ["00000000-0000-0000-0000-000000000001"], j: { a: 1 } },
   ]);
 });
+
+it("plans every call for its own parameters, never one generic plan for all", async () => {
+  expect(await db.query("select current_setting($1) as mode", ["plan_cache_mode"])).toEqual([{ mode: "force_custom_plan" }]);
+});

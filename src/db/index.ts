@@ -122,6 +122,9 @@ export async function openDb(opts: { dataDir?: string; inMemory?: boolean }): Pr
     mkdirSync(dir, { recursive: true });
     db = new EmbeddedDb(await PGlite.create(dir));
   }
+  // A generic plan cannot fold away the "$n is null or ..." filters admitted() is built from, and ran its calls about
+  // 15 times slower. So every statement keeps a custom plan, and the cache saves only parsing and analysis.
+  await db.exec("set plan_cache_mode = force_custom_plan");
   await migrate(db);
   return db;
 }

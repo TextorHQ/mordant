@@ -1,3 +1,4 @@
+import { behaviourDiffs } from "./behaviour.js";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -329,19 +330,19 @@ describe("the committed results", () => {
       const tl = timeline(c.seed, c.size);
       const arm = c.arm as Arm;
       const run = arm === "agents_md" ? runAgentsMd(tl) : arm === "null" ? runNull(tl) : arm.startsWith("index") ? await runIndex(arm as "index_topics", tl) : await runSingle(arm as "single_fifo", tl);
-      expect(score(arm, tl, run).tallies, `${arm} ${c.size}/${c.seed}`).toEqual(c.tallies);
+      expect(behaviourDiffs(score(arm, tl, run).tallies, c.tallies), `${arm} ${c.size}/${c.seed}`).toEqual([]);
     }
   }, 600_000);
 
   it("match the Mordant arms made again in one timeline", async () => {
     const [size, seed] = [1000, 1];
     const tl = timeline(seed, size);
-    const ctx = await createContext({ config: loadConfig({ SIGNUP: "open" }), inMemory: true });
+    const ctx = await createContext({ config: loadConfig({}), inMemory: true });
     const both = await runMordant(ctx, tl);
     await ctx.db.close();
     for (const [arm, run] of [["mordant_prime", both.prime], ["mordant", both.full]] as const) {
       const c = committed.cells.find((x) => x.arm === arm && x.size === size && x.seed === seed)!;
-      expect(score(arm, tl, run).tallies, `${arm} ${size}/${seed}`).toEqual(c.tallies);
+      expect(behaviourDiffs(score(arm, tl, run).tallies, c.tallies), `${arm} ${size}/${seed}`).toEqual([]);
     }
   }, 300_000);
 

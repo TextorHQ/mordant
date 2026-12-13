@@ -1,4 +1,6 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../src/config.js";
 import { createContext } from "../src/context.js";
@@ -9,14 +11,15 @@ import { READ, runAgentsMd, runIndex, runNull, runSingle } from "./timeline/file
 import { allowed, FAMILIES, SIZES, timeline } from "./timeline/gen.js";
 import { runMordant } from "./timeline/mordant.js";
 import { score } from "./timeline/metrics.js";
-import { execute } from "./timeline/pipeline.js";
+import { merge } from "./timeline/merge.js";
+import { defaultOutputs, execute } from "./timeline/pipeline.js";
 import { markdown, RESULTS_FILE, TABLE_FILE, type Results } from "./timeline/results.js";
 import type { Plan } from "./timeline/run.js";
 
 const quiet = () => {};
 const scripted: Arm[] = ARMS.filter((a) => !isLive(a));
 const plan = (size: number, seeds: number[], arms: Arm[] = scripted): Plan => ({ arms, sizes: [{ size, seeds }], liveProbes: 24, curatedMax: 1000, jobs: 1 });
-const check = (checks: { name: string; ok: boolean }[], name: string) => checks.find((c) => c.name === name)!;
+const check = (checks: { name: string; ok: boolean; detail: string }[], name: string) => checks.find((c) => c.name === name)!;
 
 describe("the timeline", () => {
   it("is the same for the same seed and size, and differs by seed", () => {
@@ -264,6 +267,46 @@ describe("the gate", () => {
     expect(ok).toBe(false);
     expect(check(checks, "exit codes").ok).toBe(false);
     expect(check(checks, "bound").ok).toBe(false);
+  }, 120_000);
+});
+
+describe("a sharded run", () => {
+  const arms: Arm[] = ["mordant_prime", "single_tidy", "index_topics", "null"];
+  const sizes = (seeds: number[]) => [100, 1000].map((size) => ({ size, seeds }));
+  const whole: Plan = { arms, sizes: sizes([1, 2]), liveProbes: 24, curatedMax: 1000, jobs: 1 };
+  /** What a run times or dates is not a result: the seconds, the cell times and the date. */
+  const untimed = (file: string) => readFileSync(file, "utf8").replace(/"(seconds|ms)": ?[\d.]+/g, '"$1": 0').replace(/"date": "[^"]*"/, '"date": ""').replace(/ on \d{4}-\d\d-\d\d, \d+ s\./, " on a day, 0 s.");
+
+  it("merges into the files one run writes, byte for byte, apart from its timings", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "timeline-shards-"));
+    try {
+      const out = (name: string) => defaultOutputs(join(dir, name));
+      expect((await execute(whole, out("whole"), quiet)).ok).toBe(true);
+      const a = out("a"), b = out("b"), joined = out("joined");
+      expect((await execute({ ...whole, sizes: sizes([1]) }, a, quiet)).ok).toBe(true);
+      expect((await execute({ ...whole, sizes: sizes([2]) }, b, quiet)).ok).toBe(true);
+      const merged = await merge(whole, [b.json, a.json], joined, quiet);
+      expect(merged.ok).toBe(true);
+      expect(check(merged.checks, "bound").detail).toMatch(/^\d+ of \d+ arm-cells ran$/);
+      for (const key of ["json", "table", "chart"] as const) expect(untimed(joined[key]), key).toBe(untimed(out("whole")[key]));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 300_000);
+
+  it("is red when a shard is missing, and refuses shards that share a seed", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "timeline-shards-"));
+    try {
+      const one: Plan = { arms: ["null", "single_tidy"], sizes: [{ size: 100, seeds: [1] }], liveProbes: 24, curatedMax: 1000, jobs: 1 };
+      const a = defaultOutputs(join(dir, "a"));
+      await execute(one, a, quiet);
+      const short = await merge({ ...one, sizes: [{ size: 100, seeds: [1, 2] }] }, [a.json], null, quiet);
+      expect(short.ok).toBe(false);
+      expect(check(short.checks, "bound").ok).toBe(false);
+      await expect(merge(one, [a.json, a.json], null, quiet)).rejects.toThrow(/more than one file/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   }, 120_000);
 });
 

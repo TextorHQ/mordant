@@ -3,7 +3,8 @@ import { dirname, join } from "node:path";
 import { writeChart } from "./chart.js";
 import { green, printChecks, verdict, type Check, type Step } from "./gate.js";
 import { markdown, makeResults, RESULTS_FILE, stringify, TABLE_FILE, type Results } from "./results.js";
-import { resolveArms, runCells, type CellOptions, type Plan } from "./run.js";
+import type { Arm } from "./arms.js";
+import { resolveArms, runCells, type Cell, type CellExit, type CellOptions, type Plan } from "./run.js";
 
 export type Outputs = { json: string; table: string; chart: string } | null;
 
@@ -19,6 +20,15 @@ export async function execute(plan: Plan, out: Outputs, log: (line: string) => v
   log(`  expected  ${cellsWanted} arm-cells`);
   log(`  mode      ${plan.model ? `live, ${plan.model}, ${plan.liveProbes} probes per arm and timeline` : "scripted, no model"}; jobs ${plan.jobs}`);
 
+  const ran = await runCells(plan, log, tamper);
+  return conclude(plan, skipped, run, ran, out, log, () => (performance.now() - t0) / 1000);
+}
+
+/**
+ * Everything after the cells are in: the gate, the results, and the three files. A full run and a merge of partial runs
+ * both end here, so a merged run passes the same gate and the same "every bound cell came back" check as a full one.
+ */
+export async function conclude(plan: Plan, skipped: Results["bound"]["skipped"], run: Arm[], ran: { cells: Cell[]; exits: CellExit[] }, out: Outputs, log: (line: string) => void, seconds: () => number): Promise<{ results: Results; checks: Check[]; ok: boolean }> {
   const steps: Step[] = [];
   const step = async <T>(name: string, f: () => Promise<T> | T): Promise<T | undefined> => {
     try {
@@ -32,11 +42,8 @@ export async function execute(plan: Plan, out: Outputs, log: (line: string) => v
       return undefined;
     }
   };
-
-  const ran = await runCells(plan, log, tamper);
   steps.push({ name: "cells", code: ran.exits.some((e) => e.code !== 0) ? 1 : 0 });
   log(`step cells: exit ${steps.at(-1)!.code}`);
-  const seconds = () => (performance.now() - t0) / 1000;
   let checks = verdict(plan, ran, steps);
   const results = makeResults(plan, skipped, run, ran.cells, ran.exits, steps, checks, seconds());
   if (out) {

@@ -45,6 +45,7 @@ Dependabot opens a pull request for each update. Don't bump versions by hand ins
 - Commit messages use lowercase [Conventional Commits](https://www.conventionalcommits.org): `feat: add belief kind`, `fix: reject empty channel ids`, `docs: explain grants`. The changelog is built from them.
 - One topic per pull request. Fill in the template.
 - CI must pass: typecheck, tests, the leak eval and the build.
+- A change that moves a recorded number (`evals/results/`, `docs/evals/`): run `scripts/pull-eval-results.sh <branch>`, then commit the files it unpacks. See [evals/README.md](evals/README.md#regenerating-the-results-on-github).
 
 ## Code of conduct
 

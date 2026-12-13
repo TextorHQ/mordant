@@ -361,6 +361,19 @@ The committed baseline is `evals/results/timeline.json` and `timeline.md` (all t
 
 ![Headline reach and memory tokens against memories written, for Mordant and for MEMORY.md as one file and as an index with topic files.](../docs/evals/timeline-crossover.svg)
 
+### Regenerating the results on GitHub
+
+Any change that moves a number must regenerate the committed results, even one that only renames a field and so changes token counts. `npm run eval:timeline` takes about an hour on a laptop, so run it on GitHub's runners instead:
+
+```sh
+scripts/pull-eval-results.sh <branch>   # dispatches, waits, unpacks into the working tree
+git add evals/results docs/evals && git commit
+```
+
+The script needs `gh` and runs `.github/workflows/eval-results.yml` for the branch as it is on the remote. The workflow runs the timeline as slices on parallel runners (each 50,000-memory slice is two seeds), runs `eval:memory-file` in one job, merges, and uploads one artifact, `eval-results`, with the five timeline and memory-file files at their repo paths. It never pushes, so your commit triggers CI as usual. A workflow can be dispatched only once it is on the default branch.
+
+By hand, a slice is `npm run eval:timeline -- --sizes 10000 --first-seed 11 --seeds 10 --out <dir>`, which writes a partial `timeline.json`. `npm run eval:timeline -- --merge <dir>/timeline.json ...` joins partials into the results one run of the same `--sizes` and `--seeds` writes. The merge runs the same gate, including that every bound cell came back, so a missing slice is red. The order slices finish in changes nothing: cells are sorted before any number is made. Everything is the same as one run but the timings (`made.seconds`, `made.date`, each cell's `ms`, `cell_exits[].seconds`), and `evals/timeline.test.ts` checks that.
+
 ### Where the file wins
 
 All numbers are from `timeline.md`, scripted, 20 seeds.

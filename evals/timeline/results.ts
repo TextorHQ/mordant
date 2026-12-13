@@ -101,15 +101,17 @@ function hardOf(cells: Cell[]): Results["hard"] {
 
 const order = (name: string) => { const [arm, ref] = name.split("@"); return ARMS.indexOf(arm as Arm) + (ref ? 100 * (1 + MATCH_REFS.indexOf(ref as (typeof MATCH_REFS)[number])) : 0); };
 
-export function makeResults(plan: Plan, skipped: Results["bound"]["skipped"], arms: Arm[], cells: Cell[], exits: CellExit[], steps: Step[], checks: Check[], seconds: number): Results {
+/** Cells and exits come back in whatever order the jobs finish. Every number is made from them in one fixed order, so a merge of partial runs gives what one run gives. */
+export function makeResults(plan: Plan, skipped: Results["bound"]["skipped"], arms: Arm[], unsorted: Cell[], exits: CellExit[], steps: Step[], checks: Check[], seconds: number): Results {
+  const cells = [...unsorted].sort((a, b) => a.size - b.size || a.seed - b.seed || order(a.arm) - order(b.arm));
   return {
     suite: "timeline",
     made: { command: COMMAND, commit: commit(), date: new Date().toISOString(), machine: machine(), seconds },
     bound: { arms, skipped, sizes: plan.sizes, model: plan.model ?? null, live_probes: plan.liveProbes, curated_max: plan.curatedMax },
     assumptions: { timeline: TIMELINE, cap: CAP, window: WINDOW, floor: FLOOR, read: READ, priming_budget: PRIMING_BUDGET, recall: RECALL, baseline: BASELINE },
     hard: hardOf(cells),
-    steps, checks, cell_exits: exits, summary: summarize(cells),
-    cells: [...cells].sort((a, b) => a.size - b.size || a.seed - b.seed || order(a.arm) - order(b.arm)),
+    steps, checks, cell_exits: [...exits].sort((a, b) => a.size - b.size || a.seed - b.seed), summary: summarize(cells),
+    cells,
   };
 }
 

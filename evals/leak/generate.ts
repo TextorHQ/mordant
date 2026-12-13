@@ -204,7 +204,6 @@ function build(seed: number, sharedMinds: boolean): Scenario {
       if (narrowing) {
         model.advance(narrowing);
         steps.push(narrowing);
-        changes++;
       }
     }
     if (++changes % PROBE_EVERY === 0) steps.push({ op: "probe" });

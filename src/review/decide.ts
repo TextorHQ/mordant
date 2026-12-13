@@ -3,7 +3,7 @@ import type { Ctx } from "../context.js";
 import type { Queryable } from "../db/index.js";
 import { NotFound } from "../domain.js";
 import { approve } from "../revise/approve.js";
-import { erase } from "../revise/forget.js";
+import { erase, requireOwner } from "../revise/forget.js";
 import type { Person } from "../services/accounts.js";
 import { reviewRows } from "./browse.js";
 
@@ -13,8 +13,9 @@ type Who = Pick<Person, "id" | "tenantId">;
 async function ownStatus(q: Queryable, person: Who, id: string): Promise<string> {
   const [seen] = await admitted(q, { via: "owner", person }, { ids: [id] });
   const [m] = seen ? await reviewRows(q, person.tenantId, [seen.id]) : [];
-  const [mine] = m ? await q.query("select 1 from memory_record where id = $1 and owner_id = $2", [id, person.id]) : [];
-  if (!m || !mine) throw new NotFound();
+  if (!m) throw new NotFound();
+  // Seeing a memory does not make it theirs, and a stranger is told no more than for a missing one.
+  await requireOwner(q, person.id, id).catch(() => { throw new NotFound(); });
   return m.status;
 }
 

@@ -169,6 +169,19 @@ describe("the standing layer", () => {
     expect(priming.standing.items.map((i) => i.source.written_by)).toEqual(["agent", "agent", "agent", "agent", "agent"]);
   }));
 
+  it("stands skills of different names, and one skill per name, retiring only within its own audience", using(async (b) => {
+    const mine = b.w.ch.private, alice = b.w.ch.alice;
+    const first = await b.learn("standup", "Use when asked for the standup.", "Say what you did.", mine);
+    await b.learn("weekly-report", "Use when asked for the weekly report.", "Write three lines.", mine);
+    await b.learn("standup", "Use when asked for the standup with Alice.", "Say what is blocked first.", alice);
+    const skillsIn = async (ch: string) => layerOf(await b.ask(ch, "hello")).filter((i) => i.kind === "skill").map((i) => i.content).sort();
+    // In Alice's channel only her audience's skill stands. In the person's own channel both audiences are read, and the newest of a name stands.
+    expect(await skillsIn(alice)).toEqual(["standup: Use when asked for the standup with Alice."]);
+    expect(await skillsIn(mine)).toEqual(["standup: Use when asked for the standup with Alice.", "weekly-report: Use when asked for the weekly report."]);
+    const [row] = await b.ctx.db.query<{ status: string }>("select status from memory_record where id = $1", [first.id]);
+    expect(row?.status).toBe("active");
+  }));
+
   it("says whether a person or an agent wrote each item", using(async (b) => {
     const ch = b.w.ch.private;
     const mine = await b.say("fact", "Olivia wrote this one herself", ch, {}, b.ctx.accounts.callerForPerson(b.w.olivia));

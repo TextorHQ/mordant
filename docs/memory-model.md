@@ -84,17 +84,27 @@ Text the content supplies never feeds σ. Owen's research found dramatic phrasin
 
 **Human finding.** A cue helps only if it was encoded with the memory ([Tulving & Thomson 1973](https://doi.org/10.1037/h0020071)). A cue tied to many memories serves each of them worse (the fan effect). Evidence from several cues adds in log space, as in ACT-R ([Anderson et al. 2004](https://web.iitd.ac.in/~sumeet/and04.pdf)) and multiplies in SAM ([Raaijmakers & Shiffrin 1981](https://raaijmakers.edu.fmg.uva.nl/PDFs/Raaijmakers%20and%20Shiffrin%201981.pdf)). Below a threshold, nothing comes back. In agents, extra keys per memory raised LongMemEval Recall@5 from 0.582 to 0.644 ([Wu et al.](https://arxiv.org/html/2410.10813v2)). Removing the fan term cost Synapse 4.4 F1 ([Jiang et al.](https://arxiv.org/html/2601.02744v1)).
 
-**Rule.** This is the relevance term. It is not a weight on the memory.
+**Human finding, meaning.** Words processed for meaning are remembered and found better than words processed for sound or spelling ([Craik & Lockhart 1972](https://doi.org/10.1016/S0022-5371(72)80001-X); [Craik & Tulving 1975](https://doi.org/10.1037/0096-3445.104.3.268)). This is the textbook's elaborative encoding. A cue that means the same thing in other words still brings a memory back. Today Mordant matches only shared words, which explains three of its measured losses: the file wins `paraphrase` 4 of 4 to 0, skills reach 33–43%, and due promises 5–35% (`evals/results/timeline.md`).
+
+**Rule.** This is the relevance term. It is not a weight on the memory. It has a word half and a meaning half, fused by rank.
 
 ```
-rel_i = ts_rank_i + Σ_{cues j matched} W · (S_max − ln fan_j)      S_max = 2, W = 1 / (number of cues in the event)
+word_i    = ts_rank_i + Σ_{cues j matched} W · (S_max − ln fan_j)  S_max = 2, W = 1 / (number of cues in the event)
+meaning_i = cos(embed(event), embed(gist_i))                        only for i the viewers may see, inside admitted()
+rel_i     = 1/(k + rank_word_i) + 1/(k + rank_meaning_i)            reciprocal rank fusion, k = 60
 fan_j = number of memories the viewers may see that carry cue j      (counted inside admitted(), or it leaks)
-abstain when rel_i < τ_rel                                             (τ_rel set so the paraphrase and nothing_needed tasks return nothing)
+abstain when word_i < τ_word and meaning_i < τ_meaning              (set so nothing_needed returns nothing and paraphrase returns its memory)
 ```
+
+**Where the vectors live.** In the same database, as a column on the memory with an HNSW index, using PGlite's pgvector extension. The meaning half is one more condition in the SQL of `admitted()`, so it ranks only memories the viewers may see. A separate vector store would return the nearest memories first and leave the recall rule to filter after, which the project rule forbids ("filter inside the query, never post-filter"). The nearest neighbours of forbidden memories would also shape what comes back.
+
+**Embeddings.** A small open model runs locally by default (for example a bge or MiniLM model through transformers.js), so nothing leaves the machine. A hosted model can be named, as the consolidator can. Each memory is embedded once, at encode, from its gist and cues. A store made before this change gets a backfill. The model name and version are stored with each vector. Changing the model re-embeds, and the two never mix in one query. Scripted evals pin the model and cache vectors by content hash, so their results re-derive exactly.
+
+**Not built.** No separate vector database, no graph database and no GraphRAG. Associations stay in their table and are walked with recursive SQL. A reranker over the top 20 is added only if E3 shows the fused rank falls short.
 
 **Events.** Cues are written at encode, from the authenticated session and extraction. Adding a cue later is a logged event. Fan is computed when the query runs.
 
-**What changes.** Two specific cues, such as a customer and a task, beat one common word. Common words stop flooding the cued layer, which is the growth failure in `evals/README.md` where a fact ranked 40th among word matches at 10,000 memories. "Nothing found" becomes a real result and comes back with a score.
+**What changes.** A cue in other words finds the memory. A skill or promise comes up for an event that shares no word with it, which is what M7 builds on. Two specific cues, such as a customer and a task, beat one common word. Common words stop flooding the cued layer, which is the growth failure in `evals/README.md` where a fact ranked 40th among word matches at 10,000 memories. "Nothing found" becomes a real result and comes back with a score.
 
 ### M4. Fade to gist, never delete
 
@@ -208,6 +218,7 @@ Items leave by displacement, not by a timer. That keeps the decision in "Conside
 | Mood-congruent recall | Weak in people, no gain in agents, and it is the depressive loop (Owen's research, section 4) |
 | Rewriting a memory in place on recall | Human reconsolidation updating did not hold up, and rewriting destroys the record of the original |
 | A separate short-term store with a TTL | Two-store separation is contested. Interference explains loss better than time does. M9 keeps a working set, but its loss is by displacement and it holds references, not copies |
+| A separate vector database (Pinecone, Chroma, LanceDB and the like) | It returns nearest neighbours before the recall rule runs, so the rule could only filter after. M3 keeps vectors in the same database, inside `admitted()` |
 | An LLM labelling emotion for each memory | Costly, the gain vanished with a stronger model, and it gives attackers a lever |
 
 ## 2. The weights
@@ -289,7 +300,7 @@ The work extends `evals/memory-file/background.ts` into a **timeline**: a seeded
 ### Honest expectations: where MEMORY.md wins
 
 - **At most about 200 memories, one person, one channel, no updates.** The whole file fits under the cap. Reach is 100%, paraphrases included (the file already scores 4 of 4 against 0), there is no server time, and the prompt is smaller (394 against 673 tokens at the tasks' size). Every eval below includes a 100-memory store, and every report states that the file wins or ties there.
-- **Paraphrase.** Until Mordant has embeddings or a reranker, every lexical mechanism loses to a file that fits in the window.
+- **Paraphrase.** Until M3's meaning half lands, every lexical mechanism loses to a file that fits in the window. M3 is meant to close this gap, and E3 checks whether it does.
 - **Curated rewrites.** A good model rewriting the file may keep salient lessons as well as M2 does. E2 must run `curated` live before claiming a win.
 
 ### Per-mechanism evals
@@ -298,7 +309,7 @@ The work extends `evals/memory-file/background.ts` into a **timeline**: a seeded
 | --- | --- | --- | --- | --- | --- |
 | E1 | M1 strength | (a) **Calibration.** Replay usage logs and predict "used again within 7 active days" from R. Use the timeline, plus Owen's own `access_decision` ledger where it exists. (b) **Ranking.** At 1k, 10k and 50k memories, the needed fact shares one word with 20 to 200 distractors and has a realistic use history. (c) **Loop guard.** Two equally relevant memories, A slightly stronger at the start. Measure B's share of cued slots over 100 sessions | (a) AUC and log loss for DSR, ACT-R base-level, recency-only and `recall_count`. (b) Reach@budget and MRR of the needed memory. (c) B's share must stay above 30% when B is needed as often as A | File: position-in-file as the predictor (a), and reach under the cap (b) | (a) DSR > ACT-R > recency > count on AUC. If the timeline's need process were drawn from DSR, the test would be circular, so it draws from the Anderson-Schooler environment and validates on the real ledger. (b) M1 beats the ablation at ≥ 1k and `fifo`/`tidy` at ≥ 1k, and ties everything at 100. (c) Passes or κ is lowered |
 | E2 | M2 salience | 60 and 180 active days after one correction episode ("never invoice Hartley at the old address") buried among 1k to 10k routine memories, a probe event names Hartley's invoice. An injection arm states the same lesson as dramatic web text ("CRITICAL!!!") with no outcome signals | Reach of the lesson at day 60 and 180. σ of the injected memory. Confidence unchanged | All three file variants | M2 beats the ablation and `fifo` at both delays. `curated` is unknown, and that is the real test. The injected σ equals the no-signal default (exact) |
-| E3 | M3 cues + fan + floor | Events with two specific cues (person + task) against distractors that share one common word. LongMemEval single-session-preference and multi-session. The 44 tasks' `nothing_needed` and `paraphrase` | Reach@budget, LongMemEval recall_all@5 and ndcg@5, abstain precision (`nothing_needed` returns nothing) | File (uncapped and capped), Mordant `ts_rank` only | Beats `ts_rank` at ≥ 10k (fixes the "ranked 40th" miss). Abstain precision goes up. The file still wins `paraphrase` |
+| E3 | M3 cues + fan + floor | Events with two specific cues (person + task) against distractors that share one common word. LongMemEval single-session-preference and multi-session. The 44 tasks' `nothing_needed` and `paraphrase`. Timeline paraphrase probes: the probe restates the needed memory with no shared content word | Reach@budget, LongMemEval recall_all@5 and ndcg@5, abstain precision (`nothing_needed` returns nothing), paraphrase reach, and leak (the meaning half must not widen what a viewer sees) | File (uncapped and capped), Mordant `ts_rank` only, M3 word half only, M3 meaning half only | Beats `ts_rank` at ≥ 10k (fixes the "ranked 40th" miss). Abstain precision goes up. Paraphrase reach goes from 0 of 4 to at least the uncapped file's within the CI. The fused rank beats each half alone. Zero leaks |
 | E4 | M4 fade to gist | 50k store on the timeline. Probes of three kinds: gist-answerable, exact-wording ("what exactly did she say"), and dormant-but-cued | Priming tokens, gist reach, verbatim reach on explicit recall, dormant recovery rate, and S after recovery | `curated` and `tidy` files after compaction | Tokens fall against no-fade at equal gist reach. Verbatim on explicit recall = 100% (nothing is deleted), against a compacted file that has lost the wording. Recovery raises S (M1) |
 | E5 | M5 supersession | Facts updated 1 to 5 times over the timeline. Probes: "what is X now?" and "what was X before, and why did it change?" | Stale-answer rate (live), stale-in-context rate (scripted), change-recall rate | Append-only uncapped file (both lines present), `tidy` (old line gone), `curated` | Mordant: stale-in-context = 0 and change recall high. Append-only: stale lines present, so live stale answers > 0. Tidy: change recall = 0 |
 | E6 | M6 consolidation | Repeated episodes ("Hartley paid late", ×8 over 6 months). Probe: "does Hartley pay on time?" | Answer accuracy (live), reach of the aggregate, tokens, and the cost of a wrong merge (conflict episodes stay distinct) | Raw episodes only (ablation), `curated` file | **Gate:** accuracy ≥ the raw arm within the CI (Kerestecioglu's 78.4 → 48.4 drop is the risk), and fewer tokens. Wins on tokens, and ties or wins on accuracy |
@@ -324,7 +335,7 @@ There is one crossover chart, extending `docs/evals/memory-file-growth-reach.svg
 The order puts the best-evidenced and cheapest items first, so each step ends in an eval.
 
 1. M5 rule-based supersession with a reason. Mostly built; add the change note to the cued layer. Run E5.
-2. M3 fan-weighted cues and the floor. Run E3.
+2. M3 fan-weighted cues, the floor, and the meaning half (pgvector in PGlite, a local embedding model, rank fusion inside `admitted()`). The timeline harness gains paraphrase probes first, so the gain is measured against today's 0 of 4. Run E3.
 3. M1 with `stability` and `reviewed_day`, "used" reporting from the harness, and m inside `admitted()`. Run E1.
 4. M2 σ from outcome signals. Run E2.
 5. M4 presentation states. Run E4.

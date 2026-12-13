@@ -27,12 +27,6 @@ export async function recall(ctx: Pick<Ctx, "db">, caller: Caller, raw: RecallIn
       : [];
     const end = new Map<string, Associated>(reachable.map((r) => [r.id, { id: r.id, kind: r.kind, content: r.content }]));
     for (const i of items) i.associations = pairs.filter((p) => p.memory_id === i.id && end.has(p.other_id)).map((p) => end.get(p.other_id)!);
-    if (ids.length) {
-      await q.query(
-        "update memory_record set recall_count = recall_count + 1, last_recalled_at = now() where id = any($1::uuid[])",
-        [ids],
-      );
-    }
     const { contextHash } = await logDecision(q, reader, input.query, items);
     return { items, context_hash: contextHash, policy_version: POLICY_VERSION };
   });
@@ -87,7 +81,6 @@ export async function skill(ctx: Pick<Ctx, "db">, caller: Caller, raw: ReadSkill
     const [skill] = await skillsOf(q, caller.tenant, items);
     if (!skill) throw new NotFound();
     items[0]!.traces = await tracesOf(q, caller.tenant, [items[0]!.id], true);
-    await q.query("update memory_record set recall_count = recall_count + 1, last_recalled_at = now() where id = $1", [skill.id]);
     await logDecision(q, reader, `(skill ${input.name})`, items);
     const { file, ...entry } = skill;
     return { ...entry, content: file };

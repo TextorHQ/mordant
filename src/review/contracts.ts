@@ -44,8 +44,6 @@ export type ReviewMemory = {
   /** The shared mind it is in, or null for its writer's own. */
   mind_id: string | null;
   confidence: number | null;
-  recall_count: number;
-  last_recalled_at: string | null;
   /** The days (UTC, oldest first, the latest 50) on which the memory was handed to an agent: by recall, as what another memory brought to mind, or as a file. */
   returned_on: string[];
   audience_kind: string;

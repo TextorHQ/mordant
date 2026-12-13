@@ -77,7 +77,7 @@ Nothing is hidden from the person a memory belongs to. A memory that was replace
 
 The review view applies the recall rule with one viewer: the memory's audience covers the person, and they can still read every source. `browse()` and `story()` read through `admitted()` with an owner reader (`src/access/admitted.ts`), the same policy agents recall through. It takes a person's session, never an agent token. `test/review.test.ts` covers it.
 
-Each memory in the review view carries `returned_on`: the days (UTC, oldest first, the latest 50) on which it was handed to an agent, read from the access log. A day counts once however many reads it held. It counts a recall, a memory brought to mind by another, and a file fetched, so it can hold more days than `recall_count` suggests.
+Each memory in the review view carries `returned_on`: the days (UTC, oldest first, the latest 50) on which it was handed to an agent, read from the access log. A day counts once however many reads it held. It counts a recall, a memory brought to mind by another, and a file fetched, so a memory returned many times in one day shows that day once.
 
 ## On a person's own machine
 

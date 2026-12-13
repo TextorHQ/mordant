@@ -8,7 +8,7 @@ Sources: Owen's four Notion pages (linked in section 5), the primary papers cite
 
 - Recall ranks by `ts_rank` over gist, traces and cues, then `recorded_at desc` (`admitted()`, `src/access/admitted.ts`). Nothing about use, age or importance enters the order.
 - `salience real default 0.5` exists (`0001_init.sql:126`). No code sets it and no query reads it for ranking.
-- `recall_count` and `last_recalled_at` go up for every returned record (`recall` in `src/recall/recall.ts` and `prime` in `src/prime/prime.ts`), whether or not the agent used it.
+- Nothing records use yet. The one signal is `access_decision`, the log of what was returned, which the review view reads as `returned_on`.
 - Priming has three layers: standing (traits, adaptations, narrative, skill names, pinned facts), cued (word matches, people, one association step, best skill) and recent (own episodes of 14 days, intents due within 7). See `docs/priming.md#what-each-layer-holds`.
 - Cues (`memory_cue`), traces with verbatim, gist and pointer forms (`memory_trace`), associations, consolidation (`consolidated_at`) and a 90-day fade for media files (`store/fade.ts`) are built.
 - `evals/` already has a MEMORY.md arm. It reaches 100% on the 44 tasks, leaks 10 of 10 forbidden memories, and passes a 200k window at about 7,300 memories (`evals/README.md`, "Priming against a memory file").
@@ -53,9 +53,9 @@ S' = min(S, w11 · D^{−w12} · ((S + 1)^{w13} − 1) · e^{w14·(1−R)})
 | Used: the agent cites the memory's ref in its answer or acts on it, as the harness reports | Good | Plus one review per memory per session at most |
 | Confirmed: a person affirms it, or an independent source corroborates it (`corroboration_count`) | Easy | |
 | Used, then contradicted or corrected; a skill that failed | Again | M5 also runs for facts |
-| Returned but not used | none | This prevents the rich-get-richer loop. Today's `recall_count` bump stays as a log, not a strength |
+| Returned but not used | none | This prevents the rich-get-richer loop. `access_decision` stays as a log, not a strength |
 
-**What changes.** Computed: three uses on three straight active days take S from 3.2 to 11 days. Three uses spaced so each falls at R = 0.8 take it to 430. A single use at R = 0.5 gives 53, against 12 at R = 0.9. A count cannot express this: five recalls in an hour and five across a year have the same `recall_count`. Recall order shifts toward memories that keep being needed. M4 uses R to decide what fades.
+**What changes.** Computed: three uses on three straight active days take S from 3.2 to 11 days. Three uses spaced so each falls at R = 0.8 take it to 430. A single use at R = 0.5 gives 53, against 12 at R = 0.9. A count cannot express this: five recalls in an hour and five across a year have the same count. Recall order shifts toward memories that keep being needed. M4 uses R to decide what fades.
 
 ### M2. Salience set once at encoding, from outcomes
 

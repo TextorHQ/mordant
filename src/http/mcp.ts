@@ -142,7 +142,7 @@ export function mcpServerFor(ctx: Ctx, caller: Caller) {
       title: "Priming for a turn",
       description:
         "Call this before each model turn. It gives you the memory for the turn in three layers, in text you can put in the prompt as it is. " +
-        "`standing` is who you are here, your skills, and the facts the person keeps in mind: it is the same for every turn, so put it first and let your host cache it, " +
+        "`standing` is who you are here, your skills, and the facts the person pinned: it is the same for every turn, so put it first and let your host cache it, " +
         "and send its `hash` back as `standing_hash` to skip the text while it has not changed. " +
         "`cued` is what the event brings to mind: pass what arrived as `event.text`, and the people it is about as `event.subject_ids`. " +
         "`recent` is your latest episodes and the promises that fall due soon. " +
@@ -174,7 +174,7 @@ export function mcpServerFor(ctx: Ctx, caller: Caller) {
     {
       title: "Consolidate",
       description:
-        "Replay episodes that have not been consolidated yet: the person's rambles and what happened in past sessions, newest first. " +
+        "Replay episodes that have not been consolidated yet: what the person said and what happened in past sessions, newest first. " +
         "For each batch, `remember` what will still matter later, with `derived_from` set to the episode IDs and source_type `consolidated`: " +
         "a fact for each lasting claim (supersede an older fact it corrects), an intent for each commitment, and, where the episodes show it, " +
         "a trait, adaptation or narrative about yourself. Where they show a way of doing a task that will come up again, write it as a skill, " +

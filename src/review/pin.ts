@@ -62,7 +62,7 @@ export async function setRetention(ctx: Pick<Ctx, "db">, person: Pick<Person, "i
 }
 
 /**
- * A person keeps one of their own facts in mind, or lets it go. A fact kept in mind stands in every priming an agent
+ * A person pins one of their own facts, or unpins it. A pinned fact stands in every priming an agent
  * reads where the person's recall check admits it. The mark is not a way to show anything to anyone: only the
  * person who owns the fact can set it, and only while they can see it themselves. Setting it twice changes nothing.
  */
@@ -74,7 +74,7 @@ export async function pin(ctx: Pick<Ctx, "db">, person: Pick<Person, "id" | "ten
     if (!m) throw new NotFound();
     await requireOwner(q, person.id, id);
     // Letting go is always allowed, so a mark can never be stuck on a fact that is no longer current.
-    if (on && (m.kind !== "fact" || m.status !== "active")) throw new BadRequest("only an active fact can be kept in mind");
+    if (on && (m.kind !== "fact" || m.status !== "active")) throw new BadRequest("only an active fact can be pinned");
     if ((m.pinned_at !== null) === on) return { id, pinned_at: m.pinned_at };
     const [row] = await q.query<{ pinned_at: string | null }>(
       `update memory_record set pinned_at = ${on ? "now()" : "null"} where id = $1 and tenant_id = $2 returning pinned_at`,

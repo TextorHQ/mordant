@@ -51,7 +51,7 @@ export async function replay(ctx: Pick<Ctx, "db">, caller: Caller, raw: ReplayIn
 }
 
 /**
- * Consolidation right after an episode. The episode stays whole as an episode. A consolidator reads it once and
+ * Consolidation right after an episode. The episode itself is kept whole. A consolidator reads it once and
  * names the ideas in it, and each idea is kept as a memory of its own: built from the episode, and tied to
  * the older memories it bears on.
  *
@@ -80,7 +80,7 @@ export async function replayEpisode(ctx: Pick<Ctx, "db" | "media" | "config" | "
   return { reader: replayReader(ctx), ideas };
 }
 
-/** Who would read an episode, if anyone. Shown to the person before they episode. */
+/** Who would read an episode, if anyone. Shown to the person before they record an episode. */
 export function replayReader(ctx: Pick<Ctx, "consolidator">) {
   return ctx.consolidator ? { provider: ctx.consolidator.provider, model: ctx.consolidator.model } : null;
 }

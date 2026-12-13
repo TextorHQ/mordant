@@ -147,7 +147,7 @@ conflict         new episode contradicts schema → contested + M5, never merged
 
 Derived records sit beside their episodes, linked by `derived_from`, and never replace them. Each derived record takes the narrowest audience of its sources. Owen's existing rule stays as is.
 
-**Events.** The dream or sleep job, and reflection right after a episode (`reflect.ts`).
+**Events.** The dream or sleep job, and replay right after an episode (`src/consolidate/replay.ts`).
 
 **What changes.** A pattern seen across many episodes becomes one strong fact that primes cheaply. The episodes fade to gist under M4, but they stay available as evidence.
 

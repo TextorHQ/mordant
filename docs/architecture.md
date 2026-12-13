@@ -101,7 +101,7 @@ The server enforces the rules on derived memory inside `remember`: every input m
 
 ### Right after an episode
 
-A person who episodes wants the ideas in it now, not when an agent next connects. So an operator can name a model in `MORDANT_CONSOLIDATOR_MODEL`. Then a client calls `POST /v1/replay` when a episode is kept, and `replayEpisode` (`src/consolidate/replay.ts`) consolidates that one episode:
+A person who records an episode wants the ideas in it now, not when an agent next connects. So an operator can name a model in `MORDANT_CONSOLIDATOR_MODEL`. Then a client calls `POST /v1/replay` when an episode is kept, and `replayEpisode` (`src/consolidate/replay.ts`) consolidates that one episode:
 
 1. `replay()` (`src/consolidate/replay.ts`) reads the episode and the memories its passages bring up. Both pass the recall check for the people in the channel, and the read is written to the recall log as one decision.
 2. The consolidator (`src/services/consolidator.ts`) reads that text and names the ideas: each a `fact` or an `intent`, with the positions of the older memories it bears on. It returns positions, not IDs, so it can't name a memory it was not shown.
@@ -110,7 +110,7 @@ A person who episodes wants the ideas in it now, not when an agent next connects
 The consolidator is the only code that calls a model, and it holds no rule. Everything it reads and everything written from its answer goes through the stage functions. Three choices worth knowing:
 
 - **It is off unless the operator turns it on.** With no model named, nothing a person says leaves the server, and the person's next connected agent consolidates the episode.
-- **The person is told first.** The Replay page names the model and who runs it, and says the episode's text is sent there.
+- **The person is told first.** The client names the model and who runs it, and says the episode's text is sent there, before the person records it (`replayReader`).
 - **A failure loses nothing.** The episode is kept before the consolidator runs. If the model fails or declines, the episode stays unreplayed and an agent can still consolidate it.
 
 `test/replay.test.ts` covers these with a scripted consolidator. No test calls a model.

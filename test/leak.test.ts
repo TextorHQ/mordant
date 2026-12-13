@@ -894,7 +894,7 @@ describe("shared minds: a project's and the organization's, read only by their r
   it("lets an agent place a fact in the project's mind, and labels it there in recall and in the priming", async () => {
     const m = await place(olive, project, "The orchard sprayer needs a new quillspray nozzle");
     const [item] = (await recallMemories(b.ctx, olive, { channel_id: mine(), query: "quillspray", limit: 10 })).items;
-    expect(item).toMatchObject({ id: m.id, agent_id: olive.agent, mind: { kind: "project", id: project, name: "Orchard" } });
+    expect(item).toMatchObject({ id: m.id, author_id: olive.agent, mind: { kind: "project", id: project, name: "Orchard" } });
     const [p] = (await primed(olive, mine(), "quillspray")).filter((i) => i.id === m.id);
     expect(p!.source).toMatchObject({ written_by: "agent", mind: { kind: "project", id: project, name: "Orchard" } });
     const own = await b.say("fact", "Olivia's own quillspray note", mine());
@@ -1012,7 +1012,7 @@ describe("shared minds: a project's and the organization's, read only by their r
     const reads = await b.agentFor(await b.ctx.accounts.createPrincipal(b.w.olivia, { kind: "agent", displayName: "Pip" }), { minds: [{ mind: "person" }] });
     expect(await recalled(own, mine(), "quillyou")).toEqual([]);
     const [item] = (await recallMemories(b.ctx, reads, { channel_id: mine(), query: "quillyou", limit: 10 })).items;
-    expect(item).toMatchObject({ id: m.id, agent_id: olive.agent, mind: { kind: "person" } });
+    expect(item).toMatchObject({ id: m.id, author_id: olive.agent, mind: { kind: "person" } });
     expect((await browse(b.ctx, viewOf(b.w.olivia.id), { agent: "person", query: "quillyou" })).map((r) => r.id)).toEqual([m.id]);
   });
 

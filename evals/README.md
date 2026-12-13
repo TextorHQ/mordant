@@ -363,7 +363,9 @@ The committed baseline is `evals/results/timeline.json` and `timeline.md` (all t
 
 ### Regenerating the results on GitHub
 
-Any change that moves a number must regenerate the committed results, even one that only renames a field and so changes token counts. `npm run eval:timeline` takes about an hour on a laptop, so run it on GitHub's runners instead:
+The tests that make results again (`evals/timeline.test.ts`, `evals/memory-file.test.ts`) compare behaviour exactly and sizes loosely (`evals/behaviour.ts`). What each probe reached, missed, leaked, abstained on or answered stale must match to the last digit. A size in tokens may move by up to 2%, because it follows the length of the rendered text: renaming a field or a word moves it without changing what an agent is shown, so a rename needs no new results.
+
+Regenerate when behaviour changes, when a size moves by more than 2%, or when a PR claims a number, as every mechanism PR does. `npm run eval:timeline` takes about an hour on a laptop, so run it on GitHub's runners instead:
 
 ```sh
 scripts/pull-eval-results.sh <branch>   # dispatches, waits, unpacks into the working tree

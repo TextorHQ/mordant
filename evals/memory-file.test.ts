@@ -1,3 +1,4 @@
+import { behaviourDiffs } from "./behaviour.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -35,14 +36,14 @@ describe("the background store", () => {
 
 describe("the committed results", () => {
   it("match the task eval made again, arm by arm and category by category", async () => {
-    expect(await taskSection(ctx)).toEqual(committed.tasks);
+    expect(behaviourDiffs(await taskSection(ctx), committed.tasks)).toEqual([]);
   }, 600_000);
 
   it("match the growth measurement made again at the two smallest sizes", async () => {
     const sizes = committed.growth.slice(0, 2).map((g) => g.n);
     const again = await measureGrowth(ctx, { sizes, repeats: 1 });
     const strip = (g: Results["growth"][number]) => ({ ...g, priming: { ...g.priming, ms: undefined } });
-    expect(again.map(strip)).toEqual(committed.growth.slice(0, 2).map(strip));
+    expect(behaviourDiffs(again.map(strip), committed.growth.slice(0, 2).map(strip))).toEqual([]);
   }, 600_000);
 
   it("match the file side of the leak comparison made again, and Mordant agrees with the model where both run", async () => {

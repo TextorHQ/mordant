@@ -156,7 +156,7 @@ jobs:
             const { prime } = await imp("src/prime/prime.ts");
             const { TASKS } = await imp("evals/prime/tasks.ts");
             const variants: Record<string, any> = {};
-            for (const v of ["old", "b", "c", "d", "e"]) variants[v] = await imp(`src/access/zz_${v}.ts`);
+            for (const v of ["old", "b", "d", "g", "h"]) variants[v] = await imp(`src/access/zz_${v}.ts`);
             const ctx = await createContext({ config: loadConfig(), inMemory: true });
             const w = await buildWorld(ctx, "micro");
             const ids: string[] = [];

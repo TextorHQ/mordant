@@ -9,10 +9,8 @@ import { expect, it } from "vitest";
  */
 const MAY_SELECT_MEMORY_RECORD = new Set([
   "src/access/admitted.ts",
-  // The write path, and the counters a recall bumps. Neither decides what a reader may see.
+  // The write path. It does not decide what a reader may see.
   "src/encode/remember.ts",
-  "src/recall/recall.ts",
-  "src/prime/prime.ts",
   // The expand readers (authors, skills) join memory_record for ids admitted() minted, for an agent and for the person's own view alike.
   "src/recall/expand.ts",
   // Joins memory_record to find a file's owner and state. It never returns a memory's content.

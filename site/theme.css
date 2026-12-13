@@ -1,0 +1,41 @@
+/* Mordant's docs in the Textor brand: Blume's tokens point at Loom's, so the colours come from one design system.
+ * Loom's colours are light-dark() pairs, and Loom sets color-scheme from Blume's data-theme, so one block covers
+ * both modes. It is repeated under the dark selector because Blume declares its own dark values there. */
+@import "@textorhq/loom/tokens.css";
+
+/* Loom sets color-scheme "light dark" on :root, which would let its light-dark() colours follow the OS
+ * even when the reader picked light in Blume's toggle. Blume's data-theme decides. */
+:root:not([data-theme="dark"]) { color-scheme: light; }
+
+:root,
+:root[data-theme="dark"] {
+  --blume-background: var(--paper);
+  --blume-foreground: var(--ink);
+  --blume-muted: var(--raised);
+  --blume-muted-foreground: var(--muted);
+  --blume-border: var(--line);
+  --blume-accent: var(--glow);
+  --blume-accent-foreground: var(--on-glow);
+  --blume-action: var(--accent);
+  --blume-action-foreground: var(--on-accent);
+  --blume-code-background: var(--raised);
+  --blume-font-mono: var(--font-mono);
+  --blume-content-width: 44rem;
+
+  /* The five dyes, one for each family of memory. A dye is thread, never text. */
+  --experience: light-dark(#a23b2a, #e0826f);
+  --knowledge: light-dark(#2f4a7a, #8fa8dc);
+  --capability: light-dark(#85741a, #d4c25a);
+  --self: light-dark(#6d3b6e, #c493c6);
+  --future: light-dark(#2f6f63, #7cc4b4);
+}
+
+/* Some Loom names are also Tailwind's (--text-sm, --text-lg, --font-sans, --font-mono). Loom's values win, which is
+ * the Textor rule anyway: nothing a reader needs below 15 px, and body text at 17 px. */
+.prose { font-size: var(--text-md); line-height: var(--leading-body); }
+
+::selection { background: var(--ink); color: var(--paper); }
+:focus-visible { outline: var(--stroke-focus) solid var(--ink); outline-offset: 3px; }
+
+/* Fraunces is cut with its own spacing, so headings keep it rather than Blume's display tracking. */
+:is(h1, h2, h3, h4) { letter-spacing: -0.01em; font-synthesis: none; }

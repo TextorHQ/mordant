@@ -83,7 +83,7 @@ mordant unpin 1a2b3c4d
 mordant forget 1a2b3c4d           # erases the memory and what came from it
 ```
 
-An id can be its first few characters (four or more) while only one memory of yours starts with them. `forget` cannot be undone, so on a terminal it asks first. Anywhere else, in a script for example, it needs `--yes`. A memory that is missing, erased or not yours answers `Not found` and exits 1. A forgotten memory's page stays, blank, with its ledger.
+An id can be its first few characters (four or more) while only one memory of yours starts with them. `forget` cannot be undone, so on a terminal it asks first. Anywhere else, in a script for example, it needs `--yes`. A memory that is missing, erased or not yours answers `Not found` and exits 1. A forgotten memory's page stays, blank, with its ledger, for `show` with the full id.
 
 ## Connect an agent
 

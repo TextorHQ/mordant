@@ -63,11 +63,12 @@ describe("the mind view: nothing is hidden from the person it belongs to", () =>
     const m = await remember(ctx, w.caller, { channel_id: w.ch.private, kind: "fact", content: "A wrong phone number" });
     await forget(ctx, w.caller, { id: m.id, channel_id: w.ch.private });
     expect(ids(await browse(ctx, viewer(w.people.olivia)))).not.toContain(m.id);
-    // Its page is still there to read, blank, with the ledger's account of what happened.
-    const page = await reviewStory(ctx, viewer(w.people.olivia), m.id);
+    await expect(reviewStory(ctx, viewer(w.people.olivia), m.id)).rejects.toBeInstanceOf(NotFound);
+    // Asked for, its page is still there to read, blank, with the ledger's account of what happened.
+    const page = await reviewStory(ctx, viewer(w.people.olivia), m.id, { erased: true });
     expect(page.memory).toMatchObject({ status: "erased", content: "" });
     expect(page.events.map((e) => e.op)).toEqual(["remember", "forget"]);
-    await expect(reviewStory(ctx, viewer(w.people.alice), m.id)).rejects.toBeInstanceOf(NotFound);
+    await expect(reviewStory(ctx, viewer(w.people.alice), m.id, { erased: true })).rejects.toBeInstanceOf(NotFound);
   });
 });
 
@@ -96,7 +97,7 @@ describe("the mind view never shows a person what recall would not", () => {
 
     await ctx.accounts.setResourceAccess(w.olivia, { resourceServer: ref.resource_server, resourceId: ref.resource_id, principalIds: [w.people.olivia] });
     expect(ids(await browse(ctx, viewer(w.people.alice), { limit: 500 }))).not.toContain(m.id);
-    await expect(reviewStory(ctx, viewer(w.people.alice), m.id)).rejects.toBeInstanceOf(NotFound);
+    await expect(reviewStory(ctx, viewer(w.people.alice), m.id, { erased: true })).rejects.toBeInstanceOf(NotFound);
     expect(ids(await browse(ctx, viewer(w.people.olivia), { limit: 500 }))).toContain(m.id);
   });
 
@@ -259,7 +260,7 @@ describe("a person decides on proposals", () => {
     await expect(forgetOwn(ctx, stranger, m.id)).rejects.toThrow(NotFound);
 
     await rejectProposal(ctx, viewer(w.people.olivia), m.id, "no");
-    const { events, memory } = await reviewStory(ctx, viewer(w.people.olivia), m.id);
+    const { events, memory } = await reviewStory(ctx, viewer(w.people.olivia), m.id, { erased: true });
     expect(memory).toMatchObject({ status: "erased", content: "" });
     expect(events.map((e) => e.op)).toEqual(["remember", "reject"]);
     // Only a proposal can be rejected, and an erased one is gone for forget too.

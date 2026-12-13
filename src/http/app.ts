@@ -267,7 +267,8 @@ export function createApp(ctx: Ctx, ownerSecrets: readonly string[] = []) {
   });
   // ?agent=<id> is that agent's own mind or that shared mind's, ?agent=person what the person wrote directly.
   app.get("/v1/review/summary", authPerson, async (c) => c.json(await reviewSummary(ctx, me(c), MindOf.optional().parse(c.req.query("agent")))));
-  app.get("/v1/review/:id", authPerson, async (c) => c.json(await reviewStory(ctx, me(c), idParam(c))));
+  // ?erased=true also answers for a memory that was forgotten, as a blank page with its events.
+  app.get("/v1/review/:id", authPerson, async (c) => c.json(await reviewStory(ctx, me(c), idParam(c), { erased: c.req.query("erased") === "true" })));
   // A person pins one of their own facts: it then stands in the priming agents read before each turn.
   app.put("/v1/review/:id/pin", authPerson, async (c) => c.json(await pin(ctx, me(c), idParam(c), true)));
   app.delete("/v1/review/:id/pin", authPerson, async (c) => c.json(await pin(ctx, me(c), idParam(c), false)));

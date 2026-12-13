@@ -90,7 +90,7 @@ export async function list(api: OwnerApi, io: Io, opts: { all?: boolean } = {}, 
 /** One memory's page: what it says, where it stands and what happened to it. */
 export async function show(api: OwnerApi, io: Io, ref: string | undefined) {
   const id = await resolve(api, ref);
-  const page = await seen(ref!, api.get<Story>(`/v1/review/${id}`));
+  const page = await seen(ref!, api.get<Story>(`/v1/review/${id}?erased=true`));
   const who = await names(api);
   const { memory: m } = page;
   io.say(`${m.kind} ${m.id}${m.skill_name ? ` (${m.skill_name})` : ""}`);

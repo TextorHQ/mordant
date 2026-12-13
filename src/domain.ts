@@ -59,8 +59,8 @@ export function trustFor(source: SourceType, by: "person" | "agent"): TrustTier 
   }
 }
 
-/** Untrusted content lands as a candidate and must be promoted before agents can recall it. */
-export const landsAsCandidate = (t: TrustTier) => t === "t4_untrusted";
+/** Untrusted content lands as proposed and must be approved before agents can recall it. */
+export const landsAsProposed = (t: TrustTier) => t === "t4_untrusted";
 
 export const ACTIONS = ["recall", "remember", "forget"] as const;
 export type Action = (typeof ACTIONS)[number];

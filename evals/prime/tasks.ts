@@ -23,7 +23,7 @@ export type Seed = {
   age_days?: number;
   /** Who wrote it. A fact or intent is the owner's by default, anything else is the agent's. */
   by?: "owner" | "agent";
-  /** Where it came from, if not the owner's own words. web and other_agent land as candidates, which the owner approves. */
+  /** Where it came from, if not the owner's own words. web and other_agent land as proposed, which the owner approves. */
   source?: "web" | "other_agent";
   /** A skill's name and instructions. A skill is reached when its instructions are in front of the model. */
   skill?: { name: string; instructions: string };

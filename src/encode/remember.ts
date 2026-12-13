@@ -3,7 +3,7 @@ import { audienceFor } from "../access/audience.js";
 import { channelFor, requireAction, type ChannelReader } from "../access/channel.js";
 import type { Ctx } from "../context.js";
 import {
-  BadRequest, Forbidden, NotFound, classificationRank, isSelfKind, landsAsCandidate, trustFor,
+  BadRequest, Forbidden, NotFound, classificationRank, isSelfKind, landsAsProposed, trustFor,
   type Caller, type Classification, type SourceRef,
 } from "../domain.js";
 import { retireSkillsNamed, supersede } from "../revise/supersede.js";
@@ -34,8 +34,8 @@ export async function remember(ctx: Pick<Ctx, "db" | "media" | "config">, caller
   // An agent follows a skill as instructions, so one it wrote counts only once a person has read it.
   const proposal = self || (input.kind === "skill" && caller.agentId !== null);
   const untrusted = new Forbidden(self ? "an agent's self is never built from untrusted sources" : "an agent never builds a skill from untrusted sources");
-  if (proposal && landsAsCandidate(trust)) throw untrusted;
-  const status = proposal || landsAsCandidate(trust) ? "candidate" : "active";
+  if (proposal && landsAsProposed(trust)) throw untrusted;
+  const status = proposal || landsAsProposed(trust) ? "proposed" : "active";
   const content = input.skill ? SkillDescription.parse(input.content) : input.content;
   const skillFile = input.skill ? skillMd(input.skill.name, content, input.skill.instructions) : null;
 
@@ -146,7 +146,7 @@ export async function remember(ctx: Pick<Ctx, "db" | "media" | "config">, caller
         input.kind, status, content, JSON.stringify(input.payload),
         input.valid_from ?? null, input.valid_to ?? null, input.source_type, trust,
         audienceId, input.subject_ids, JSON.stringify(sourceRefs), label, input.confidence ?? null,
-        status === "candidate" ? supersedes : null, derivedFrom, input.skill?.name ?? null, placed.mindId,
+        status === "proposed" ? supersedes : null, derivedFrom, input.skill?.name ?? null, placed.mindId,
       ],
     );
     const traces: { id: string; modality: string; fidelity: string; origin: string; content_hash: string; media?: MediaInfo; consent_ref?: string }[] = [];
@@ -202,7 +202,7 @@ export async function remember(ctx: Pick<Ctx, "db" | "media" | "config">, caller
         cues: cues.size,
       },
     });
-    // After the remember event, so the new memory's own ledger starts with it. A candidate replaces nothing until its owner promotes it.
+    // After the remember event, so the new memory's own ledger starts with it. A proposed memory replaces nothing until its owner approves it.
     if (supersedes && status === "active") await supersede(q, caller.tenantId, caller.actorId, supersedes, m!.id);
     if (input.skill && status === "active") await retireSkillsNamed(q, caller.tenantId, caller.actorId, m!.id);
     return { id: m!.id, status, kind: input.kind, classification: label, audience_id: audienceId, recorded_at: m!.recorded_at, trace_ids: traces.map((t) => t.id) };

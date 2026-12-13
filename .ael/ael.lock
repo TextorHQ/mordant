@@ -90,6 +90,9 @@
         },
         "src/db/migrations/0024_local_owner.sql": {
           "content_hash": "eb715eddbfdf383d8cfc69ae5ab7f6a4617ede4ea516719be98c68d62197595e"
+        },
+        "src/db/migrations/0025_vocabulary.sql": {
+          "content_hash": "6bc1dfe9dbcc83608d277fc351d99ec848475d2a375c4f7374d5893435150aa0"
         }
       }
     },
@@ -104,7 +107,7 @@
     "invariant.recall_filters_inside_the_query": {
       "verifier_files": {
         "evals/leak/model.ts": {
-          "content_hash": "154b4e031574a5930924109c8bc258b4a9dc313947a42fad5559444bead6678c"
+          "content_hash": "93bd6f8d2f67342992c11e38a704ab93c280800591b0baf95a832c815e901060"
         }
       },
       "verifier_symbols": {
@@ -138,7 +141,7 @@
       "labels": {
         "loopback-host-check": {
           "scope_hashes": [
-            "6b7f5a613a99c49f0519cd54b93f2e1c07905330335a56397c6bc7a04ff2b3d9"
+            "9c1ac51ec27be3c4432c91acfccbc632b56d0632ce9d103ffd65534b0f22f80b"
           ]
         }
       }
@@ -200,12 +203,12 @@
       "labels": {
         "person-view-policy": {
           "scope_hashes": [
-            "3ba0885565621fe8da7aea3ce52681176dfb9f5f04fa5df34375e1cd26090a3c"
+            "819ed58284ed64c452ef8e9a117ab74e4d04fb0303029ae3651761195b7b7366"
           ]
         },
         "recall-policy": {
           "scope_hashes": [
-            "849b7fa892fc51322ecbd5c751853a97f24350cf9a757eabd6680214756defc9"
+            "03bfdb76b01fcf9d30efabc476556a58459e905735673dbee9df98036a8bf2bc"
           ]
         }
       }
@@ -216,9 +219,9 @@
           "file": "src/encode/remember.ts",
           "signature_hash": "b7929281623fa566cab781ed82e749567c41506ed198c4518985110f7c9fa2d9"
         },
-        "src::revise::approve::promote": {
+        "src::revise::approve::approve": {
           "file": "src/revise/approve.ts",
-          "signature_hash": "aaf4b12a6452bbe1401b634529f4850f075fa7f09881959724dfd2ce4982fbf2"
+          "signature_hash": "ee76acfa64eac1368dccafc38c8a1b2e339f3dd844409b65c1b756000f7eb3d7"
         },
         "src::revise::forget::forget": {
           "file": "src/revise/forget.ts",

@@ -155,8 +155,8 @@ function build(seed: number, sharedMinds: boolean): Scenario {
     if (roll < 8) return { op: "holders", role: r.pick(roleIds), holders: r.subset(everyone, 0.5) };
     const withStatus = (s: string) => model.memories.flatMap((m, i) => (m.status === s ? [i] : []));
     if (roll < 11) {
-      const candidates = withStatus("candidate");
-      return candidates.length ? { op: "promote", memory: r.pick(candidates) } : null;
+      const proposed = withStatus("proposed");
+      return proposed.length ? { op: "approve", memory: r.pick(proposed) } : null;
     }
     const live = model.memories.flatMap((m, i) => (m.status !== "erased" ? [i] : []));
     return live.length ? { op: "erase", memory: r.pick(live) } : null;

@@ -7,9 +7,9 @@ import { primingRefs, renderPrimingItem, renderPrimingLayer } from "../src/prime
 import { primingKit, type PrimingKit } from "./helpers.js";
 import { exportAll } from "../src/review/audit.js";
 import { forget } from "../src/revise/forget.js";
-import { keepInMind } from "../src/review/pin.js";
+import { pin } from "../src/review/pin.js";
 import { mindView } from "../src/review/browse.js";
-import { promote } from "../src/revise/approve.js";
+import { approve } from "../src/revise/approve.js";
 
 let k: PrimingKit;
 let app: ReturnType<typeof createApp>;
@@ -27,21 +27,21 @@ const olivia = () => person(k.w.people.olivia);
 const events = async (id: string) =>
   (await k.ctx.db.query<{ op: string }>("select op from event_log where record_id = $1 order by seq", [id])).map((e) => e.op);
 const mark = async (id: string) =>
-  (await k.ctx.db.query<{ at: string | null }>("select kept_in_mind_at as at from memory_record where id = $1", [id]))[0]!.at;
+  (await k.ctx.db.query<{ at: string | null }>("select pinned_at as at from memory_record where id = $1", [id]))[0]!.at;
 const ids = (items: { id: string }[]) => items.map((i) => i.id);
 const layerOf = (b: Priming) => (b.standing.unchanged ? [] : b.standing.items);
 const all = (b: Priming) => [...layerOf(b), ...b.cued.items, ...b.recent.items];
 
-describe("keeping a fact in mind", () => {
+describe("pinning a fact", () => {
   it("is set by the owner, shows in the mind view, and is written to the ledger", async () => {
     const f = await k.say("fact", "Olivia is allergic to penicillin", k.w.ch.private);
     const kept = await k.keep(f.id);
-    expect(kept.kept_in_mind_at).not.toBeNull();
+    expect(kept.pinned_at).not.toBeNull();
     const seen = (await mindView(k.ctx, olivia(), { query: "penicillin" })).find((m) => m.id === f.id)!;
-    expect(seen.kept_in_mind_at).not.toBeNull();
+    expect(seen.pinned_at).not.toBeNull();
     await k.keep(f.id, false);
     expect(await mark(f.id)).toBeNull();
-    expect(await events(f.id)).toEqual(["remember", "keep_in_mind", "release_from_mind"]);
+    expect(await events(f.id)).toEqual(["remember", "pin", "unpin"]);
   });
 
   it("passes to the fact that replaces it, with the change in the ledger", async () => {
@@ -50,8 +50,8 @@ describe("keeping a fact in mind", () => {
     const next = await k.say("fact", "Olivia's quillmove address is 9 Oak Lane", k.w.ch.private, { supersedes: old.id });
     expect(await mark(old.id)).toBeNull();
     expect(await mark(next.id)).not.toBeNull();
-    expect(await events(old.id)).toEqual(["remember", "keep_in_mind", "supersede", "release_from_mind"]);
-    expect(await events(next.id)).toEqual(["remember", "keep_in_mind"]);
+    expect(await events(old.id)).toEqual(["remember", "pin", "supersede", "unpin"]);
+    expect(await events(next.id)).toEqual(["remember", "pin"]);
     const priming = await k.ask(k.w.ch.private, "unrelated");
     expect(layerOf(priming).map((i) => i.id)).toContain(next.id);
   });
@@ -63,9 +63,9 @@ describe("keeping a fact in mind", () => {
     const old = await k.say("fact", "Olivia's quillcand sport is golf", k.w.ch.private);
     await k.keep(old.id);
     const cand = await k.say("fact", "A page says Olivia's quillcand sport is chess", k.w.ch.private, { supersedes: old.id, source_type: "web" });
-    expect(cand.status).toBe("candidate");
+    expect(cand.status).toBe("proposed");
     expect(await mark(old.id)).not.toBeNull();
-    await promote(k.ctx, k.w.olivia.tenantId, k.w.olivia.id, cand.id);
+    await approve(k.ctx, k.w.olivia.tenantId, k.w.olivia.id, cand.id);
     expect(await mark(old.id)).toBeNull();
     expect(await mark(cand.id)).not.toBeNull();
   });
@@ -74,31 +74,31 @@ describe("keeping a fact in mind", () => {
     const f = await k.say("fact", "Olivia drinks her coffee black", k.w.ch.private);
     const first = await k.keep(f.id);
     const again = await k.keep(f.id);
-    expect(again.kept_in_mind_at).toEqual(first.kept_in_mind_at);
+    expect(again.pinned_at).toEqual(first.pinned_at);
     await k.keep(f.id, false);
     await k.keep(f.id, false);
-    expect(await events(f.id)).toEqual(["remember", "keep_in_mind", "release_from_mind"]);
+    expect(await events(f.id)).toEqual(["remember", "pin", "unpin"]);
   });
 
   it("is for a fact that is active, and nothing else", async () => {
     const episode = await k.say("episode", "We talked about the trip", k.w.ch.private);
     await expect(k.keep(episode.id)).rejects.toBeInstanceOf(BadRequest);
     const candidate = await k.say("fact", "A web page said the shop closes at five", k.w.ch.private, { source_type: "web" });
-    expect(candidate.status).toBe("candidate");
+    expect(candidate.status).toBe("proposed");
     await expect(k.keep(candidate.id)).rejects.toBeInstanceOf(BadRequest);
     expect(await mark(candidate.id)).toBeNull();
   });
 
   it("answers not found for a memory the person cannot see, as for one that is missing", async () => {
     const hidden = await k.say("fact", "Olivia is planning a surprise for Alice", k.w.ch.private);
-    await expect(keepInMind(k.ctx, person(k.w.people.alice), hidden.id, true)).rejects.toBeInstanceOf(NotFound);
+    await expect(pin(k.ctx, person(k.w.people.alice), hidden.id, true)).rejects.toBeInstanceOf(NotFound);
     await expect(k.keep("00000000-0000-4000-8000-000000000000")).rejects.toBeInstanceOf(NotFound);
     expect(await mark(hidden.id)).toBeNull();
   });
 
   it("is refused to a person who can see the fact but does not own it", async () => {
     const shared = await k.say("fact", "The book club meets on Thursdays", k.w.ch.group);
-    await expect(keepInMind(k.ctx, person(k.w.people.alice), shared.id, true)).rejects.toBeInstanceOf(Forbidden);
+    await expect(pin(k.ctx, person(k.w.people.alice), shared.id, true)).rejects.toBeInstanceOf(Forbidden);
     expect(await mark(shared.id)).toBeNull();
   });
 
@@ -115,7 +115,7 @@ describe("keeping a fact in mind", () => {
       app.request(`/v1/mind/${f.id}/kept-in-mind`, { method, headers: { authorization: `Bearer ${token}` } });
     const put = await call("PUT", session);
     expect(put.status).toBe(200);
-    expect((await put.json()).kept_in_mind_at).not.toBeNull();
+    expect((await put.json()).pinned_at).not.toBeNull();
     expect((await call("DELETE", k.w.grant.token)).status).toBe(401);
     expect(await mark(f.id)).not.toBeNull();
     expect((await call("DELETE", session)).status).toBe(200);
@@ -126,8 +126,8 @@ describe("keeping a fact in mind", () => {
   it("is part of an export", async () => {
     const f = await k.say("fact", "Olivia's dentist is Dr Rao", k.w.ch.private);
     await k.keep(f.id);
-    const out = (await exportAll(k.ctx, k.w.olivia.tenantId)) as { id: string; kept_in_mind_at: string | null }[];
-    expect(out.find((m) => m.id === f.id)!.kept_in_mind_at).not.toBeNull();
+    const out = (await exportAll(k.ctx, k.w.olivia.tenantId)) as { id: string; pinned_at: string | null }[];
+    expect(out.find((m) => m.id === f.id)!.pinned_at).not.toBeNull();
   });
 });
 
@@ -205,13 +205,13 @@ describe("the standing layer", () => {
   }));
 
   const changes: [string, (b: PrimingKit) => Promise<void>][] = [
-    ["a trait is promoted", async (b) => { await b.adopt("trait", "I check before I send.", b.w.ch.private); }],
+    ["a trait is approved", async (b) => { await b.adopt("trait", "I check before I send.", b.w.ch.private); }],
     ["a skill is forgotten", async (b) => {
       const [skill] = await b.ctx.db.query<{ id: string }>("select id from memory_record where kind = 'skill' and status = 'active'");
       await forget(b.ctx, b.agent, { id: skill!.id, channel_id: b.w.ch.private });
     }],
     ["a fact is let go", async (b) => {
-      const [fact] = await b.ctx.db.query<{ id: string }>("select id from memory_record where kept_in_mind_at is not null");
+      const [fact] = await b.ctx.db.query<{ id: string }>("select id from memory_record where pinned_at is not null");
       await b.keep(fact!.id, false);
     }],
   ];

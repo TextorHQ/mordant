@@ -220,8 +220,8 @@ ael.Operation(ref.component("memories"), "recall") {
 }
 
 ael.Operation(ref.component("memories"), "write") {
-    title = "Remember, promote and forget"
-    statement = "Every change to a memory: remember, supersede, promote and forget (which erases every form and cascades to derived memories)."
+    title = "Remember, approve and forget"
+    statement = "Every change to a memory: remember, supersede, approve and forget (which erases every form and cascades to derived memories)."
     calls = [ref.component("ledger").operation("append_event")]
     reads = [ref.component("memories").state("memory_record"), ref.component("accounts").state("channel_members")]
     writes = [ref.component("memories").state("memory_record")]
@@ -245,7 +245,7 @@ ael.Invariant("recall_filters_inside_the_query") {
     category = "security"
     title = "Recall filters inside the query"
     statement = "The recall policy is the SQL in admitted(): mind, audience, live sources, grant and state are checked inside one query. Code never fetches memories and then drops the forbidden ones."
-    description = "Any edit to admitted() changes the locked recall-policy label and needs `ael lock`. CONTRIBUTING.md also asks that a change to recall, self, remember, promote or forget update evals/leak/model.ts in the same pull request; AEL locks that file but cannot require the two to change together."
+    description = "Any edit to admitted() changes the locked recall-policy label and needs `ael lock`. CONTRIBUTING.md also asks that a change to recall, self, remember, approve or forget update evals/leak/model.ts in the same pull request; AEL locks that file but cannot require the two to change together."
     scope = [ref.component("memories")]
 }
 
@@ -386,7 +386,7 @@ impl.Bind(ref.component("memories").operation("write")) {
     code = [
         impl.symbol("remember", file="src/encode/remember.ts")
         impl.symbol("supersede", file="src/revise/supersede.ts")
-        impl.symbol("promote", file="src/revise/approve.ts")
+        impl.symbol("approve", file="src/revise/approve.ts")
         impl.symbol("forget", file="src/revise/forget.ts")
     ]
 }
@@ -447,5 +447,6 @@ impl.Bind(ref.invariant("migrations_append_only")) {
         impl.file("src/db/migrations/0022_drop_hosted.sql")
         impl.file("src/db/migrations/0023_drop_unread_memory_columns.sql")
         impl.file("src/db/migrations/0024_local_owner.sql")
+        impl.file("src/db/migrations/0025_vocabulary.sql")
     ]
 }

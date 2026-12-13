@@ -4,9 +4,9 @@ import type { Person } from "../../src/services/accounts.js";
 import { publishFiles } from "../../src/minds/publish.js";
 import { mindKeys, type ItemLook, type Primed, type Change, type MemorySystem, type PersonLook, type Recalled, type View, type World } from "./model.js";
 import { deleteAsOwner } from "../../src/revise/forget.js";
-import { keepInMind } from "../../src/review/pin.js";
+import { pin } from "../../src/review/pin.js";
 import { mindItem, mindMedia, mindSummary } from "../../src/review/browse.js";
-import { promote } from "../../src/revise/approve.js";
+import { approve } from "../../src/revise/approve.js";
 import { share } from "../../src/review/share.js";
 import { mindView } from "../../src/review/browse.js";
 import { media, self } from "../../src/recall/recall.js";
@@ -124,7 +124,7 @@ export class MordantSystem implements MemorySystem {
         this.owners.push(this.callers[step.grant]!.personId);
         // Every second fact is kept in mind, set directly and whoever wrote it or whatever its state: the rule must not depend on it.
         if (step.kind === "fact" && this.facts++ % 2 === 1) {
-          await this.ctx.db.query("update memory_record set kept_in_mind_at = now() where id = $1", [m.id]);
+          await this.ctx.db.query("update memory_record set pinned_at = now() where id = $1", [m.id]);
         }
         return;
       }
@@ -134,8 +134,8 @@ export class MordantSystem implements MemorySystem {
         return accounts.setRoleHolders(this.owner, this.roles[step.role]!, ids(step.holders));
       case "access":
         return accounts.setResourceAccess(this.owner, { resourceServer: "drive", resourceId: `resource-${step.resource}`, principalIds: ids(step.readers) });
-      case "promote":
-        return promote(this.ctx, this.owner.tenantId, this.owner.id, this.memories[step.memory]!);
+      case "approve":
+        return approve(this.ctx, this.owner.tenantId, this.owner.id, this.memories[step.memory]!);
       case "share":
         await share(this.ctx, { id: this.owners[step.memory]!, tenantId: this.owner.tenantId }, this.memories[step.memory]!, this.agents[step.grant]!, step.on);
         return;
@@ -252,7 +252,7 @@ export class MordantSystem implements MemorySystem {
       if (await attempt(() => mindMedia(this.ctx, viewer, this.memories[i]!, this.files[i]!))) media.push(i);
     }
     const released: number[] = [];
-    for (const i of unkept) if (await attempt(() => keepInMind(this.ctx, viewer, this.memories[i]!, false))) released.push(i);
+    for (const i of unkept) if (await attempt(() => pin(this.ctx, viewer, this.memories[i]!, false))) released.push(i);
     const published: number[][] = [];
     for (const mind of this.minds) {
       const got = await attempt(() => publishFiles(this.ctx.db, asPerson, mind, { have: [] }));

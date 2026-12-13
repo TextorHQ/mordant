@@ -131,7 +131,7 @@ abstain when rel_i < τ_rel                                             (τ_rel 
 ```
 replay priority  p_i = σ_i · (1 − R_i) + surprise_i            (highest first; unconsolidated episodes only)
 derived record   S0 = max over sources of S, times (1 + 0.5 · ln n_sources);  σ = max σ of sources
-fast promotion   candidate → active without review when it fits an active schema and its source trust is t2 or better
+fast promotion   proposed → active without review when it fits an active schema and its source trust is t2 or better
 conflict         new episode contradicts schema → contested + M5, never merged
 ```
 
@@ -255,7 +255,7 @@ Preservation is decided by rule, not by weight. A weight floor is a number an at
 
 | Preserved | Rule | Source of the rule |
 | --- | --- | --- |
-| Facts a person keeps in mind | `kept_in_mind_at is not null` | Built (`0014_kept_in_mind.sql`) |
+| Facts a person keeps in mind | `pinned_at is not null` | Built (`0014_kept_in_mind.sql`) |
 | Trait and narrative, and adaptation while the relationship lasts | By kind | Schema v1, "Fades? Never" |
 | Open intents | `kind = 'intent' and status = 'active'` | Built: an overdue promise stays |
 | Supersession notes ("was X, now Y, because Z") | By role | Owen's research, option 1: "The link never fades" |

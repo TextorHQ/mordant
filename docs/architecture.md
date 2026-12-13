@@ -25,7 +25,7 @@ Mordant is one Node.js service on an embedded Postgres (PGlite). It runs on your
 1. **Audience.** Every viewer (a person who will read the answer in the channel) is covered by the memory's audience, or the audience is public. An audience covers a person if it holds them, or holds a role they hold now. A shared mind's `tenant` audience covers every active person of the account.
 2. **Sources.** For every `source_ref`, every viewer has a `resource_access` row for that resource, checked at query time.
 3. **Grant.** The memory's kind is in the grant's `kinds`, and its classification is at or below `max_classification`.
-4. **State.** The memory is `active` (not a candidate, archived or tombstoned) and still valid. An `intent` is the exception: its `valid_to` is its due date, and an active one stays recalled after that date until it is replaced or forgotten.
+4. **State.** The memory is `active` (not proposed, superseded or erased) and still valid. An `intent` is the exception: its `valid_to` is its due date, and an active one stays recalled after that date until it is replaced or forgotten.
 
 Viewers come from channel membership on the server: the channel's people, and everyone who holds one of its roles now. Nothing in the request body or the memory content can change them. A channel the caller isn't in, a channel kind the grant doesn't cover, a memory that doesn't exist and a memory that's forbidden all return the same "not found".
 
@@ -38,15 +38,15 @@ A mind is a body of memories that is never merged with another. Each agent has i
 - `"all"` reads every mind, shared minds included. It is the default, so every grant made before minds, and a person's own session, reads as before. The audience rule still keeps a shared mind's memories to its readers.
 - A list reads the agent's own mind, always and whole, and the minds it names. An entry is `{ mind, kinds? }`. `mind` is an agent id or a shared mind id of the same account, or `"person"`: the grant's person's own mind. What other people wrote directly is read only under `"all"`. `kinds` reads only those kinds from that mind. `[]` is the agent's own mind alone.
 
-The rule is one more clause in `admitted()`. It only narrows: a memory passes when the list is `"all"`, when it is in the calling agent's own mind, when the list names its mind (and its kind), when a `mind_share` row shares it with the calling agent, or when it is a fact its owner keeps in mind and the owner reads the channel. Every reading goes through it: recall, the priming's three layers and associations, `self`, `skills` and `skill`, consolidation, replay and files. So do the checks before a write that names other memories (`supersedes`, `derived_from`, `associated_with`) and `forget`, so an agent cannot change what it cannot read. `self` and the priming's recent episodes still read only the calling agent's own, as before.
+The rule is one more clause in `admitted()`. It only narrows: a memory passes when the list is `"all"`, when it is in the calling agent's own mind, when the list names its mind (and its kind), when a `memory_share` row shares it with the calling agent, or when it is a fact its owner keeps in mind and the owner reads the channel. Every reading goes through it: recall, the priming's three layers and associations, `self`, `skills` and `skill`, consolidation, replay and files. So do the checks before a write that names other memories (`supersedes`, `derived_from`, `associated_with`) and `forget`, so an agent cannot change what it cannot read. `self` and the priming's recent episodes still read only the calling agent's own, as before.
 
 Sharing is the owner's act, and each share is in the ledger:
 
 | Share | How | Ledger |
 | --- | --- | --- |
 | A whole mind, or kinds of it | `PUT /v1/grants/:id/minds`. An owner or admin. The token stays. | `grant_minds_set` |
-| One memory | `PUT` and `DELETE /v1/mind/:id/shares/:agent`. Only the memory's owner, and only while they can see it, to share. Taking back needs only that they own it. Doing either twice changes nothing. | `mind_share`, `mind_unshare` |
-| One fact, for every agent | Keep it in mind. | `keep_in_mind` |
+| One memory | `PUT` and `DELETE /v1/mind/:id/shares/:agent`. Only the memory's owner, and only while they can see it, to share. Taking back needs only that they own it. Doing either twice changes nothing. | `share`, `unshare` |
+| One fact, for every agent | Pin it. | `pin` |
 
 A share widens which minds an agent reads, and nothing else. The audience, source and grant checks still apply. `GET /v1/mind/:id` lists `shared_with`.
 
@@ -71,9 +71,9 @@ A role is a principal of kind `role`. A `group` or `org` channel can name one as
 - **A role is never a viewer.** Viewers are people. A role stands in for its holders and nothing else, so it cannot be a grant's person, a login, a holder of another role or a reader of a source. Roles do not nest.
 - **A holder may supersede.** The owner of a memory, or anyone who now holds a role in its audience, may supersede it, so a successor can correct what the last holder wrote. Forgetting stays with the owner.
 
-Recall is for agents: it returns only current memories, in one channel. The mind view is for people. `GET /v1/mind` lists every memory the signed-in person may see for themselves, in any state: active, candidate, faded, or superseded. `GET /v1/mind/:id` returns one memory with its whole story: the versions before and after it, what it was built from, what was built from it, and every ledger event that touched it.
+Recall is for agents: it returns only current memories, in one channel. The mind view is for people. `GET /v1/mind` lists every memory the signed-in person may see for themselves, in any state: active, proposed, faded, or superseded. `GET /v1/mind/:id` returns one memory with its whole story: the versions before and after it, what it was built from, what was built from it, and every ledger event that touched it.
 
-Nothing is hidden from the person a memory belongs to. A memory that was replaced is still there, marked `archived`, with a link to what replaced it. This is why correcting a memory supersedes it and does not delete it.
+Nothing is hidden from the person a memory belongs to. A memory that was replaced is still there, marked `superseded`, with a link to what replaced it. This is why correcting a memory supersedes it and does not delete it.
 
 The mind view applies the recall rule with one viewer: the memory's audience covers the person, and they can still read every source. `mind()` and `mindItem()` read through `admitted()` with an owner reader (`src/access/admitted.ts`), the same policy agents recall through. It takes a person's session, never an agent token. `test/mind.test.ts` covers it.
 
@@ -194,7 +194,7 @@ People index an event by where and when it happened, what was going on, why and 
 
 Three kinds hold who an agent is: `trait`, `adaptation` and `narrative` (McAdams' three levels of personality; Conway's self-memory system). They are ordinary memory records, so the recall check, the ledger and the mind view cover them with no special case. Four things differ:
 
-- Only an agent writes them, and always as a `candidate`. A person promotes them. This is the "gated proposal" of the schema.
+- Only an agent writes them, and always as `proposed`. A person approves them. This is the "gated proposal" of the schema.
 - Untrusted sources are refused outright, so injected text can't become a trait.
 - `self()` reads them through `admitted()` with one more filter, the calling agent. `recall` leaves them out.
 - Promoting a narrative supersedes the agent's earlier narrative for that audience.
@@ -203,7 +203,7 @@ Three kinds hold who an agent is: `trait`, `adaptation` and `narrative` (McAdams
 
 A `skill` is procedural memory, kept as an Agent Skills file. It is an ordinary memory record: `content` is the file's description, `skill_name` is its name, and its one trace is the `SKILL.md` that the server writes from the name, the description and the instructions. So the recall check, the ledger, forgetting and the mind view cover it with no special case. What differs:
 
-- A skill an agent writes is a `candidate` until a person promotes it, and is refused when it comes from an untrusted source. A skill is text the agent will obey, so this is the guard against a skill built from injected text.
+- A skill an agent writes is `proposed` until a person approves it, and is refused when it comes from an untrusted source. A skill is text the agent will obey, so this is the guard against a skill built from injected text.
 - `skills()` and `skill()` read through `admitted()`. A skill is in the mind of whoever wrote it, so an agent reads its own skills and those of the minds its grant reads. Under `"all"`, a skill goes with the person from one agent to the next, as before.
 - A newly active skill supersedes the same owner's active skill of that name in that audience. Where two audiences hold skills of one name, the newest one visible stands.
 - MCP serves skills as tools, as `skill://` resources and by the Skills extension (`src/http/mcp.ts`). Each entry carries the SHA-256 and size of the file.
@@ -235,7 +235,7 @@ See `src/db/migrations/`. Key tables:
 | `audience`, `audience_member` | Frozen sets of people and roles, one per distinct group, shared by memories. |
 | `resource_access` | Built-in relationship store for source permissions. |
 | `agent_grant` | One agent acting for one person, with `authorization_details`, which says whose minds it reads. Token stored as a SHA-256 hash. |
-| `mind_share` | One memory its owner shared with one agent. |
+| `memory_share` | One memory its owner shared with one agent. |
 | `shared_mind` | A project's or the organization's mind, the role that reads it, and its audience. |
 | `memory_record` | The memory envelope: kind, status, content, time validity, provenance, trust, audience, sources, classification, lineage, the shared mind it is in if any, and whether a person keeps a fact in mind. |
 | `memory_trace` | The other forms a memory is kept in: exact words, a later gist, or a pointer to where the thing is. |

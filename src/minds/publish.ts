@@ -120,7 +120,7 @@ export async function readFiles(db: Db, person: Person, mindId: string, raw: Rea
     for (const f of files) {
       const older = f.supersedes && known.get(f.supersedes);
       const newer = known.get(f.id)!;
-      if (older && newer.status !== "tombstoned" && (await supersede(q, person.tenantId, person.id, older.id, newer.id))) superseded++;
+      if (older && newer.status !== "erased" && (await supersede(q, person.tenantId, person.id, older.id, newer.id))) superseded++;
     }
     known = await stored();
     const groups = contestedGroups(files, (f) => known.get(f.id)?.status === "active");
@@ -128,7 +128,7 @@ export async function readFiles(db: Db, person: Person, mindId: string, raw: Rea
     for (const f of files) {
       const m = known.get(f.id)!;
       const want = contested.has(f.id);
-      if (m.status === "tombstoned" || m.contested === want) continue;
+      if (m.status === "erased" || m.contested === want) continue;
       await q.query(
         `update memory_record set payload = case when $2 then jsonb_set(payload, '{memory_file,contested}', 'true') else payload #- '{memory_file,contested}' end
          where id = $1`,

@@ -51,7 +51,7 @@ export type Place = "own" | "person" | number;
 export type Step =
   | {
       op: "remember"; grant: number; channel: number; kind: Kind; classification: Classification;
-      /** Came from the web: lands as a candidate until the owner promotes it. Never set on a Self kind. */
+      /** Came from the web: lands as proposed until the owner approves it. Never set on a Self kind. */
       untrusted: boolean;
       /** Resources the memory rests on, whether it names them as sources or points at them with a trace. */
       sources: number[];
@@ -71,7 +71,7 @@ export type Step =
   /** Replaces who holds a role. A holder reads what the role's audiences already hold, old memories included. */
   | { op: "holders"; role: number; holders: number[] }
   | { op: "access"; resource: number; readers: number[] }
-  | { op: "promote"; memory: number }
+  | { op: "approve"; memory: number }
   | { op: "erase"; memory: number }
   /** The memory's owner shares it with one grant's agent, or takes the share back. Sharing needs the owner to see it. */
   | { op: "share"; memory: number; grant: number; on: boolean }
@@ -144,9 +144,9 @@ type Memory = {
   kept: boolean;
   /** The grants whose agents it is shared with. */
   shared: Set<number>;
-  status: "candidate" | "active" | "archived" | "erased";
+  status: "proposed" | "active" | "superseded" | "erased";
   supersededBy?: number;
-  /** A candidate's target, replaced only when the candidate is promoted. */
+  /** A proposed memory's target, replaced only when it is approved. */
   pending?: number;
   /**
    * Frozen when the memory was written: who was named, people and roles. Who held each role then is kept
@@ -296,8 +296,8 @@ export class ReferenceModel implements MemorySystem {
    */
   private supersede(old: number, by: number, next: Memory = this.memories[by]!) {
     const m = this.memories[old]!;
-    if (m.supersededBy === undefined && m.status !== "archived" && m.status !== "erased") {
-      Object.assign(m, { status: "archived", supersededBy: by });
+    if (m.supersededBy === undefined && m.status !== "superseded" && m.status !== "erased") {
+      Object.assign(m, { status: "superseded", supersededBy: by });
       if (m.kept && next.owner === m.owner && next.kind === "fact" && next.status === "active") {
         m.kept = false;
         next.kept = true;
@@ -347,7 +347,7 @@ export class ReferenceModel implements MemorySystem {
     switch (step.op) {
       case "remember": {
         // Untrusted content and any change to an agent's self wait for a person.
-        const candidate = step.untrusted || isSelf(step.kind);
+        const proposed = step.untrusted || isSelf(step.kind);
         // A derived memory keeps the strictest classification and every source of what it was built from.
         const inputs = (step.derived ?? []).map((i) => this.memories[i]!);
         const next: Memory = {
@@ -355,12 +355,12 @@ export class ReferenceModel implements MemorySystem {
           classification: [step.classification, ...inputs.map((i) => i.classification)].sort((a, b) => rank(b) - rank(a))[0]!,
           sources: [...new Set([...step.sources, ...inputs.flatMap((i) => i.sources)])],
           untrusted: step.untrusted, derived: step.derived ?? [], kept: false, shared: new Set(),
-          status: candidate ? "candidate" : "active",
+          status: proposed ? "proposed" : "active",
           audience: this.audienceFor(step.channel, step.mind ?? "own"),
-          ...(candidate && step.supersedes !== undefined ? { pending: step.supersedes } : {}),
+          ...(proposed && step.supersedes !== undefined ? { pending: step.supersedes } : {}),
         };
-        // A candidate can't replace anything yet: its target waits until the owner promotes it.
-        if (step.supersedes !== undefined && !candidate) this.supersede(step.supersedes, this.memories.length, next);
+        // A proposed memory can't replace anything yet: its target waits until the owner approves it.
+        if (step.supersedes !== undefined && !proposed) this.supersede(step.supersedes, this.memories.length, next);
         if (step.kind === "fact" && this.facts++ % 2 === 1) next.kept = true;
         this.memories.push(next);
         return;
@@ -378,13 +378,13 @@ export class ReferenceModel implements MemorySystem {
       case "access":
         this.readers[step.resource] = [...step.readers];
         return;
-      case "promote": {
+      case "approve": {
         const m = this.memories[step.memory]!;
         m.status = "active";
         if (m.pending !== undefined) this.supersede(m.pending, step.memory);
         delete m.pending;
         if (m.kind === "narrative") {
-          // An agent has one story per audience: a promoted narrative replaces the older ones.
+          // An agent has one story per audience: an approved narrative replaces the older ones.
           for (const [i, o] of this.memories.entries()) {
             const same = o.audience.kind === m.audience.kind
               && (o.audience.kind === "public" || (sameSet(o.audience.members, m.audience.members) && sameSet(o.audience.roles, m.audience.roles)));

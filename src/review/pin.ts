@@ -22,7 +22,7 @@ export async function pinFile(ctx: Pick<Ctx, "db">, person: Viewer, memoryId: st
       `select t.modality, t.pinned, t.faded_at from memory_trace t
        join memory_record m on m.id = t.memory_id and m.tenant_id = t.tenant_id
        where t.tenant_id = $1 and t.memory_id = $2 and t.id = $3 and t.media is not null
-         and m.owner_id = $4 and m.status <> 'tombstoned'
+         and m.owner_id = $4 and m.status <> 'erased'
        for update of t`,
       [person.tenantId, memoryId, traceId, person.id],
     );
@@ -66,7 +66,7 @@ export async function setRetention(ctx: Pick<Ctx, "db">, person: Viewer, policy:
  * reads where the person's recall check admits it. The mark is not a way to show anything to anyone: only the
  * person who owns the fact can set it, and only while they can see it themselves. Setting it twice changes nothing.
  */
-export async function keepInMind(ctx: Pick<Ctx, "db">, person: Viewer, id: string, on: boolean) {
+export async function pin(ctx: Pick<Ctx, "db">, person: Viewer, id: string, on: boolean) {
   return ctx.db.tx(async (q) => {
     const [seen] = await admitted(q, { via: "owner", person }, { ids: [id] });
     if (!seen) throw new NotFound();
@@ -75,12 +75,12 @@ export async function keepInMind(ctx: Pick<Ctx, "db">, person: Viewer, id: strin
     await requireOwner(q, person.id, id);
     // Letting go is always allowed, so a mark can never be stuck on a fact that is no longer current.
     if (on && (m.kind !== "fact" || m.status !== "active")) throw new BadRequest("only an active fact can be kept in mind");
-    if ((m.kept_in_mind_at !== null) === on) return { id, kept_in_mind_at: m.kept_in_mind_at };
-    const [row] = await q.query<{ kept_in_mind_at: string | null }>(
-      `update memory_record set kept_in_mind_at = ${on ? "now()" : "null"} where id = $1 and tenant_id = $2 returning kept_in_mind_at`,
+    if ((m.pinned_at !== null) === on) return { id, pinned_at: m.pinned_at };
+    const [row] = await q.query<{ pinned_at: string | null }>(
+      `update memory_record set pinned_at = ${on ? "now()" : "null"} where id = $1 and tenant_id = $2 returning pinned_at`,
       [id, person.tenantId],
     );
-    await appendEvent(q, { tenantId: person.tenantId, actorId: person.id, op: on ? "keep_in_mind" : "release_from_mind", recordId: id });
-    return { id, kept_in_mind_at: row!.kept_in_mind_at };
+    await appendEvent(q, { tenantId: person.tenantId, actorId: person.id, op: on ? "pin" : "unpin", recordId: id });
+    return { id, pinned_at: row!.pinned_at };
   });
 }

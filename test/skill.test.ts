@@ -7,7 +7,7 @@ import { testContext, world } from "./helpers.js";
 import { decisions } from "../src/review/audit.js";
 import { forget } from "../src/revise/forget.js";
 import { mindItem } from "../src/review/browse.js";
-import { promote } from "../src/revise/approve.js";
+import { approve as approveMemory } from "../src/revise/approve.js";
 import { recall, skill, skills } from "../src/recall/recall.js";
 import { remember } from "../src/encode/remember.js";
 
@@ -29,7 +29,7 @@ beforeAll(async () => {
 });
 afterAll(() => ctx.db.close());
 
-const approve = (id: string) => promote(ctx, w.olivia.tenantId, w.olivia.id, id);
+const approve = (id: string) => approveMemory(ctx, w.olivia.tenantId, w.olivia.id, id);
 const names = async (caller: Caller, channel: string) => (await skills(ctx, caller, { channel_id: channel })).skills.map((s) => s.name);
 const propose = (name: string, instructions: string, over: Record<string, unknown> = {}) =>
   remember(ctx, w.caller, {
@@ -52,7 +52,7 @@ function parse(file: string) {
 describe("a skill", () => {
   it("counts only once a person approves what the agent wrote", async () => {
     const s = await propose("weekly-report", "1. Recall the week's intents.\n2. Write three lines.");
-    expect(s.status).toBe("candidate");
+    expect(s.status).toBe("proposed");
     expect(await names(w.caller, w.ch.private)).toEqual([]);
     await expect(skill(ctx, w.caller, { name: "weekly-report" })).rejects.toThrow(NotFound);
     await approve(s.id);
@@ -92,7 +92,7 @@ describe("a skill", () => {
     expect((await skill(ctx, w.caller, { name: "standup" })).id).toBe(second.id);
     expect((await names(w.caller, w.ch.private)).filter((n) => n === "standup")).toHaveLength(1);
     const story = await mindItem(ctx, { id: w.olivia.id, tenantId: w.olivia.tenantId }, first.id);
-    expect(story.memory).toMatchObject({ status: "archived", superseded_by: second.id, skill_name: "standup" });
+    expect(story.memory).toMatchObject({ status: "superseded", superseded_by: second.id, skill_name: "standup" });
   });
 
   it("is never built by an agent from untrusted sources", async () => {

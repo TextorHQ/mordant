@@ -12,7 +12,7 @@ import { appendEvent } from "../services/ledger.js";
  */
 export async function share(ctx: Pick<Ctx, "db">, person: Viewer, id: string, agentId: string, on: boolean) {
   return ctx.db.tx(async (q) => {
-    const [m] = await q.query<{ owner_id: string }>("select owner_id from memory_record where tenant_id = $1 and id = $2 and status <> 'tombstoned'", [person.tenantId, id]);
+    const [m] = await q.query<{ owner_id: string }>("select owner_id from memory_record where tenant_id = $1 and id = $2 and status <> 'erased'", [person.tenantId, id]);
     const seen = on ? (await admitted(q, { via: "owner", person }, { ids: [id] })).length > 0 : true;
     // Someone else's memory, one the owner can no longer see, and one that does not exist all look the same.
     if (!m || m.owner_id !== person.id || !seen) throw new NotFound();
@@ -20,12 +20,12 @@ export async function share(ctx: Pick<Ctx, "db">, person: Viewer, id: string, ag
     if (!agent) throw new NotFound();
     const changed = on
       ? await q.query<{ shared_at: string }>(
-        `insert into mind_share (tenant_id, memory_id, agent_id, shared_by) values ($1, $2, $3, $4)
+        `insert into memory_share (tenant_id, memory_id, agent_id, shared_by) values ($1, $2, $3, $4)
          on conflict (memory_id, agent_id) do nothing returning shared_at`,
         [person.tenantId, id, agentId, person.id])
-      : await q.query("delete from mind_share where tenant_id = $1 and memory_id = $2 and agent_id = $3 returning agent_id", [person.tenantId, id, agentId]);
+      : await q.query("delete from memory_share where tenant_id = $1 and memory_id = $2 and agent_id = $3 returning agent_id", [person.tenantId, id, agentId]);
     if (changed.length) {
-      await appendEvent(q, { tenantId: person.tenantId, actorId: person.id, op: on ? "mind_share" : "mind_unshare", recordId: id, detail: { agent_id: agentId } });
+      await appendEvent(q, { tenantId: person.tenantId, actorId: person.id, op: on ? "share" : "unshare", recordId: id, detail: { agent_id: agentId } });
     }
     return { memory_id: id, agent_id: agentId, shared: on };
   });

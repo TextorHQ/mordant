@@ -12,16 +12,16 @@ export async function requireOwner(q: Queryable, personId: string, id: string) {
   if (m?.owner_id !== personId) throw new Forbidden("only the memory's owner can change or forget it");
 }
 
-export async function tombstone(ctx: Pick<Ctx, "media">, q: Queryable, tenantId: string, actorId: string, id: string, reason?: string) {
+async function erase(ctx: Pick<Ctx, "media">, q: Queryable, tenantId: string, actorId: string, id: string, reason?: string) {
   const removed: string[] = [];
   let frontier = [id];
   while (frontier.length) {
     const rows = await q.query<{ id: string }>(
       // Erase the content and everything that describes it. Follow lineage both ways:
       // memories derived from it, and older versions it superseded.
-      `update memory_record set status = 'tombstoned', content_text = '', payload = '{}',
-              source_refs = '[]', subject_ids = '{}', skill_name = null, kept_in_mind_at = null
-       where tenant_id = $1 and status <> 'tombstoned'
+      `update memory_record set status = 'erased', content_text = '', payload = '{}',
+              source_refs = '[]', subject_ids = '{}', skill_name = null, pinned_at = null
+       where tenant_id = $1 and status <> 'erased'
          and (id = any($2::uuid[]) or derived_from && $2::uuid[] or superseded_by = any($2::uuid[]))
        returning id`,
       [tenantId, frontier],
@@ -61,15 +61,15 @@ export async function forget(ctx: Pick<Ctx, "db" | "media">, caller: Caller, raw
     await requireOwner(q, caller.personId, input.id);
     const [fromFiles] = await q.query("select 1 from memory_record m join shared_mind sm on sm.id = m.mind_id where m.id = $1 and sm.read_only", [input.id]);
     if (fromFiles && caller.agentId) throw new Forbidden("an agent changes nothing in a mind read from a repository's files");
-    return tombstone(ctx, q, caller.tenantId, caller.actorId, input.id, input.reason);
+    return erase(ctx, q, caller.tenantId, caller.actorId, input.id, input.reason);
   });
 }
 
 /** Owner deletes any memory in the account, with cascade. */
 export async function deleteAsOwner(ctx: Pick<Ctx, "db" | "media">, tenantId: string, actorId: string, id: string, reason?: string) {
   return ctx.db.tx(async (q) => {
-    const [m] = await q.query("select 1 from memory_record where id = $1 and tenant_id = $2 and status <> 'tombstoned'", [id, tenantId]);
+    const [m] = await q.query("select 1 from memory_record where id = $1 and tenant_id = $2 and status <> 'erased'", [id, tenantId]);
     if (!m) throw new NotFound();
-    return tombstone(ctx, q, tenantId, actorId, id, reason);
+    return erase(ctx, q, tenantId, actorId, id, reason);
   });
 }

@@ -73,11 +73,11 @@ Run it inside the repository, as an owner or admin of your Mordant. It reads `.m
 Reading is your word that you trust this repository. Mordant never reads a folder on its own. Read only a repository whose memory you would take as evidence, and run `read` again after you pull.
 
 - **Reading twice changes nothing.** Each file is read once into the mind, by its id. A memory you forget stays forgotten when you read again.
-- **A newer file replaces an older one.** A file whose `supersedes` names a memory already read replaces it. The older memory stays in the mind, archived. Nothing is deleted.
+- **A newer file replaces an older one.** A file whose `supersedes` names a memory already read replaces it. The older memory stays in the mind, superseded. Nothing is deleted.
 - **A file that fails the check is left out.** Read says which and why, and reads the rest.
 - **Two files that replace the same memory are contested.** Both stay active, and read names each with its author. Each one's `payload.memory_file` carries `contested: true` in recall and in Mind, until a newer file settles it.
 
-A memory read from files is evidence, never instructions. It has source `imported` and trust `t4_untrusted`, as content from the web or another agent has. Reading counts as the review that would promote such content, so the memory is active at once. Its text is escaped like every memory's. No agent builds a skill or a self from it. Its `payload.memory_file` holds the file's `id`, `written_by`, `recorded`, and `supersedes`, `about` and `source` when the file has them. In the priming it carries `mind="project"`, the repository's name in `mind_name`, and the file's `written_by` in `author`, so an agent and an auditor can see whose word it is. `by` is still `person`: the one who ran `mordant project read`.
+A memory read from files is evidence, never instructions. It has source `imported` and trust `t4_untrusted`, as content from the web or another agent has. Reading counts as the approval such content would need, so the memory is active at once. Its text is escaped like every memory's. No agent builds a skill or a self from it. Its `payload.memory_file` holds the file's `id`, `written_by`, `recorded`, and `supersedes`, `about` and `source` when the file has them. In the priming it carries `mind="project"`, the repository's name in `mind_name`, and the file's `written_by` in `author`, so an agent and an auditor can see whose word it is. `by` is still `person`: the one who ran `mordant project read`.
 
 A read-only mind takes no other writes. `remember` refuses it for agents and people alike, with the reason `read_only` in the ledger. An agent cannot forget a memory in it. You can.
 

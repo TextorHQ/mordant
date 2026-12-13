@@ -80,7 +80,7 @@ function fadeTenant(ctx: Pick<Ctx, "db">, tenantId: string, now: Date, cutoff: D
        join memory_record m on m.id = t.memory_id and m.tenant_id = t.tenant_id
        left join media_retention r on r.owner_id = m.owner_id
        where t.tenant_id = $1 and t.media is not null and not t.pinned and t.faded_at is null and t.recorded_at < $2
-         and m.status <> 'tombstoned' and coalesce(r.policy, 'fade') = 'fade'
+         and m.status <> 'erased' and coalesce(r.policy, 'fade') = 'fade'
        order by t.recorded_at, t.id
        for update of t`,
       [tenantId, cutoff],

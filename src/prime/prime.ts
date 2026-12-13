@@ -62,7 +62,7 @@ export async function prime(ctx: Pick<Ctx, "db">, caller: Caller, raw: PrimeInpu
     const self = await read({ query: "", kinds: SELF_KINDS, limit: 100, agentId });
     const skillMemories = await read({ query: "", kinds: SKILL_KINDS, limit: PRIMING_FETCH });
     const skills = await skillsOf(q, caller.tenantId, skillMemories);
-    const kept = await read({ query: "", kinds: ["fact"], keptInMind: true, limit: PRIMING_FETCH });
+    const kept = await read({ query: "", kinds: ["fact"], pinned: true, limit: PRIMING_FETCH });
     const standingCandidates = [
       ...self.filter((i) => i.kind !== "narrative").map((i) => cand(i, i.kind as PrimingItem["why"])),
       ...self.filter((i) => i.kind === "narrative").slice(0, 1).map((i) => cand(i, "narrative")),

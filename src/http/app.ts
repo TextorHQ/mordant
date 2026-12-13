@@ -24,6 +24,7 @@ import { approve } from "../revise/approve.js";
 import { reviewStory, reviewFile, reviewSummary, browse } from "../review/browse.js";
 import { decisions, exportAll, listForOwner } from "../review/audit.js";
 import { share } from "../review/share.js";
+import { approveProposal, forgetOwn, rejectProposal } from "../review/decide.js";
 import { media, recall, self, skills } from "../recall/recall.js";
 import { prime } from "../prime/prime.js";
 import { remember } from "../encode/remember.js";
@@ -266,10 +267,15 @@ export function createApp(ctx: Ctx, ownerSecrets: readonly string[] = []) {
   });
   // ?agent=<id> is that agent's own mind or that shared mind's, ?agent=person what the person wrote directly.
   app.get("/v1/review/summary", authPerson, async (c) => c.json(await reviewSummary(ctx, me(c), MindOf.optional().parse(c.req.query("agent")))));
-  app.get("/v1/review/:id", authPerson, async (c) => c.json(await reviewStory(ctx, me(c), idParam(c))));
+  // ?erased=true also answers for a memory that was forgotten, as a blank page with its events.
+  app.get("/v1/review/:id", authPerson, async (c) => c.json(await reviewStory(ctx, me(c), idParam(c), { erased: c.req.query("erased") === "true" })));
   // A person pins one of their own facts: it then stands in the priming agents read before each turn.
   app.put("/v1/review/:id/pin", authPerson, async (c) => c.json(await pin(ctx, me(c), idParam(c), true)));
   app.delete("/v1/review/:id/pin", authPerson, async (c) => c.json(await pin(ctx, me(c), idParam(c), false)));
+  // A person decides on what an agent proposed, or forgets a memory of their own. Anyone else is told it is not found.
+  app.post("/v1/review/:id/approve", authPerson, async (c) => c.json(await approveProposal(ctx, me(c), idParam(c))));
+  app.post("/v1/review/:id/reject", authPerson, async (c) => c.json(await rejectProposal(ctx, me(c), idParam(c), Reason.optional().parse(c.req.query("reason")))));
+  app.delete("/v1/review/:id", authPerson, async (c) => c.json(await forgetOwn(ctx, me(c), idParam(c), Reason.optional().parse(c.req.query("reason")))));
   // The owner shares one memory with one agent, or takes it back. Anyone else is told it is not found.
   app.put("/v1/review/:id/shares/:agent", authPerson, async (c) => c.json(await share(ctx, me(c), idParam(c), idParam(c, "agent"), true)));
   app.delete("/v1/review/:id/shares/:agent", authPerson, async (c) => c.json(await share(ctx, me(c), idParam(c), idParam(c, "agent"), false)));

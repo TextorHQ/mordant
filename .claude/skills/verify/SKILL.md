@@ -35,7 +35,7 @@ Read-only. Checks node (22 or later), tsx, the revision and uncommitted changes,
 
 ## Drive
 
-**CLI.** `m.sh "$RUN" <args>` is `mordant <args>` in the sandbox. Commands: `connect <app>`, `demo`, `ingest claude [folder...] [--dry-run]`, `status`, `start [--keep]`, `stop`, `serve`, `mcp <agent>`, `project publish <mind>`, `project read`, `project check`, `memories`, `new <name>`, `use <name>`, and `--memory <name>` (or `-m`) on any of them. Assert on stdout text and the exit code. `m.sh` prints both streams and exits with the CLI's code.
+**CLI.** `m.sh "$RUN" <args>` is `mordant <args>` in the sandbox. Commands: `connect <app>`, `demo`, `ingest claude [folder...] [--dry-run]`, `status`, `start [--keep]`, `stop`, `serve`, `mcp <agent>`, `project publish <mind>`, `project read`, `project check`, `review [--all]`, `show <id>`, `approve <id>`, `reject <id> [--reason]`, `pin <id>`, `unpin <id>`, `forget <id> [--yes]`, `memories`, `new <name>`, `use <name>`, and `--memory <name>` (or `-m`) on any of them. Assert on stdout text and the exit code. `m.sh` prints both streams and exits with the CLI's code.
 
 **MCP over stdio.** `mcp.mjs` launches `mordant mcp <agent>` the way an agent app does, sends `initialize` and `notifications/initialized`, then each call in order, and waits for each reply by id:
 
@@ -87,7 +87,7 @@ For each memory in the sandbox it runs `mordant stop --memory <name>` with the s
 | `mcp.mjs` | `mcp.mjs "$RUN" <agent> [--memory <name>] <call>...` | Speaks MCP over stdio to `mordant mcp <agent>`. |
 | `doctor.sh` | `doctor.sh "$RUN"` | Read-only health and isolation check. |
 | `seed-mind.mjs` | `seed-mind.mjs "$RUN" <name> [repo-url]` | Seed only: makes a writable project mind. |
-| `review.mjs` | `review.mjs "$RUN" [path-and-query]` | The person's review view over REST with the owner session, until the CLI has a review command. |
+| `review.mjs` | `review.mjs "$RUN" [path-and-query]` | The person's review view over REST with the owner session, for what the CLI does not show: the ledger check and the summary. |
 | `cleanup.sh` | `cleanup.sh "$RUN"` | Stops this run's daemons, keeps the evidence, removes the sandbox. |
 
 ## Upkeep

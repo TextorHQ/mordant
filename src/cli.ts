@@ -6,6 +6,7 @@ import { demo } from "./local/demo.js";
 import { addMemory, memories, memory, readRecord, useMemory } from "./local/home.js";
 import { claudeDirs, ingestClaude } from "./local/ingest.js";
 import { check, publish, read, repoRoot } from "./local/project.js";
+import * as review from "./local/review.js";
 import { serveStdio } from "./local/stdio.js";
 import { startServer } from "./serve.js";
 
@@ -22,6 +23,16 @@ On your own machine:
   stop                            Stop the background server
   serve                           Run in the foreground, for an app that starts Mordant as its child (docs/child-process.md)
   mcp <agent>                     Speak MCP on stdin and stdout. Agent apps run this; you don't need to
+
+What agents proposed, and what you keep (an id may be its first few characters):
+  review [--all]                  List the memories waiting for you: kind, agent, audience, age and gist.
+                                  --all lists everything you may see that is not erased, to find a fact to pin
+  show <id>                       Read one memory's page, with its ledger
+  approve <id>                    Approve a proposal, so agents may read it
+  reject <id> [--reason <why>]    Turn a proposal down. It is erased
+  pin <id> / unpin <id>           Keep a fact in what agents read before each turn, or let it go
+  forget <id> [--yes] [--reason <why>]
+                                  Erase a memory and what came from it. Asks first on a terminal, and needs --yes elsewhere
 
 A project's memory in its repository (docs/memory-files.md), run inside the repository:
   project publish <mind>          Write the project mind's memories that are not in .memory/ yet. Commits nothing
@@ -40,7 +51,7 @@ logs in ~/.local/state/mordant. MORDANT_HOME keeps all of it in one folder.
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
-  options: { keep: { type: "boolean" }, memory: { type: "string", short: "m" }, "dry-run": { type: "boolean" } },
+  options: { keep: { type: "boolean" }, memory: { type: "string", short: "m" }, "dry-run": { type: "boolean" }, yes: { type: "boolean" }, all: { type: "boolean" }, reason: { type: "string" } },
 });
 const [cmd, arg, ...rest] = positionals;
 /** The memory this command works on. Only `mcp` may not make the default one: an agent app never sets anything up. */
@@ -123,6 +134,13 @@ const commands: Record<string, () => Promise<void>> = {
       await read(await ownerApi(mem()), repoRoot(), say);
     } else throw new Error("Say what to do: `mordant project publish <mind>`, `mordant project read` or `mordant project check`.");
   },
+  review: async () => review.list(await ownerApi(mem()), review.terminal(), { all: values.all }),
+  show: async () => review.show(await ownerApi(mem()), review.terminal(), arg),
+  approve: async () => review.approve(await ownerApi(mem()), review.terminal(), arg),
+  reject: async () => review.reject(await ownerApi(mem()), review.terminal(), arg, values.reason),
+  pin: async () => review.pin(await ownerApi(mem()), review.terminal(), arg, true),
+  unpin: async () => review.pin(await ownerApi(mem()), review.terminal(), arg, false),
+  forget: async () => review.forget(await ownerApi(mem()), review.terminal(), arg, { yes: values.yes, reason: values.reason }),
   mcp: async () => {
     if (!arg) throw new Error("Name the agent, as in `mordant mcp claude-desktop`. `mordant connect` writes this for you.");
     const m = mem({ create: false });

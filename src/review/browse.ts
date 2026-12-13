@@ -32,6 +32,20 @@ export async function reviewRows(q: Queryable, tenantId: string, ids: readonly A
   );
 }
 
+/** A query of `id:<hex>` lists the memories whose id starts so, in place of a text search. */
+const ID_PREFIX = /^id:(\S+)$/i;
+const HEX_PREFIX = /^[0-9a-f]{4,32}$/i;
+
+/**
+ * The ids in the tenant that start with `prefix`, which must be hex. Only the start of an id is matched here:
+ * what the person may see of them is decided by admitted(), which takes these as the ids to choose from.
+ */
+async function idsStarting(q: Queryable, tenantId: string, prefix: string): Promise<string[]> {
+  if (!HEX_PREFIX.test(prefix)) return [];
+  const rows = await q.query<{ id: string }>("select id from memory_record where tenant_id = $1 and starts_with(id::text, $2)", [tenantId, prefix.toLowerCase()]);
+  return rows.map((r) => r.id);
+}
+
 /**
  * The mind view: every memory one person may see for themselves, in any state.
  * Superseded, faded and proposed memories are all here. Nothing is hidden.
@@ -40,8 +54,12 @@ export async function reviewRows(q: Queryable, tenantId: string, ids: readonly A
  */
 export async function browse(ctx: Pick<Ctx, "db">, person: Pick<Person, "id" | "tenantId">, raw: ReviewInput = {}): Promise<ReviewMemory[]> {
   const input = ReviewInput.parse(raw);
+  const typed = ID_PREFIX.exec(input.query.trim())?.[1];
+  const named = typed === undefined ? undefined : await idsStarting(ctx.db, person.tenantId, typed);
+  if (named && !named.length) return [];
   const seen = await admitted(ctx.db, { via: "owner", person }, {
-    query: input.query, kinds: input.kinds, statuses: input.statuses, mind: input.agent, limit: input.limit, offset: input.offset,
+    query: named ? "" : input.query, ids: named,
+    erased: input.statuses?.includes("erased"), kinds: input.kinds, statuses: input.statuses, mind: input.agent, limit: input.limit, offset: input.offset,
   });
   const rows = new Map((await reviewRows(ctx.db, person.tenantId, seen.map((s) => s.id))).map((r) => [r.id, r]));
   return seen.flatMap((s) => rows.get(s.id) ?? []);
@@ -63,11 +81,12 @@ export async function reviewSummary(ctx: Pick<Ctx, "db">, person: Pick<Person, "
  * what was built from it, and every ledger event that touched it.
  * Missing and not-visible both answer "not found".
  */
-export async function reviewStory(ctx: Pick<Ctx, "db">, person: Pick<Person, "id" | "tenantId">, id: string) {
+export async function reviewStory(ctx: Pick<Ctx, "db">, person: Pick<Person, "id" | "tenantId">, id: string, opts: { erased?: boolean } = {}) {
   const reader: OwnerReader = { via: "owner", person };
   // A version, a parent or a child that was erased is listed too, with its content blank: the person sees that it existed.
   const visible = async (ids: string[]) => reviewRows(ctx.db, person.tenantId, await admitted(ctx.db, reader, { ids, erased: true }).then((r) => r.map((x) => x.id)));
-  const [seen] = await admitted(ctx.db, reader, { ids: [id] });
+  // Only when asked, an erased memory is still here as a blank page with its events, so the person can see that it was forgotten.
+  const [seen] = await admitted(ctx.db, reader, { ids: [id], erased: opts.erased });
   if (!seen) throw new NotFound();
   const [memory] = await reviewRows(ctx.db, person.tenantId, [seen.id]);
   if (!memory) throw new NotFound();

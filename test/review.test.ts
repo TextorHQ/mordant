@@ -2,11 +2,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Ctx } from "../src/context.js";
 import { NotFound } from "../src/domain.js";
 import { createApp } from "../src/http/app.js";
-import { testContext, world } from "./helpers.js";
+import { primingKit, testContext, world } from "./helpers.js";
 import { forget } from "../src/revise/forget.js";
 import { reviewStory, browse } from "../src/review/browse.js";
 import { recall } from "../src/recall/recall.js";
 import { remember } from "../src/encode/remember.js";
+import { approveProposal, forgetOwn, rejectProposal } from "../src/review/decide.js";
 
 let ctx: Ctx;
 let w: Awaited<ReturnType<typeof world>>;
@@ -63,6 +64,11 @@ describe("the mind view: nothing is hidden from the person it belongs to", () =>
     await forget(ctx, w.caller, { id: m.id, channel_id: w.ch.private });
     expect(ids(await browse(ctx, viewer(w.people.olivia)))).not.toContain(m.id);
     await expect(reviewStory(ctx, viewer(w.people.olivia), m.id)).rejects.toBeInstanceOf(NotFound);
+    // Asked for, its page is still there to read, blank, with the ledger's account of what happened.
+    const page = await reviewStory(ctx, viewer(w.people.olivia), m.id, { erased: true });
+    expect(page.memory).toMatchObject({ status: "erased", content: "" });
+    expect(page.events.map((e) => e.op)).toEqual(["remember", "forget"]);
+    await expect(reviewStory(ctx, viewer(w.people.alice), m.id, { erased: true })).rejects.toBeInstanceOf(NotFound);
   });
 });
 
@@ -91,7 +97,7 @@ describe("the mind view never shows a person what recall would not", () => {
 
     await ctx.accounts.setResourceAccess(w.olivia, { resourceServer: ref.resource_server, resourceId: ref.resource_id, principalIds: [w.people.olivia] });
     expect(ids(await browse(ctx, viewer(w.people.alice), { limit: 500 }))).not.toContain(m.id);
-    await expect(reviewStory(ctx, viewer(w.people.alice), m.id)).rejects.toBeInstanceOf(NotFound);
+    await expect(reviewStory(ctx, viewer(w.people.alice), m.id, { erased: true })).rejects.toBeInstanceOf(NotFound);
     expect(ids(await browse(ctx, viewer(w.people.olivia), { limit: 500 }))).toContain(m.id);
   });
 
@@ -238,5 +244,90 @@ describe("shared minds over HTTP", () => {
     expect((await call("POST", `/v1/shared-minds/${mind}/archive`, session)).body.archived_at).not.toBeNull();
     expect((await call("GET", "/v1/shared-minds", session)).body.find((m: { id: string }) => m.id === mind).archived_at).not.toBeNull();
     expect((await call("POST", "/v1/shared-minds/00000000-0000-4000-8000-000000000000/archive", session)).status).toBe(404);
+  });
+});
+
+describe("a person decides on proposals", () => {
+  it("answers not found to anyone but the memory's owner, and writes reject to the ledger for the owner", async () => {
+    const k = await primingKit();
+    const { ctx, w } = k;
+    const viewer = (id: string) => ({ id, tenantId: w.olivia.tenantId });
+    const m = await remember(ctx, k.agent, { channel_id: w.ch.private, kind: "trait", content: "I answer in lists.", source_type: "inferred" });
+    expect(m.status).toBe("proposed");
+    const stranger = viewer(w.people.alice);
+    await expect(approveProposal(ctx, stranger, m.id)).rejects.toThrow(NotFound);
+    await expect(rejectProposal(ctx, stranger, m.id)).rejects.toThrow(NotFound);
+    await expect(forgetOwn(ctx, stranger, m.id)).rejects.toThrow(NotFound);
+
+    await rejectProposal(ctx, viewer(w.people.olivia), m.id, "no");
+    const { events, memory } = await reviewStory(ctx, viewer(w.people.olivia), m.id, { erased: true });
+    expect(memory).toMatchObject({ status: "erased", content: "" });
+    expect(events.map((e) => e.op)).toEqual(["remember", "reject"]);
+    // Only a proposal can be rejected, and an erased one is gone for forget too.
+    await expect(rejectProposal(ctx, viewer(w.people.olivia), m.id)).rejects.toThrow(NotFound);
+    await expect(forgetOwn(ctx, viewer(w.people.olivia), m.id)).rejects.toThrow(NotFound);
+    await ctx.db.close();
+  });
+
+  it("answers not found to someone who can see a memory but does not own it, and changes nothing", async () => {
+    const k = await primingKit();
+    const { ctx, w } = k;
+    const viewer = (id: string) => ({ id, tenantId: w.olivia.tenantId });
+    // Olivia owns it, and the book club's audience (Alice among them) can read it.
+    const m = await remember(ctx, k.agent, { channel_id: w.ch.group, kind: "trait", content: "I answer in lists.", source_type: "inferred" });
+    const alice = viewer(w.people.alice);
+    expect(ids(await browse(ctx, alice, { statuses: ["proposed"] }))).toContain(m.id);
+
+    await expect(approveProposal(ctx, alice, m.id)).rejects.toThrow(NotFound);
+    await expect(rejectProposal(ctx, alice, m.id)).rejects.toThrow(NotFound);
+    await expect(forgetOwn(ctx, alice, m.id)).rejects.toThrow(NotFound);
+    expect((await reviewStory(ctx, viewer(w.people.olivia), m.id)).memory.status).toBe("proposed");
+    await ctx.db.close();
+  });
+});
+
+describe("a short id is matched by the server, among everything the person may see", () => {
+  /** A fact of Olivia's, copied from a real one with an id of our choosing, so two can share a start. */
+  const withId = async (id: string, content: string) => {
+    const real = await remember(ctx, w.caller, { channel_id: w.ch.private, kind: "fact", content });
+    await ctx.db.query(
+      `insert into memory_record (id, tenant_id, owner_id, writer_id, kind, status, content_text, source_type, source_trust, audience_id)
+       select $2, tenant_id, owner_id, writer_id, kind, status, content_text || ' copy', source_type, source_trust, audience_id from memory_record where id = $1`,
+      [real.id, id],
+    );
+    return id;
+  };
+  const olivia = () => viewer(w.people.olivia);
+
+  it("lists every memory the id starts, however many newer ones there are, and nothing else", async () => {
+    const a = await withId("abcd0001-0000-4000-8000-000000000000", "Prefix probe one");
+    const b = await withId("abcd0002-0000-4000-8000-000000000000", "Prefix probe two");
+    for (let i = 0; i < 3; i++) await remember(ctx, w.caller, { channel_id: w.ch.private, kind: "fact", content: `Newer filler ${i}` });
+
+    // Newer memories fill a window of 2, and the older pair is still found whole.
+    expect(ids(await browse(ctx, olivia(), { query: "id:abcd", limit: 2 })).sort()).toEqual([a, b]);
+    expect(ids(await browse(ctx, olivia(), { query: "ID:ABCD0001" }))).toEqual([a]);
+    expect(await browse(ctx, olivia(), { query: "id:abce" })).toEqual([]);
+    // Text that is not hex names nothing, and never turns into a list of everything.
+    expect(await browse(ctx, olivia(), { query: "id:zz%" })).toEqual([]);
+    expect(await browse(ctx, olivia(), { query: "id:ab_d" })).toEqual([]);
+    // Someone who may not see them gets none.
+    expect(await browse(ctx, viewer(w.people.bob), { query: "id:abcd" })).toEqual([]);
+  });
+
+  it("finds an erased memory by its start only when erased ones are asked for", async () => {
+    const id = await withId("beef0001-0000-4000-8000-000000000000", "Prefix erased probe");
+    await forgetOwn(ctx, olivia(), id);
+    expect(await browse(ctx, olivia(), { query: "id:beef" })).toEqual([]);
+    expect(ids(await browse(ctx, olivia(), { query: "id:beef", statuses: ["erased"] }))).toEqual([id]);
+    expect(await browse(ctx, viewer(w.people.bob), { query: "id:beef", statuses: ["erased"] })).toEqual([]);
+  });
+
+  it("answers over HTTP, and a text search still works", async () => {
+    const app = createApp(ctx);
+    const session = await ctx.accounts.startSession(w.olivia);
+    const get = async (path: string) => (await (await app.request(path, { headers: { authorization: `Bearer ${session}` } })).json()) as { id: string }[];
+    expect(ids(await get("/v1/review?query=id%3Aabcd&limit=500")).sort()).toEqual(expect.arrayContaining([expect.stringMatching(/^abcd000[12]/)]));
+    expect(ids(await get("/v1/review?query=probe")).length).toBeGreaterThan(0);
   });
 });

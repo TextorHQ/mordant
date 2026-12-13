@@ -68,6 +68,23 @@ The episodes are raw material, as they are in a person. To turn them into lastin
 
 Know what you are bringing in. A session can hold anything you typed or Claude wrote back, a pasted key included. Every agent you connect to that memory can recall it. A separate memory for imports (`mordant new archive`) keeps them apart until you have looked.
 
+## Review what agents propose
+
+An agent's trait, adaptation, narrative or skill is only a proposal. It counts once you approve it. Your commands:
+
+```sh
+mordant review                    # what is waiting: id, kind, agent, audience, age, gist
+mordant review --all              # everything you may see that is not erased, to find a fact to pin
+mordant show 1a2b3c4d             # one memory's page, with its ledger. A skill shows its whole file
+mordant approve 1a2b3c4d          # agents that may read it now see it
+mordant reject 1a2b3c4d --reason "not true of me"   # erases it, and the ledger says reject
+mordant pin 1a2b3c4d              # keep a fact in what agents read before each turn
+mordant unpin 1a2b3c4d
+mordant forget 1a2b3c4d           # erases the memory and what came from it
+```
+
+An id can be its first few characters (four or more) while only one memory of yours starts with them. `forget` cannot be undone, so on a terminal it asks first. Anywhere else, in a script for example, it needs `--yes`. A memory that is missing, erased or not yours answers `Not found` and exits 1. A forgotten memory's page stays, blank, with its ledger, for `show` with the full id.
+
 ## Connect an agent
 
 ```sh
@@ -89,6 +106,10 @@ The setting tells the app to run `mordant mcp <name>`. That small program speaks
 | `mordant connect <app>` | Gives an agent app its own memory here. |
 | `mordant ingest claude [folder...]` | Brings in Claude Code sessions. `--dry-run` only counts. |
 | `mordant memories`, `new <name>`, `use <name>` | Lists memories, makes one, sets the default. |
+| `mordant review`, `show <id>` | Lists what waits for your approval, and reads one memory. |
+| `mordant approve <id>`, `reject <id>` | Decides on a proposal. `reject` takes `--reason`. |
+| `mordant pin <id>`, `unpin <id>` | Keeps a fact in what agents read, or lets it go. |
+| `mordant forget <id>` | Erases a memory. Asks first, or needs `--yes`. `--reason` is kept in the ledger. |
 | `mordant status` | Says whether Mordant is running, where its data is and which apps are connected. |
 | `mordant start` | Starts it in the background. With `--keep` it runs until you stop it. |
 | `mordant stop` | Stops it. |

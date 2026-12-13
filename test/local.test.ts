@@ -10,6 +10,7 @@ import { launchFor, serverName, writeServerEntry } from "../src/local/connect.js
 import { demo } from "../src/local/demo.js";
 import { addMemory, memories, memory, readRecord, recordPath, roots, useMemory, type Memory } from "../src/local/home.js";
 import { ingestClaude, readSession, sessionFiles } from "../src/local/ingest.js";
+import * as review from "../src/local/review.js";
 import { serveStdio, type Upstream } from "../src/local/stdio.js";
 import { startServer, type Running } from "../src/serve.js";
 import { VERSION } from "../src/version.js";
@@ -392,5 +393,185 @@ describe("mordant demo", () => {
     expect(lines.join("\n")).not.toContain("Loaded a sample mind");
     expect(await count()).toBe(before);
     expect((await api.get<unknown[]>("/v1/channels")).length).toBe(3);
+  });
+});
+
+describe("the review commands", () => {
+  const out: string[] = [];
+  const io = (isTTY = false, answer = "n"): review.Io => ({ say: (l) => out.push(l), isTTY, ask: async () => answer });
+  const said = () => out.splice(0).join("\n");
+  let agent: string;
+  const propose = async (kind: string, content: string, extra: object = {}) => {
+    const api = await ownerApi(me);
+    const res = await fetch(`${url}/v1/memories`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${agent}`, "content-type": "application/json" },
+      body: JSON.stringify({ kind, content, channel_id: api.privateChannelId, ...extra }),
+    });
+    expect(res.status).toBe(201);
+    return ((await res.json()) as { id: string }).id;
+  };
+  const selfSees = async () => {
+    const res = await fetch(`${url}/v1/self`, { headers: { authorization: `Bearer ${agent}` } });
+    return JSON.stringify(await res.json());
+  };
+
+  beforeAll(async () => {
+    agent = await ensureAgent(me, "reviewer-agent");
+  });
+
+  it("lists a proposal, approves it by a short id, and the agent then sees it", async () => {
+    const api = await ownerApi(me);
+    const id = await propose("trait", "I check before I send.");
+    await review.list(api, io());
+    const listing = said();
+    expect(listing).toMatch(new RegExp(`${id.slice(0, 8)}\\s+trait\\s+reviewer-agent\\s+\\S+\\s+just now\\s+I check before I send\\.`));
+    expect(await selfSees()).not.toContain("I check before I send.");
+
+    await review.show(api, io(), id.slice(0, 8));
+    expect(said()).toContain("Status:   proposed");
+    await review.approve(api, io(), id.slice(0, 8));
+    expect(said()).toContain("Approved");
+    expect(await selfSees()).toContain("I check before I send.");
+    // Approving twice is not a proposal any more.
+    await expect(review.approve(api, io(), id)).rejects.toThrow(/Not found/);
+  });
+
+  it("rejects a proposal, erases it and writes the reject to the ledger", async () => {
+    const api = await ownerApi(me);
+    const id = await propose("trait", "I never double check.");
+    await review.reject(api, io(), id, "not true of me");
+    expect(said()).toContain("Rejected");
+    await review.show(api, io(), id);
+    const page = said();
+    expect(page).toContain("This memory was erased");
+    expect(page).not.toContain("I never double check.");
+    expect(page).toMatch(/reject\s+\(not true of me\)/);
+    expect(await selfSees()).not.toContain("never double check");
+  });
+
+  it("lists every memory with --all, so a fact can be found to pin", async () => {
+    const api = await ownerApi(me);
+    const fact = await api.send<{ id: string }>("/v1/memories", { kind: "fact", content: "Pears ripen in September.", channel_id: api.privateChannelId });
+    await review.list(api, io(), { all: true });
+    expect(said()).toMatch(new RegExp(`${fact.id.slice(0, 8)}\\s+fact\\s+active\\s+you\\s+\\S+\\s+just now\\s+Pears ripen in September\\.`));
+  });
+
+  it("pins and unpins a fact, and refuses to pin what is not an active fact", async () => {
+    const api = await ownerApi(me);
+    const fact = await api.send<{ id: string }>("/v1/memories", { kind: "fact", content: "The orchard has seven pear trees.", channel_id: api.privateChannelId });
+    await review.pin(api, io(), fact.id, true);
+    expect(said()).toContain("Pinned");
+    await review.show(api, io(), fact.id);
+    expect(said()).toContain("active, pinned");
+    await review.pin(api, io(), fact.id, false);
+    expect(said()).toContain("Unpinned");
+    await review.show(api, io(), fact.id);
+    expect(said()).not.toContain("pinned");
+    const trait = await propose("trait", "I like short answers.");
+    await expect(review.pin(api, io(), trait, true)).rejects.toThrow();
+  });
+
+  it("forgets only after a yes on a terminal, or with --yes elsewhere", async () => {
+    const api = await ownerApi(me);
+    const { id } = await api.send<{ id: string }>("/v1/memories", { kind: "fact", content: "The shed key is under the blue pot.", channel_id: api.privateChannelId });
+    await expect(review.forget(api, io(false), id, {})).rejects.toThrow(/--yes/);
+    await review.forget(api, io(true, "n"), id, {});
+    expect(said()).toContain("Nothing was forgotten");
+    await review.forget(api, io(true, "y"), id, { reason: "gone" });
+    expect(said()).toMatch(/Forgot 1 memory/);
+    await review.show(api, io(), id);
+    expect(said()).toMatch(/This memory was erased[\s\S]*forget\s+\(gone\)/);
+    // Once erased, a second forget finds nothing.
+    await expect(review.forget(api, io(false), id, { yes: true })).rejects.toThrow(/Not found/);
+  });
+
+  it("answers a missing, a malformed and an ambiguous id without telling them apart from a forbidden one", async () => {
+    const api = await ownerApi(me);
+    await expect(review.show(api, io(), "00000000-0000-4000-8000-000000000000")).rejects.toThrow("Not found: 00000000-0000-4000-8000-000000000000");
+    await expect(review.show(api, io(), "nope")).rejects.toThrow("Not found: nope");
+    await expect(review.show(api, io(), undefined)).rejects.toThrow(/Name the memory/);
+  });
+
+  /** A server that answers the prefix query with what it holds, and records what was asked and every change sent. */
+  const serving = (held: { id: string; status?: string }[]) => {
+    const asked: string[] = [];
+    const sent: string[] = [];
+    const api = {
+      url, privateChannelId: "",
+      get: async (path: string) => {
+        asked.push(path);
+        const prefix = decodeURIComponent(/query=([^&]*)/.exec(path)?.[1] ?? "").replace(/^id:/i, "").toLowerCase();
+        return held.filter((m) => m.id.startsWith(prefix));
+      },
+      send: async (path: string, _body: unknown, method = "POST") => {
+        sent.push(`${method} ${path}`);
+        return { forgotten: [] };
+      },
+    } as unknown as Awaited<ReturnType<typeof ownerApi>>;
+    return { api, asked, sent };
+  };
+
+  it("names an ambiguous short id and changes nothing", async () => {
+    const { api, sent } = serving([{ id: "abcd0001-0000-4000-8000-000000000000" }, { id: "abcd0002-0000-4000-8000-000000000000" }]);
+    for (const run of [
+      () => review.forget(api, io(), "abcd", { yes: true }),
+      () => review.approve(api, io(), "abcd"),
+      () => review.reject(api, io(), "abcd"),
+      () => review.pin(api, io(), "abcd", true),
+      () => review.show(api, io(), "abcd"),
+    ]) await expect(run()).rejects.toThrow("abcd starts 2 memories. Type more of the id.");
+    expect(sent).toEqual([]);
+    // Typing enough of one id settles it.
+    await review.forget(api, io(), "abcd0002", { yes: true });
+    expect(sent).toEqual(["DELETE /v1/review/abcd0002-0000-4000-8000-000000000000"]);
+  });
+
+  it("asks the server for the short id, so a memory outside any window is still found", async () => {
+    const { api, asked, sent } = serving([{ id: "abcd0001-0000-4000-8000-000000000000" }]);
+    await review.forget(api, io(), "ABCD", { yes: true });
+    expect(asked.every((q) => q.includes("query=id%3AABCD"))).toBe(true);
+    expect(sent).toEqual(["DELETE /v1/review/abcd0001-0000-4000-8000-000000000000"]);
+  });
+
+  it("shows an erased memory by its short id, and the other commands refuse it", async () => {
+    const api = await ownerApi(me);
+    const { id } = await api.send<{ id: string }>("/v1/memories", { kind: "fact", content: "The gate code is 4821.", channel_id: api.privateChannelId });
+    await review.forget(api, io(false), id, { yes: true });
+    said();
+    await review.show(api, io(), id.slice(0, 8));
+    expect(said()).toContain("This memory was erased");
+    for (const run of [() => review.approve(api, io(), id.slice(0, 8)), () => review.pin(api, io(), id.slice(0, 8), false), () => review.forget(api, io(), id.slice(0, 8), { yes: true })])
+      await expect(run()).rejects.toThrow(/Not found/);
+  });
+
+  it("says when review --all shows only part of the list", async () => {
+    const now = Date.now();
+    const row = (i: number) => ({ id: `${String(i).padStart(8, "0")}-0000-4000-8000-000000000000`, kind: "fact", status: "active", content: `memory ${i}`, skill_name: null, recorded_at: new Date(now).toISOString(), agent_id: null, audience_kind: "owner_only" });
+    const api = {
+      get: async (path: string) => {
+        if (path.startsWith("/v1/review/summary")) return [{ kind: "fact", status: "active", n: 700 }, { kind: "fact", status: "proposed", n: 3 }];
+        if (path.startsWith("/v1/principals")) return [];
+        return Array.from({ length: 500 }, (_, i) => row(i));
+      },
+    } as unknown as Awaited<ReturnType<typeof ownerApi>>;
+    await review.list(api, io(), { all: true }, now);
+    expect(said()).toContain("Showing the newest 500 of 703 memories.");
+  });
+
+  it("lists nothing when nothing is waiting", async () => {
+    const api = await ownerApi(me);
+    for (const m of await api.get<{ id: string }[]>("/v1/review?statuses=proposed")) await review.reject(api, io(), m.id);
+    said();
+    await review.list(api, io());
+    expect(said()).toBe("Nothing is waiting for review.");
+  });
+
+  it("does not let an agent decide: a grant token is refused the review routes", async () => {
+    const id = await propose("trait", "I act on my own approval.");
+    const res = await fetch(`${url}/v1/review/${id}/approve`, { method: "POST", headers: { authorization: `Bearer ${agent}` } });
+    expect(res.status).toBe(401);
+    await review.show(await ownerApi(me), io(), id);
+    expect(said()).toContain("Status:   proposed");
   });
 });

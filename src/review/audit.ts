@@ -4,7 +4,7 @@ import type { Ctx } from "../context.js";
 export async function listForOwner(ctx: Pick<Ctx, "db">, tenantId: string, opts: { status?: string; limit?: number; offset?: number }) {
   return ctx.db.query(
     `select m.id, m.kind, m.status, m.content_text as content, m.classification, m.source_type, m.source_trust,
-            m.recorded_at, m.valid_to, m.agent_id, m.owner_id, m.audience_id, m.source_refs, m.recall_count,
+            m.recorded_at, m.valid_to, m.agent_id, m.owner_id, m.audience_id, m.source_refs,
             a.kind as audience_kind,
             (select array_agg(am.principal_id) from audience_member am where am.audience_id = m.audience_id) as audience_member_ids
      from memory_record m join audience a on a.id = m.audience_id

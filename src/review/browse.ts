@@ -14,7 +14,7 @@ export const RECALL_DAYS = 50;
 
 const MIND_COLUMNS = `m.id, m.kind, m.status, m.content_text as content, m.payload, m.classification,
   m.source_type, m.source_trust, m.source_refs, m.recorded_at, m.valid_from, m.valid_to, m.superseded_by,
-  m.derived_from, m.subject_ids, m.salience, m.skill_name, m.pinned_at, m.owner_id, m.agent_id, m.writer_id, m.mind_id, m.confidence, m.recall_count, m.last_recalled_at,
+  m.derived_from, m.subject_ids, m.salience, m.skill_name, m.pinned_at, m.owner_id, m.agent_id, m.writer_id, m.mind_id, m.confidence,
   a.kind as audience_kind,
   (select array_agg(am.principal_id) from audience_member am where am.audience_id = m.audience_id) as audience_member_ids,
   (select coalesce(array_agg(to_char(d, 'YYYY-MM-DD') order by d), '{}') from (

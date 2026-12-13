@@ -568,23 +568,6 @@ describe("a call for a priming", () => {
     expect(JSON.stringify(row)).not.toContain("plumbing");
   }));
 
-  it("counts a cued or recent item as recalled, and a standing one not", using(async (b) => {
-    const ch = b.w.ch.private;
-    const trait = await b.adopt("trait", "I am priming.", ch);
-    const kept = await b.say("fact", "Olivia is allergic to penicillin", ch);
-    await b.keep(kept.id);
-    const cued = await b.say("fact", "The orchard gate sticks", ch);
-    const recent = await b.say("episode", "Walked the grounds", ch);
-    const count = async (id: string) =>
-      (await b.ctx.db.query<{ n: number; at: string | null }>("select recall_count as n, last_recalled_at as at from memory_record where id = $1", [id]))[0]!;
-    await b.ask(ch, "orchard gate");
-    expect(await count(trait.id)).toMatchObject({ n: 0, at: null });
-    expect(await count(kept.id)).toMatchObject({ n: 0, at: null });
-    expect((await count(cued.id)).n).toBe(1);
-    expect((await count(recent.id)).n).toBe(1);
-    expect((await count(cued.id)).at).not.toBeNull();
-  }));
-
   it("gives an empty cued and recent layer, not an error, to a grant with no world kinds", using(async (b) => {
     const ch = b.w.ch.private;
     await b.adopt("trait", "I am priming.", ch);

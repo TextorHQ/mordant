@@ -119,11 +119,6 @@ export async function prime(ctx: Pick<Ctx, "db">, caller: Caller, raw: PrimeInpu
     const ids = [...new Set([...standingItems, ...cuedItems, ...recentItems].map((i) => i.id))];
     // The event's words are not kept: they are a search, and the person may not have meant them to last.
     const decisionId = await writeDecision(q, reader, `(prime ${input.event.kind})`, ids, contextHash);
-    // Standing items are always there, so counting them would say nothing. Only what a turn was cued with counts as recalled.
-    const recalled = [...new Set([...cuedItems, ...recentItems].map((i) => i.id))];
-    if (recalled.length) {
-      await q.query("update memory_record set recall_count = recall_count + 1, last_recalled_at = now() where id = any($1::uuid[])", [recalled]);
-    }
     const hash = sha256(standingText);
     return {
       standing: input.standing_hash === hash ? { hash, unchanged: true } : { hash, unchanged: false, text: standingText, items: standingItems },

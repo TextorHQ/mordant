@@ -181,9 +181,9 @@ describe("mind over HTTP", () => {
     const today = new Date().toISOString().slice(0, 10);
     const list = await browse(ctx, viewer(w.olivia.id), { query: "heron marzipan" });
     // One entry for each day, oldest first, however many recalls the day held.
-    expect(list.find((r) => r.id === m.id)!.recalled_on).toEqual(["2026-11-02", "2026-11-20", today]);
-    expect(list.find((r) => r.id === never.id)!.recalled_on).toEqual([]);
-    expect((await reviewStory(ctx, viewer(w.olivia.id), m.id)).memory.recalled_on).toEqual(["2026-11-02", "2026-11-20", today]);
+    expect(list.find((r) => r.id === m.id)!.returned_on).toEqual(["2026-11-02", "2026-11-20", today]);
+    expect(list.find((r) => r.id === never.id)!.returned_on).toEqual([]);
+    expect((await reviewStory(ctx, viewer(w.olivia.id), m.id)).memory.returned_on).toEqual(["2026-11-02", "2026-11-20", today]);
     // Bob was not in that channel: he sees neither the memory nor when it was recalled.
     expect(ids(await browse(ctx, viewer(w.people.bob), { query: "heron" }))).not.toContain(m.id);
 
@@ -194,7 +194,7 @@ describe("mind over HTTP", () => {
          values ($1, $2::timestamptz + make_interval(days => $5), $3, $3, '{}', $4::uuid[], 'test', 'test')`,
         [w.olivia.tenantId, "2026-01-01T12:00:00Z", w.olivia.id, [never.id], d]);
     }
-    const days = (await reviewStory(ctx, viewer(w.olivia.id), never.id)).memory.recalled_on;
+    const days = (await reviewStory(ctx, viewer(w.olivia.id), never.id)).memory.returned_on;
     expect(days).toHaveLength(50);
     expect([days[0], days[49]]).toEqual(["2026-01-11", "2026-03-01"]);
   });

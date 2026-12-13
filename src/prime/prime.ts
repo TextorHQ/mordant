@@ -67,7 +67,7 @@ export async function prime(ctx: Pick<Ctx, "db">, caller: Caller, raw: PrimeInpu
       ...self.filter((i) => i.kind !== "narrative").map((i) => cand(i, i.kind as PrimingItem["why"])),
       ...self.filter((i) => i.kind === "narrative").slice(0, 1).map((i) => cand(i, "narrative")),
       ...skills.map((k) => { const m = skillMemories.find((i) => i.id === k.id)!; return cand(m, "skill", `${k.name}: ${k.description}`); }),
-      ...kept.map((i) => cand(i, "kept_in_mind")),
+      ...kept.map((i) => cand(i, "pinned")),
     ].sort((a, b) => STANDING_ORDER.indexOf(a.kind) - STANDING_ORDER.indexOf(b.kind) || byTime(a.memory, b.memory));
     name(standingCandidates.map((c) => c.memory.id), []);
     const standingItems = fillBudget(await itemsOf(standingCandidates), input.budget.standing, true);

@@ -1,0 +1,130 @@
+# Throwaway (R12): priming time on main's commit and on this branch, both on the same runner in each job. Remove before merge.
+name: r12-bench
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  growth:
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ github.event.pull_request.base.sha }}", path: base }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ github.event.pull_request.head.sha }}", path: branch }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26.14.0 }
+      - name: install, and keep every timing (the same patch on both sides)
+        run: |
+          for s in base branch; do
+            (cd $s && npm ci && sed -i 's|ms: { n: ms.length, |ms: { all: ms.map(round), n: ms.length, |' evals/memory-file/growth.ts && sed -i 's|ms: { n: number; |ms: { all: number[]; n: number; |' evals/memory-file/growth.ts && git diff --stat)
+          done
+      - name: run both sides, alternating which goes first
+        run: |
+          if [ $(( ${{ matrix.job }} % 2 )) = 1 ]; then order="base branch base branch"; else order="branch base branch base"; fi
+          i=0
+          for s in $order; do
+            i=$((i+1))
+            (cd $s && npm run eval:memory-file -- --sizes 10000,50000 --repeats 3 --leak-seeds 1 > /dev/null)
+            mkdir -p out && cp $s/evals/results/memory-file.json out/${{ matrix.job }}-$i-$s.json
+            node -e 'const r=require(process.argv[1]);for(const g of r.growth)console.log(process.argv[2],g.n,JSON.stringify({p50:g.priming.ms.p50,p90:g.priming.ms.p90,leaked:g.priming.leaked,reach:g.priming.reach}))' "$PWD/out/${{ matrix.job }}-$i-$s.json" "$s"
+          done
+          nproc; grep -m1 "model name" /proc/cpuinfo
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "growth-${{ matrix.job }}", path: out/ }
+
+  explain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ github.event.pull_request.base.sha }}", path: base }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: "${{ github.event.pull_request.head.sha }}", path: branch }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26.14.0 }
+      - run: for s in base branch; do (cd $s && npm ci); done
+      - name: time each admitted() query of a priming on a 10k store, and explain the slowest
+        run: |
+          cat > "$RUNNER_TEMP/explain.mts" <<'TS'
+            // Throwaway (R12 benchmark): builds an n-memory store in the checkout given, primes once per event while capturing every
+            // channel admitted() query, then times each captured query and prints EXPLAIN ANALYZE for the slowest.
+            import { join } from "node:path";
+            import { pathToFileURL } from "node:url";
+
+            const [root, side, nArg] = process.argv.slice(2);
+            const n = Number(nArg ?? 10000);
+            const imp = (p: string) => import(pathToFileURL(join(root!, p)).href);
+            const { loadConfig } = await imp("src/config.ts");
+            const { createContext } = await imp("src/context.ts");
+            const { buildWorld, write } = await imp("evals/prime/world.ts");
+            const { background, STORE } = await imp("evals/memory-file/background.ts");
+            const { prime } = await imp("src/prime/prime.ts");
+            const { TASKS } = await imp("evals/prime/tasks.ts");
+
+            const ctx = await createContext({ config: loadConfig(), inMemory: true });
+            const w = await buildWorld(ctx, "r12");
+            const store = background(n);
+            const ids: string[] = [];
+            for (const m of store) ids.push(await write(w, { label: "background", ...m }));
+            const day = 86_400 / STORE.per_day;
+            await ctx.db.query(
+              `update memory_record m set recorded_at = now() - make_interval(secs => a.age) from unnest($1::uuid[], $2::float8[]) as a(id, age) where m.id = a.id`,
+              [ids, ids.map((_: string, i: number) => (n - i) * day)],
+            );
+            await ctx.db.query("analyze");
+
+            type Captured = { label: string; sql: string; params: unknown[] };
+            const captured: Captured[] = [];
+            const db = ctx.db;
+            const wrap = (q: any) => ({
+              query: async (sql: string, params: unknown[] = []) => {
+                if (sql.includes("with viewers as (select unnest")) captured.push({ label: `${params[1]}|q=${String(params[3]).slice(0, 20)}|match=${params[15]}`, sql, params });
+                return q.query(sql, params);
+              },
+            });
+            const c = { ...ctx, db: { ...db, query: (s: string, p?: unknown[]) => db.query(s, p), tx: (fn: any) => db.tx((q: any) => fn(wrap(q))) } };
+            const events = TASKS.slice(0, 8).map((t: any) => ({ channel_id: w.channels[t.event.where], event: { text: t.event.text, kind: "message", subject_ids: [w.ids[t.event.from]] } }));
+            for (const e of events) await prime(c, { ...w.agent, defaultChannel: e.channel_id }, e);
+
+            const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
+            const rows: { label: string; ms: number; rows: number; i: number }[] = [];
+            for (const [i, k] of captured.entries()) {
+              const ms: number[] = [];
+              let got = 0;
+              for (let r = 0; r < 15; r++) {
+                const t0 = performance.now();
+                got = (await db.query(k.sql, k.params)).length;
+                ms.push(performance.now() - t0);
+              }
+              rows.push({ label: k.label, ms: median(ms), rows: got, i });
+            }
+            const total = rows.reduce((a, r) => a + r.ms, 0);
+            console.log(`\n== ${side}: n=${n}, ${captured.length} admitted() calls over ${events.length} primings, sum of medians ${total.toFixed(1)} ms`);
+            const byLabel = new Map<string, { ms: number; count: number }>();
+            for (const r of rows) {
+              const key = r.label.replace(/\|q=.*\|/, (m) => (m.length > 5 ? "|q=<text>|" : m));
+              const b = byLabel.get(key) ?? { ms: 0, count: 0 };
+              b.ms += r.ms; b.count++;
+              byLabel.set(key, b);
+            }
+            for (const [k, b] of [...byLabel].sort((a, b) => b[1].ms - a[1].ms)) console.log(`${side}  ${b.ms.toFixed(1).padStart(8)} ms  x${b.count}  ${k}`);
+            const primeMs: number[] = [];
+            for (let r = 0; r < 5; r++) for (const e of events) {
+              const t0 = performance.now();
+              await prime(ctx, { ...w.agent, defaultChannel: e.channel_id }, e);
+              primeMs.push(performance.now() - t0);
+            }
+            console.log(`${side}  prime median ${median(primeMs).toFixed(1)} ms over ${primeMs.length}`);
+            for (const r of [...rows].sort((a, b) => b.ms - a.ms).slice(0, 2)) {
+              const k = captured[r.i]!;
+              const plan = await db.query<{ "QUERY PLAN": string }>(`explain (analyze, buffers) ${k.sql}`, k.params);
+              console.log(`\n-- ${side} slowest: ${k.label} (${r.ms.toFixed(1)} ms, ${r.rows} rows)\n${plan.map((p) => p["QUERY PLAN"]).join("\n")}`);
+            }
+            await ctx.db.close();
+          TS
+          for s in base branch base branch; do (cd branch && npx tsx "$RUNNER_TEMP/explain.mts" "$GITHUB_WORKSPACE/$s" $s 10000); done

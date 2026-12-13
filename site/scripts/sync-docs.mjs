@@ -1,5 +1,5 @@
-// Copies the repo's Markdown docs into Starlight's content folder, so the
-// files on GitHub stay the only source. Rerun safe: it rewrites the folder.
+// Copies the repo's Markdown docs and the home page (site/home.mdx) into Blume's
+// content folder, so the files on GitHub stay the only source. Rerun safe: it rewrites the folder.
 import { existsSync } from "node:fs";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, posix, relative, resolve } from "node:path";
@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const site = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const repo = resolve(site, "..");
-const out = join(site, "src/content/docs");
+const out = join(site, "content");
 const blob = "https://github.com/TextorHQ/mordant/blob/main";
 
 // Sidebar order follows this list.
@@ -31,7 +31,7 @@ function rewriteLink(target, from) {
   if (!existsSync(join(repo, file))) throw new Error(`${from}: broken link to ${target}`);
   const anchor = hash ? `#${hash}` : "";
   const page = bySource.get(file);
-  return page ? `/${page.slug}/${anchor}` : `${blob}/${file}${anchor}`;
+  return page ? `/${page.slug}${anchor}` : `${blob}/${file}${anchor}`;
 }
 
 // An image is copied beside the generated page, at the same path, so the relative link still works.
@@ -54,8 +54,7 @@ function convert(markdown, page) {
     "---",
     `title: ${JSON.stringify(page.title)}`,
     `description: ${JSON.stringify(page.description)}`,
-    `editUrl: ${JSON.stringify(`https://github.com/TextorHQ/mordant/edit/main/${page.src}`)}`,
-    `sidebar: { order: ${pages.indexOf(page)} }`,
+    `sidebar: { order: ${pages.indexOf(page) + 1} }`,
     "---",
     "",
   ].join("\n");
@@ -64,6 +63,7 @@ function convert(markdown, page) {
 
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
+await copyFile(join(site, "home.mdx"), join(out, "index.mdx"));
 for (const page of pages) {
   const markdown = await readFile(join(repo, page.src), "utf8");
   await writeFile(join(out, `${page.slug}.md`), convert(markdown, page));

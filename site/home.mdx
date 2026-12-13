@@ -1,0 +1,107 @@
+---
+title: Memory for agents, on your machine
+description: Mordant is a command, an MCP server and, next, a terminal UI, all running on your computer. It keeps what your agents learn the way a person does.
+sidebar:
+  label: Overview
+---
+
+{/* The site's home page. scripts/sync-docs.mjs copies it to content/index.mdx. */}
+
+What happened, what is known, how to do things, who they are with you. It runs on your own machine, and your memory never leaves you.
+
+<CardGroup cols={2}>
+  <Card title="Try it on your machine" href="/local" icon="terminal">
+    One command, no account and no server to keep running.
+  </Card>
+  <Card title="Connect an agent" href="/agents" icon="plug">
+    Point Claude Code, Cursor or your own script at Mordant over MCP.
+  </Card>
+</CardGroup>
+
+## Five families of memory, as in a person
+
+The names come from memory research, and Mordant uses the same ones. Each family has a dye, so you can tell at a glance what kind of memory you are looking at.
+
+<CardGroup cols={3}>
+  <Card title="Experience" icon="history" color="var(--experience)">
+    **Episodes.** What happened, with where, when and how it felt.
+  </Card>
+  <Card title="Knowledge" icon="book-open" color="var(--knowledge)">
+    **Facts, beliefs, schemas.** What is known. A newer fact replaces an older one, and both stay.
+  </Card>
+  <Card title="Capability" icon="wrench" color="var(--capability)">
+    **Skills.** How to do a thing, learned by doing it.
+  </Card>
+  <Card title="Self" icon="user-round" color="var(--self)">
+    **Traits, adaptations, narratives.** Who the agent is with you. It proposes, and you approve.
+  </Card>
+  <Card title="Future" icon="calendar-clock" color="var(--future)">
+    **Intents.** What it has said it will do.
+  </Card>
+</CardGroup>
+
+A memory that is replaced is not removed. It stays, struck through, beside the one that replaced it.
+
+## It repeats a memory only to people who already know it
+
+An agent may recall a memory only if every person who will see its answer could already see it, and the agent's grant covers it. The check runs inside the search.
+
+Say Bob told you, in your direct chat, that he is leaving the company in March. The audience of that memory is you and Bob.
+
+<Columns cols={2}>
+  <Callout type="success" title="Recalled in your chat with Bob">
+    Everyone listening, you and Bob, heard it first hand.
+  </Callout>
+  <Callout type="danger" title="Not found in the team chat with Alice">
+    Alice wasn't there when Bob said it, so the agent never sees it.
+  </Callout>
+</Columns>
+
+Four checks decide it:
+
+| Check | What it does |
+| --- | --- |
+| Audience | The server freezes who was in the room when a memory was stored. |
+| Sources | A memory drawn from a document follows that document's permissions, live. |
+| Grant | Each agent acts for one person, limited by action, kind and sensitivity. |
+| Silence | Missing and forbidden both answer "not found", so nothing leaks by its absence. |
+
+Read more in [How recall is checked](/architecture).
+
+## Run it on your own machine
+
+It listens on this machine only.
+
+```sh
+npx mordant demo
+npx mordant connect claude-code
+```
+
+:::note
+No release is on npm yet. Until then, clone the repository and run `npm install && npm run build && npm link`.
+:::
+
+## Plug in any agent that speaks MCP
+
+`mordant connect` gives each agent its own token and a grant. No vendor owns your memory, and you can export all of it as JSON.
+
+```sh
+claude mcp add --transport http mordant http://127.0.0.1:4673/mcp \
+  --header "Authorization: Bearer mdt_agent_..."
+```
+
+| Tool | What it does |
+| --- | --- |
+| `self` | Read who the agent is with these people. |
+| `prime` | Get the memory for one model turn, checked for everyone listening. |
+| `recall` | Search what everyone listening may already know. |
+| `remember` | Keep an episode, a fact, a skill or an intent. |
+| `consolidate` | Build facts and skills from what happened. |
+| `forget` | Delete a memory the agent owns, and all that came from it. |
+| `list_channels` | List the rooms the agent can answer in. |
+
+## The name
+
+A mordant fixes dye in cloth. Without one, colour washes out. Mordant does that for what an agent learns: it makes it hold. Our mark is a drop of it, soaking into cloth.
+
+Mordant is built in the open by [Textor](https://textorhq.com), at version 0.1. The [roadmap](/roadmap), the issues and the reasons behind each choice are public.

@@ -2,19 +2,18 @@
   "name": "mordant-site",
   "private": true,
   "type": "module",
-  "description": "The Mordant docs site, published to GitHub Pages.",
+  "description": "The Mordant docs site, built with Blume and published to GitHub Pages.",
   "scripts": {
     "sync": "node scripts/sync-docs.mjs",
-    "dev": "npm run sync && astro dev",
-    "build": "npm run sync && astro build",
-    "preview": "astro preview"
+    "dev": "npm run sync && blume dev",
+    "build": "npm run sync && blume build",
+    "preview": "blume preview"
   },
   "dependencies": {
-    "@astrojs/starlight": "0.43.2",
     "@textorhq/loom": "github:TextorHQ/loom#b7cc27867f2bdf90b3956125ae9f4dcdb73de4e3",
-    "astro": "7.4.14"
+    "blume": "2.3.0"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.19"
   }
 }

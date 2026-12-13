@@ -12,7 +12,8 @@ export async function requireOwner(q: Queryable, personId: string, id: string) {
   if (m?.owner_id !== personId) throw new Forbidden("only the memory's owner can change or forget it");
 }
 
-async function erase(ctx: Pick<Ctx, "media">, q: Queryable, tenantId: string, actorId: string, id: string, reason?: string) {
+/** Erases a memory and what derives from it. The ledger names the root `forget`, or `reject` when a person turned down a proposal. */
+export async function erase(ctx: Pick<Ctx, "media">, q: Queryable, tenantId: string, actorId: string, id: string, reason?: string, rootOp: "forget" | "reject" = "forget") {
   const removed: string[] = [];
   let frontier = [id];
   while (frontier.length) {
@@ -39,7 +40,7 @@ async function erase(ctx: Pick<Ctx, "media">, q: Queryable, tenantId: string, ac
     if (frontier.length) await q.query("delete from memory_association where tenant_id = $1 and (from_id = any($2::uuid[]) or to_id = any($2::uuid[]))", [tenantId, frontier]);
     for (const r of frontier) {
       removed.push(r);
-      await appendEvent(q, { tenantId, actorId, op: r === id ? "forget" : "cascade_forget", recordId: r, detail: { reason: reason ?? null, root: id } });
+      await appendEvent(q, { tenantId, actorId, op: r === id ? rootOp : "cascade_forget", recordId: r, detail: { reason: reason ?? null, root: id } });
     }
   }
   return { forgotten: removed };

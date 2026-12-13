@@ -41,6 +41,7 @@ Each feature file starts with an H1 title and one paragraph describing the user-
 - [Connect an agent app](./connect-an-agent-app.md) covers `connect` for Claude Code, Claude Desktop, Cursor and any other app, and the agent's grant.
 - [Recall and remember over MCP](./mcp-recall-and-remember.md) covers the stdio MCP server, `remember`, `recall`, `prime`, and the recall rule across channels that `demo` shows.
 - [Ingest Claude Code sessions](./ingest-claude-sessions.md) covers `ingest claude`, its `--dry-run`, re-runs, and recalling the episodes.
+- [Review what agents propose](./review-and-approve.md) covers `review`, `show`, `approve`, `reject`, `pin`, `unpin` and `forget`.
 - [Several memories](./several-memories.md) covers `new`, `use`, `memories` and `--memory`, and that memories stay apart.
 - [Project memory files](./project-memory-files.md) covers `project check`, `project read` and `project publish` in a git repository.
 - [Daemon lifecycle](./daemon-lifecycle.md) covers `start`, `status`, `stop`, `start --keep` and the idle stop.

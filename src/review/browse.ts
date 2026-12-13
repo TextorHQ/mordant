@@ -67,7 +67,8 @@ export async function reviewStory(ctx: Pick<Ctx, "db">, person: Pick<Person, "id
   const reader: OwnerReader = { via: "owner", person };
   // A version, a parent or a child that was erased is listed too, with its content blank: the person sees that it existed.
   const visible = async (ids: string[]) => reviewRows(ctx.db, person.tenantId, await admitted(ctx.db, reader, { ids, erased: true }).then((r) => r.map((x) => x.id)));
-  const [seen] = await admitted(ctx.db, reader, { ids: [id] });
+  // An erased memory is still here as a blank page with its events, so the person can see that it was forgotten.
+  const [seen] = await admitted(ctx.db, reader, { ids: [id], erased: true });
   if (!seen) throw new NotFound();
   const [memory] = await reviewRows(ctx.db, person.tenantId, [seen.id]);
   if (!memory) throw new NotFound();

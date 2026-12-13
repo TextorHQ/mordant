@@ -6,7 +6,7 @@ import { canonicalJson, sha256 } from "./crypto.js";
  * with and still verify: promote, keep_in_mind, release_from_mind, mind_share and mind_unshare. No code reads an op name back.
  */
 export type LedgerOp =
-  | "remember" | "supersede" | "approve" | "forget" | "cascade_forget" | "consolidate" | "pin" | "unpin"
+  | "remember" | "supersede" | "approve" | "reject" | "forget" | "cascade_forget" | "consolidate" | "pin" | "unpin"
   | "grant_issued" | "grant_revoked" | "channel_members_set" | "role_holders_set" | "resource_access_set"
   | "media_faded" | "media_restored" | "media_pinned" | "media_retention_set"
   | "share" | "unshare" | "grant_minds_set" | "agent_retired"

@@ -2,11 +2,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Ctx } from "../src/context.js";
 import { NotFound } from "../src/domain.js";
 import { createApp } from "../src/http/app.js";
-import { testContext, world } from "./helpers.js";
+import { primingKit, testContext, world } from "./helpers.js";
 import { forget } from "../src/revise/forget.js";
 import { reviewStory, browse } from "../src/review/browse.js";
 import { recall } from "../src/recall/recall.js";
 import { remember } from "../src/encode/remember.js";
+import { approveProposal, forgetOwn, rejectProposal } from "../src/review/decide.js";
 
 let ctx: Ctx;
 let w: Awaited<ReturnType<typeof world>>;
@@ -62,7 +63,11 @@ describe("the mind view: nothing is hidden from the person it belongs to", () =>
     const m = await remember(ctx, w.caller, { channel_id: w.ch.private, kind: "fact", content: "A wrong phone number" });
     await forget(ctx, w.caller, { id: m.id, channel_id: w.ch.private });
     expect(ids(await browse(ctx, viewer(w.people.olivia)))).not.toContain(m.id);
-    await expect(reviewStory(ctx, viewer(w.people.olivia), m.id)).rejects.toBeInstanceOf(NotFound);
+    // Its page is still there to read, blank, with the ledger's account of what happened.
+    const page = await reviewStory(ctx, viewer(w.people.olivia), m.id);
+    expect(page.memory).toMatchObject({ status: "erased", content: "" });
+    expect(page.events.map((e) => e.op)).toEqual(["remember", "forget"]);
+    await expect(reviewStory(ctx, viewer(w.people.alice), m.id)).rejects.toBeInstanceOf(NotFound);
   });
 });
 
@@ -238,5 +243,28 @@ describe("shared minds over HTTP", () => {
     expect((await call("POST", `/v1/shared-minds/${mind}/archive`, session)).body.archived_at).not.toBeNull();
     expect((await call("GET", "/v1/shared-minds", session)).body.find((m: { id: string }) => m.id === mind).archived_at).not.toBeNull();
     expect((await call("POST", "/v1/shared-minds/00000000-0000-4000-8000-000000000000/archive", session)).status).toBe(404);
+  });
+});
+
+describe("a person decides on proposals", () => {
+  it("answers not found to anyone but the memory's owner, and writes reject to the ledger for the owner", async () => {
+    const k = await primingKit();
+    const { ctx, w } = k;
+    const viewer = (id: string) => ({ id, tenantId: w.olivia.tenantId });
+    const m = await remember(ctx, k.agent, { channel_id: w.ch.private, kind: "trait", content: "I answer in lists.", source_type: "inferred" });
+    expect(m.status).toBe("proposed");
+    const stranger = viewer(w.people.alice);
+    await expect(approveProposal(ctx, stranger, m.id)).rejects.toThrow(NotFound);
+    await expect(rejectProposal(ctx, stranger, m.id)).rejects.toThrow(NotFound);
+    await expect(forgetOwn(ctx, stranger, m.id)).rejects.toThrow(NotFound);
+
+    await rejectProposal(ctx, viewer(w.people.olivia), m.id, "no");
+    const { events, memory } = await reviewStory(ctx, viewer(w.people.olivia), m.id);
+    expect(memory).toMatchObject({ status: "erased", content: "" });
+    expect(events.map((e) => e.op)).toEqual(["remember", "reject"]);
+    // Only a proposal can be rejected, and an erased one is gone for forget too.
+    await expect(rejectProposal(ctx, viewer(w.people.olivia), m.id)).rejects.toThrow(NotFound);
+    await expect(forgetOwn(ctx, viewer(w.people.olivia), m.id)).rejects.toThrow(NotFound);
+    await ctx.db.close();
   });
 });

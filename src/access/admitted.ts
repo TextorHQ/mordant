@@ -185,20 +185,17 @@ async function channelAdmitted(q: Queryable, reader: ChannelReader, opts: Select
            -- Text with no words worth searching for matches every memory, ranked by nothing.
            select m.id, 0 from tsq join memory_record m on m.tenant_id = $1 where tsq.q is null
          ) r group by id) w on w.id = v.id` : ""}
-       where not $16 or (select q from tsq) is not null),
+       where not $16 or (select q from tsq) is not null)
      -- 3. ranked: the order recall returns, best first.
-     ranked as (
-       select f.*, f.rel as score from found f
-       order by score desc, f.recorded_at desc, f.id
-       limit $8)
-     select r.id, r.kind, r.content_text as content, r.classification, r.source_type, r.source_trust,
-            case when r.writer_id <> r.owner_id then r.writer_id end as author_id,
+     select f.id, f.kind, f.content_text as content, f.classification, f.source_type, f.source_trust,
+            case when f.writer_id <> f.owner_id then f.writer_id end as author_id,
             case when sm.id is not null then jsonb_build_object('kind', sm.kind, 'id', sm.id, 'name', sm.name)
-                 when r.agent_id is not null then jsonb_build_object('kind', 'agent', 'id', r.agent_id)
+                 when f.agent_id is not null then jsonb_build_object('kind', 'agent', 'id', f.agent_id)
                  else '{"kind": "person"}'::jsonb end as mind,
-            r.recorded_at, r.valid_from, r.valid_to, r.confidence, r.payload, r.score
-     from ranked r left join shared_mind sm on sm.id = r.mind_id
-     order by r.score desc, r.recorded_at desc, r.id`,
+            f.recorded_at, f.valid_from, f.valid_to, f.confidence, f.payload, f.rel as score
+     from found f left join shared_mind sm on sm.id = f.mind_id
+     order by score desc, f.recorded_at desc, f.id
+     limit $8`,
     [caller.tenant, kinds, channel.viewerIds, opts.query.trim(), maxRank, publicOnly, opts.ids ?? null, opts.limit, opts.agentId ?? null,
       opts.ownerId ?? null, opts.unconsolidated ?? false, opts.audienceId ?? null, opts.cue?.dimension ?? null, opts.cue?.value ?? null,
       opts.skillName ?? null, opts.matchOnly ?? false, opts.subjectIds ?? null, opts.recordedAfter?.toISOString() ?? null,

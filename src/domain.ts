@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { MEMORY_KINDS, type MemoryKind } from "./domain/kinds.js";
+import { KIND_RULES, MEMORY_KINDS, type MemoryKind } from "./domain/kinds.js";
 export { MEMORY_KINDS, type MemoryKind };
 
 /** What recall searches: what happened, what is true, what is owed. */
@@ -12,6 +12,17 @@ export const WORLD_KINDS = ["episode", "fact", "intent"] as const satisfies read
  * them and a person approves them. They are read with `self`, not `recall`.
  */
 export const SELF_KINDS = ["trait", "adaptation", "narrative"] as const satisfies readonly MemoryKind[];
+
+type KindsWith<R extends Partial<(typeof KIND_RULES)[MemoryKind]>> = {
+  [K in MemoryKind]: (typeof KIND_RULES)[K] extends R ? K : never;
+}[MemoryKind];
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
+// A kind moved in KIND_RULES but not in these lists fails typecheck here.
+const _listsMatchTable: [
+  Same<(typeof WORLD_KINDS)[number], KindsWith<{ sharedMind: true }>>,
+  Same<(typeof SELF_KINDS)[number], KindsWith<{ writer: "agent" }>>,
+] = [true, true];
+void _listsMatchTable;
 
 /**
  * How to do something. An agent proposes a skill and a person approves it, because a skill is

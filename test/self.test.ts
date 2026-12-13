@@ -49,6 +49,15 @@ describe("an agent's self", () => {
     expect(found.memory).toMatchObject({ status: "superseded", superseded_by: second.id });
   });
 
+  it("retires only the older story in its own audience", async () => {
+    const mine = (await selfOf(ctx, w.caller, { channel_id: w.ch.private })).narrative;
+    const withAlice = await propose("narrative", "With Alice I am the one who keeps the shared calendar.", w.ch.alice);
+    await approve(withAlice.id);
+    expect((await selfOf(ctx, w.caller, { channel_id: w.ch.alice })).narrative?.id).toBe(withAlice.id);
+    const [row] = await ctx.db.query<{ status: string }>("select status from memory_record where id = $1", [mine!.id]);
+    expect(row?.status).toBe("active");
+  });
+
   it("stays with the audience it was formed with", async () => {
     const withAlice = await propose("adaptation", "With Alice I keep answers to two lines.", w.ch.alice);
     await approve(withAlice.id);

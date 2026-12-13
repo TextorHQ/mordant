@@ -397,9 +397,7 @@ export class ReferenceModel implements MemorySystem {
         // Erasing a memory also erases the older versions it replaced and everything built from it.
         let gone = [step.memory];
         while (gone.length) {
-          // Erasing clears what a memory rests on, as `erase` in `src/revise/forget.ts` clears `source_refs`: a page still lists
-          // an erased parent or child, blanked, whatever its sources were.
-          for (const i of gone) Object.assign(this.memories[i]!, { status: "erased", sources: [] });
+          for (const i of gone) this.memories[i]!.status = "erased";
           gone = this.memories.flatMap((m, i) => (m.status !== "erased" && (gone.includes(m.supersededBy ?? -1) || m.derived.some((d) => gone.includes(d))) ? [i] : []));
         }
         return;

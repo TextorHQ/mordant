@@ -1,5 +1,6 @@
 import type { Queryable } from "../db/index.js";
 import { classificationRank, type MemoryKind } from "../domain.js";
+import type { Embedding as Vector } from "../encode/embedder.js";
 import type { RecalledMemory } from "../recall/contracts.js";
 import { audienceCovers } from "../services/roles.js";
 import type { ChannelReader, OwnerReader, Reader } from "./channel.js";
@@ -48,6 +49,8 @@ export type Select = {
   pinned?: boolean;
   /** Each memory's `change`: null unless it replaced another. */
   changes?: boolean;
+  /** The query's vector. A search with one ranks by meaning as well as words. */
+  meaning?: Vector;
 };
 
 /** What a person looking at their own mind may select. The mind view shows every kind, classification and mind, in any state but erased. */
@@ -142,6 +145,8 @@ async function channelAdmitted(q: Queryable, reader: ChannelReader, opts: Select
   const publicOnly = channel.kind === "public";
   const maxRank = publicOnly ? 0 : classificationRank(caller.scope.max_classification);
   const search = opts.query.trim() !== "";
+  // Meaning joins only a search, and only the memories `visible` already holds, so a hidden memory is never read or ranked.
+  const meaning = search ? opts.meaning : undefined;
   // Rules 0 to 3 for row `m` with audience `a`, whatever its status or end. A memory and the version its change quotes both pass them.
   const sees = (m: string, a: string) => `${m}.tenant_id = $1
        and ${m}.kind = any($2::text[])
@@ -216,21 +221,40 @@ async function channelAdmitted(q: Queryable, reader: ChannelReader, opts: Select
            -- Text with no words worth searching for matches every memory, ranked by nothing.
            select m.id, 0 from tsq join memory_record m on m.tenant_id = $1 where tsq.q is null
          ) r group by id) w on w.id = v.id` : ""}
-       where not $16 or (select q from tsq) is not null)
+       where not $16 or (select q from tsq) is not null)${meaning ? `,
+     -- 2b. meaning: the visible memories nearest the query's vector, of the same model. Exact, over what visible holds.
+     --     cosine_distance() is not an index operator, so the planner cannot pick the HNSW index and filter after it, which
+     --     returned 0.42 of the true nearest ten when 12% of 1,000 memories were visible. Do not write it as <=>.
+     meaning as (
+       select v.id, row_number() over (order by cosine_distance(e.embedding, $24::vector), v.id) as r
+       from visible v join memory_embedding e on e.memory_id = v.id and e.model = $25
+       order by r limit $8),
+     -- 2c. fused: reciprocal rank fusion, 1/(60 + rank) of the words plus 1/(60 + rank) of the meaning. A memory in one list scores its half.
+     --     The words' rank breaks ties as the final order does, so a result with no meaning keeps the order of words alone.
+     fused as (
+       select f.*, coalesce(1::float8 / (60 + w.r), 0) + coalesce(1::float8 / (60 + mn.r), 0) as score
+       from (select * from found
+             union all
+             select v.*, 0::float8 from visible v join meaning mn on mn.id = v.id
+             where (not $16 or (select q from tsq) is not null) and not exists (select 1 from found f where f.id = v.id)) f
+       left join (select id, row_number() over (order by rel desc, recorded_at desc, id) as r
+                  from found where (select q from tsq) is not null) w on w.id = f.id
+       left join meaning mn on mn.id = f.id)` : ""}
      -- 3. ranked: the order recall returns, best first.
      select f.id, f.kind, f.content_text as content, f.classification, f.source_type, f.source_trust,
             case when f.writer_id <> f.owner_id then f.writer_id end as author_id,
             case when sm.id is not null then jsonb_build_object('kind', sm.kind, 'id', sm.id, 'name', sm.name)
                  when f.agent_id is not null then jsonb_build_object('kind', 'agent', 'id', f.agent_id)
                  else '{"kind": "person"}'::jsonb end as mind,
-            f.recorded_at, f.valid_from, f.valid_to, f.confidence, f.payload, f.rel as score${opts.changes ? `, ${change("f")} as change` : ""}
-     from found f left join shared_mind sm on sm.id = f.mind_id
+            f.recorded_at, f.valid_from, f.valid_to, f.confidence, f.payload, ${meaning ? "f.score" : "f.rel as score"}${opts.changes ? `, ${change("f")} as change` : ""}
+     from ${meaning ? "fused" : "found"} f left join shared_mind sm on sm.id = f.mind_id
      order by score desc, f.recorded_at desc, f.id
      limit $8`,
     [caller.tenant, kinds, channel.viewerIds, opts.query.trim(), maxRank, publicOnly, opts.ids ?? null, opts.limit, opts.agentId ?? null,
       opts.ownerId ?? null, opts.unconsolidated ?? false, opts.audienceId ?? null, opts.cue?.dimension ?? null, opts.cue?.value ?? null,
       opts.skillName ?? null, opts.matchOnly ?? false, opts.subjectIds ?? null, opts.recordedAfter?.toISOString() ?? null,
       opts.dueBefore?.toISOString() ?? null, opts.pinned ?? false,
-      caller.scope.minds === "all" ? null : JSON.stringify(caller.scope.minds), caller.agent, caller.person],
+      caller.scope.minds === "all" ? null : JSON.stringify(caller.scope.minds), caller.agent, caller.person,
+      ...(meaning ? [`[${meaning.vector.join(",")}]`, meaning.model] : [])],
   );
 }

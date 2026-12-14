@@ -7,7 +7,10 @@ import { audienceCovers } from "../src/services/roles.js";
 import { score } from "../evals/leak/bench.js";
 import { generate } from "../evals/leak/generate.js";
 import { MordantSystem } from "../evals/leak/mordant.js";
-import { testContext } from "./helpers.js";
+import { loadConfig } from "../src/config.js";
+import { createContext } from "../src/context.js";
+import { fakeEmbedder } from "../src/encode/embedder.js";
+import { Embedding } from "../src/encode/embedding.js";
 
 /**
  * The channel query as it was before it read in three steps (visible, found, ranked), kept to prove the steps changed
@@ -76,14 +79,22 @@ const before = (search: boolean) =>
    order by score desc, m.recorded_at desc, m.id
    limit $8`;
 
-type Tally = { compared: number; rows: number; searched: number; differ: string[] };
+type Tally = { compared: number; rows: number; searched: number; differ: string[]; fused: number; fusedRows: number; foreign: string[] };
 
 /** A database that runs the old query beside every channel admitted() query, in the same transaction, and tallies any difference. */
 function comparing(db: Db, t: Tally): Db {
   const wrap = (q: Queryable): Queryable => ({
     async query<T>(sql: string, params: unknown[] = []) {
       const rows = await q.query<T>(sql, params);
-      if (sql.includes("visible as not materialized")) {
+      if (sql.includes("visible as not materialized") && params.length > 23) {
+        // A search by meaning may only return what the same select returns with no query: the visible set, column for column but the score.
+        const visible = await q.query(before(false), [...params.slice(0, 3), "", ...params.slice(4, 7), 100_000, ...params.slice(8, 15), false, ...params.slice(16, 23)]);
+        const key = ({ score: _s, change: _c, ...r }: Record<string, unknown>) => JSON.stringify(r);
+        const known = new Set((visible as Record<string, unknown>[]).map(key));
+        t.fused++;
+        t.fusedRows += rows.length;
+        for (const r of rows as Record<string, unknown>[]) if (!known.has(key(r))) t.foreign.push(String(r.id));
+      } else if (sql.includes("visible as not materialized")) {
         const search = params[3] !== "";
         const old = await q.query(before(search), params);
         t.compared++;
@@ -101,9 +112,10 @@ function comparing(db: Db, t: Tally): Db {
 
 describe("admitted() in three steps", () => {
   it("returns the same rows in the same order as the query before it, for every reader and select", async () => {
-    const ctx = await testContext();
-    const t: Tally = { compared: 0, rows: 0, searched: 0, differ: [] };
-    const c = { ...ctx, db: comparing(ctx.db, t) };
+    const ctx = await createContext({ config: loadConfig({}), inMemory: true, embedder: fakeEmbedder() });
+    const t: Tally = { compared: 0, rows: 0, searched: 0, differ: [], fused: 0, fusedRows: 0, foreign: [] };
+    // With embeddings off the query is main's, score included. The second pass below reads with meaning through the same database.
+    const c = { ...ctx, db: comparing(ctx.db, t), embedding: new Embedding(ctx.db, null) };
     try {
       const systems: MordantSystem[] = [];
       // The leak scenarios read through recall, self, priming and the person's view, every one through the comparing database.
@@ -145,6 +157,7 @@ describe("admitted() in three steps", () => {
           ...(cue ? [{ query: "", cue, limit: 100 }, { query: words[1] ?? "x", cue, limit: 100 }] : []),
           { query: "", kinds: ["skill"], skillName: "nothing-by-this-name", limit: 1 },
         ];
+        let drained = false;
         for (const caller of callers) {
           selects.push({ query: "", agentId: caller.agent!, limit: 100 });
           for (const channelId of channels) {
@@ -156,6 +169,11 @@ describe("admitted() in three steps", () => {
             await c.db.tx(async (q) => {
               for (const s of selects) await admitted(q, { via: "channel", caller, channel }, s);
             });
+            if (!drained) await ctx.embedding.drain(), (drained = true);
+            for (const s of selects.filter((s) => s.query.trim() !== "")) {
+              const meaning = (await ctx.embedding.forQuery(s.query)) ?? undefined;
+              await c.db.tx((q) => admitted(q, { via: "channel", caller, channel }, { ...s, meaning }));
+            }
           }
         }
       }
@@ -166,5 +184,8 @@ describe("admitted() in three steps", () => {
     expect(t.searched).toBeGreaterThan(100);
     expect(t.compared - t.searched).toBeGreaterThan(100);
     expect(t.rows).toBeGreaterThan(1000);
+    expect(t.foreign).toEqual([]);
+    expect(t.fused).toBeGreaterThan(100);
+    expect(t.fusedRows).toBeGreaterThan(100);
   }, 600_000);
 });

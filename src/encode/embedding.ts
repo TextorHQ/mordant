@@ -90,22 +90,48 @@ export class Embedding {
         this.failing = false;
         this.retryAt = 0;
       } catch (err) {
-        if (this.abandoned) return done;
-        if (err instanceof EmbeddingRuntimeUnavailable) {
-          this.unavailable = true;
-          this.report(`Mordant: embeddings are off: the embedding runtime is not installed. ${err.message}. See docs/local.md to add it.`);
-          return done;
-        }
-        this.retryAt = Date.now() + RETRY_AFTER_MS;
-        if (!this.failing) {
-          this.failing = true;
-          this.report(`Mordant: embedding stopped, ${done} done. It tries again at a write after a minute. ${err instanceof Error ? err.message : err}`);
-        }
+        this.fail(err, done);
       }
       return done;
     };
     this.pass = run().finally(() => (this.pass = undefined));
     return this.pass;
+  }
+
+  /** A failed pass or a failed query embedding: a missing runtime turns embeddings off, any other failure waits out the retry minute. */
+  private fail(err: unknown, done: number) {
+    if (this.abandoned) return;
+    if (err instanceof EmbeddingRuntimeUnavailable) {
+      this.unavailable = true;
+      this.report(`Mordant: embeddings are off: the embedding runtime is not installed. ${err.message}. See docs/local.md to add it.`);
+      return;
+    }
+    this.retryAt = Date.now() + RETRY_AFTER_MS;
+    if (!this.failing) {
+      this.failing = true;
+      this.report(`Mordant: embedding stopped, ${done} done. It tries again at a write after a minute. ${err instanceof Error ? err.message : err}`);
+    }
+  }
+
+  /**
+   * The vector of a recall's query, or null when recall should rank by words alone: no embedder, a runtime that is
+   * missing, a failure in the last minute, no words, or a model that has not loaded. A recall never waits for a load,
+   * so the first one starts it in the background and answers at once.
+   */
+  async forQuery(text: string): Promise<Vector | null> {
+    const embedder = this.embedder;
+    if (!embedder || this.closed || this.unavailable || Date.now() < this.retryAt || !text.trim()) return null;
+    if (embedder.loaded === false) {
+      if (!embedder.loading) embedder.embed([text]).catch((err) => this.fail(err, 0));
+      return null;
+    }
+    try {
+      const [vector] = await embedder.embed([text]);
+      return { model: embedder.model, vector: vector! };
+    } catch (err) {
+      this.fail(err, 0);
+      return null;
+    }
   }
 
   /** How many memories have no vector of this embedder's model. */

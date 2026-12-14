@@ -1,0 +1,147 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { loadConfig } from "../src/config.js";
+import { createContext, type Ctx } from "../src/context.js";
+import { DIMS, fakeEmbedder, type Embedder, type ModelId } from "../src/encode/embedder.js";
+import { remember } from "../src/encode/remember.js";
+import { recall } from "../src/recall/recall.js";
+import { world, type World } from "./helpers.js";
+
+/** Texts of one concept share a direction, and a text of no concept gets a direction of its own, so only a concept makes two texts close. */
+const CONCEPTS = [["car", "automobile", "vehicle"], ["dog", "puppy", "hound"], ["tea", "infusion", "brew"]];
+function conceptual(extra: Partial<Embedder> = {}): Embedder {
+  const fake = fakeEmbedder();
+  return {
+    model: "concept-stub@1" as ModelId,
+    async embed(texts) {
+      const hashed = await fake.embed(texts);
+      return texts.map((t, i) => {
+        const k = CONCEPTS.findIndex((words) => words.some((w) => t.toLowerCase().includes(w)));
+        return k < 0 ? hashed[i]! : Float32Array.from({ length: DIMS }, (_, d) => (d === k ? 1 : 0));
+      });
+    },
+    ...extra,
+  };
+}
+
+let ctx: Ctx;
+let w: World;
+const open = async (embedder: Embedder | null) => {
+  ctx = await createContext({ config: loadConfig({}), inMemory: true, embedder });
+  w = await world(ctx);
+};
+afterEach(() => ctx.db.close());
+
+const say = (content: string, channel_id = w.ch.private) => remember(ctx, w.caller, { channel_id, kind: "fact", content });
+const ask = async (query: string, channel_id = w.ch.private) => (await recall(ctx, w.caller, { channel_id, query })).items;
+
+describe("recall by meaning", () => {
+  beforeEach(() => open(conceptual()));
+
+  it("finds a paraphrase that shares no word with the question", async () => {
+    const car = await say("Alice drives an old automobile to work.");
+    await say("Alice waters the garden on Sundays.");
+    expect(await ask("vehicle")).toHaveLength(0);
+    await ctx.embedding.drain();
+    expect((await ask("vehicle"))[0]!.id).toBe(car.id);
+  });
+
+  it("still finds a memory with no vector by its words", async () => {
+    const early = await say("Bob likes strong tea in the morning.");
+    await ctx.embedding.drain();
+    const late = await say("Bob drives a vehicle with a loud horn.");
+    expect(ctx.embedding.embedder).not.toBeNull();
+    const found = (await ask("horn vehicle")).map((i) => i.id);
+    expect(found).toContain(late.id);
+    expect(found).toContain(early.id);
+  });
+
+  it("ranks a memory that both lists agree on above one only the words found and one only the meaning found", async () => {
+    await say("Tea at the hound show.");
+    await say("An infusion of leaves.");
+    const both = await say("Tea and a good brew.");
+    await ctx.embedding.drain();
+    const items = await ask("tea");
+    expect(items[0]!.id).toBe(both.id);
+    expect(items).toHaveLength(3);
+  });
+
+  it("never reads or ranks a memory the reader may not see", async () => {
+    const here = w.ch.bob;
+    const mine = await say("Bob drives an old automobile to work.", here);
+    const other = await say("Bob keeps a vehicle in the garage.", here);
+    await ctx.embedding.drain();
+    const without = (await ask("vehicle", here)).map((i) => i.id);
+    expect([...without].sort()).toEqual([mine.id, other.id].sort());
+    const hidden = await say("Alice and Olivia share a private car vehicle automobile secret.", w.ch.alice);
+    await ctx.embedding.drain();
+    const withHidden = (await ask("vehicle", here)).map((i) => i.id);
+    expect(withHidden).toEqual(without);
+    expect(withHidden).not.toContain(hidden.id);
+  });
+});
+
+describe("the plan of a search by meaning", () => {
+  it("is an exact scan over the visible memories, never the HNSW index", async () => {
+    await open(conceptual());
+    await say("Alice drives an old automobile to work.");
+    await ctx.embedding.drain();
+    const seen: { sql: string; params: unknown[] }[] = [];
+    const db = ctx.db;
+    const spy = { ...db, query: db.query.bind(db) } as typeof db;
+    const wrap = (q: typeof db): typeof db => ({ ...q, query: (async (sql: string, params: unknown[] = []) => (seen.push({ sql, params }), q.query(sql, params))) as typeof db.query });
+    await recall({ db: { ...spy, tx: (fn) => db.tx((q) => fn(wrap(q as typeof db))) } as typeof db, embedding: ctx.embedding }, w.caller, { channel_id: w.ch.private, query: "vehicle" });
+    const search = seen.find((s) => s.sql.includes("meaning as"))!;
+    expect(search).toBeDefined();
+    const plan = (await db.query<Record<string, string>>(`explain ${search.sql}`, search.params)).map((r) => Object.values(r)[0]).join("\n");
+    expect(plan).toContain("memory_embedding");
+    expect(plan).not.toContain("memory_embedding_hnsw");
+  });
+});
+
+describe("recall with embeddings off", () => {
+  it("ranks by words alone, the same as a context that has an embedder and no vectors yet", async () => {
+    await open(null);
+    const a = await say("Alice drives an old automobile to work.");
+    const b = await say("Alice drives to work on Mondays.");
+    const off = (await ask("drives work")).map((i) => i.id);
+    await ctx.db.close();
+    await open(conceptual());
+    const c = await say("Alice drives an old automobile to work.");
+    const d = await say("Alice drives to work on Mondays.");
+    const noVectors = (await ask("drives work")).map((i) => i.id);
+    expect(off).toHaveLength(2);
+    expect(off.map((id) => (id === a.id ? 0 : 1))).toEqual(noVectors.map((id) => (id === c.id ? 0 : 1)));
+  });
+});
+
+describe("a model that has not loaded", () => {
+  it("answers by words at once and starts the load once", async () => {
+    let loaded = false;
+    let loads = 0;
+    const base = conceptual();
+    const slow: Embedder = {
+      ...base,
+      get loaded() {
+        return loaded;
+      },
+      get loading() {
+        return loads > 0 && !loaded;
+      },
+      async embed(texts) {
+        loads++;
+        await new Promise((r) => setTimeout(r, 50));
+        loaded = true;
+        return base.embed(texts);
+      },
+    };
+    await open(slow);
+    const car = await say("Alice drives an old automobile to work.");
+    expect(await ask("vehicle")).toHaveLength(0);
+    expect(loads).toBe(1);
+    expect(await ask("vehicle")).toHaveLength(0);
+    expect(loads).toBe(1);
+    await new Promise((r) => setTimeout(r, 100));
+    await ctx.embedding.drain();
+    expect((await ask("vehicle"))[0]!.id).toBe(car.id);
+  });
+});

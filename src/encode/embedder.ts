@@ -27,6 +27,8 @@ export interface Embedder {
   readonly model: ModelId;
   /** True while the first call is still loading the model, which can mean a download that cannot be stopped. */
   readonly loading?: boolean;
+  /** False until the model has loaded. An embedder with nothing to load leaves it out. */
+  readonly loaded?: boolean;
   embed(texts: string[]): Promise<Float32Array[]>;
 }
 
@@ -92,6 +94,7 @@ export function localEmbedder(
   const model = `${c.model}@${c.revision}:q8:${EMBEDDING_RECIPE}` as ModelId;
   let ready: Promise<(texts: string[]) => Promise<Float32Array[]>> | undefined;
   let loading = false;
+  let loaded = false;
   const load = async () => {
     const { pipeline, env } = await importRuntime().catch((err) => Promise.reject(new EmbeddingRuntimeUnavailable(err)));
     env.cacheDir = c.modelsDir;
@@ -111,6 +114,7 @@ export function localEmbedder(
       },
     });
     if (announced) notice("Mordant: the embedding model is ready.");
+    loaded = true;
     return async (texts: string[]) => {
       const out = await extractor(texts, { pooling: "mean", normalize: true });
       const [n, width] = out.dims as [number, number];
@@ -122,6 +126,9 @@ export function localEmbedder(
     model,
     get loading() {
       return loading;
+    },
+    get loaded() {
+      return loaded;
     },
     embed: async (texts) => {
       if (!ready) {
@@ -147,6 +154,9 @@ export function cachedEmbedder(inner: Embedder, dir: string): Embedder {
     model: inner.model,
     get loading() {
       return inner.loading;
+    },
+    get loaded() {
+      return inner.loaded;
     },
     async embed(texts) {
       const out = new Array<Float32Array | undefined>(texts.length);

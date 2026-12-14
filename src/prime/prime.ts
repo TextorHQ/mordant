@@ -35,12 +35,16 @@ function takeTurns<T>(lists: T[][]): T[] {
  * and recent (its latest episodes and what falls due soon). Every selection is a filter inside admitted(),
  * so a priming holds only what every reader of the channel may already see. Cutting to a budget comes after.
  */
-export async function prime(ctx: Pick<Ctx, "db">, caller: Caller, raw: PrimeInput): Promise<Priming> {
+export async function prime(ctx: Pick<Ctx, "db" | "embedding">, caller: Caller, raw: PrimeInput): Promise<Priming> {
   requireAction(caller, "recall");
   if (!caller.agent) throw new BadRequest("only an agent has a priming to read");
   const agentId = caller.agent;
   const input = PrimeInput.parse(raw);
   const now = Date.now();
+  // Recall caps a query at 1,000 characters. A longer any-word search matches most of the store and flattens the ranking.
+  const search = input.event.text.slice(0, PRIMING_SEARCH);
+  // The model runs before the transaction opens, so a transaction never waits for it.
+  const meaning = (await ctx.embedding.forQuery(search)) ?? undefined;
   return ctx.db.tx(async (q) => {
     const channel = await channelFor(q, caller, input.channel_id);
     const reader: ChannelReader = { via: "channel", caller, channel };
@@ -78,15 +82,13 @@ export async function prime(ctx: Pick<Ctx, "db">, caller: Caller, raw: PrimeInpu
 
     // Cued: what the event brings to mind. The event's own words search; the people it is about, and the
     // memories the best hits are tied to, come with them.
-    // Recall caps a query at 1,000 characters. A longer any-word search matches most of the store and flattens the ranking.
-    const search = input.event.text.slice(0, PRIMING_SEARCH);
     // Each comes with what it replaced (M5), so the change is read whenever the new memory is.
-    const hits = await read({ query: search, kinds: WORLD_KINDS, matchOnly: true, limit: 30, changes: true });
+    const hits = await read({ query: search, kinds: WORLD_KINDS, matchOnly: true, limit: 30, changes: true, meaning });
     const about = subjectIds.length ? await read({ query: "", kinds: WORLD_KINDS, subjectIds, limit: 30, changes: true }) : [];
     const pairs = await associationsOf(q, caller.tenant, hits.slice(0, 5).map((h) => h.id));
     const others = [...new Set(pairs.map((p) => p.other_id))];
     const tied = others.length ? await read({ query: "", kinds: WORLD_KINDS, ids: others, limit: others.length, changes: true }) : [];
-    const [best] = await read({ query: search, kinds: SKILL_KINDS, matchOnly: true, limit: 1, changes: true });
+    const [best] = await read({ query: search, kinds: SKILL_KINDS, matchOnly: true, limit: 1, changes: true, meaning });
     const [file] = best ? await skillsOf(q, caller.tenant, [best]) : [];
     const cued = new Map<string, Candidate>();
     const add = (c: Candidate) => { if (!cued.has(c.memory.id) && !standingIds.has(c.memory.id)) cued.set(c.memory.id, c); };

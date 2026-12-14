@@ -8,7 +8,7 @@ import { background, STORE } from "./memory-file/background.js";
 import { charts, CHARTS_DIR } from "./memory-file/charts.js";
 import { measureGrowth } from "./memory-file/growth.js";
 import { compareLeaks } from "./memory-file/leak.js";
-import { RESULTS_FILE, taskSection, type Results } from "./memory-file/results.js";
+import { makeResults, RESULTS_FILE, taskSection, type Results } from "./memory-file/results.js";
 
 /** The committed results. Every check below either reads them or makes part of them again and compares. */
 const committed = JSON.parse(readFileSync(RESULTS_FILE, "utf8")) as Results;
@@ -79,4 +79,14 @@ describe("the committed results", () => {
       expect(readFileSync(join(CHARTS_DIR, name), "utf8"), `${name} is stale: run npm run eval:memory-file -- --charts-only`).toBe(svg);
     }
   });
+});
+
+describe("a run in processes", () => {
+  it("makes the results one process makes, apart from its timings and date", async () => {
+    const o = { sizes: [10, 100], repeats: 1, leakSeeds: 5 };
+    const untimed = (r: Results) => JSON.stringify({ ...r, made: { ...r.made, date: "" }, growth: r.growth.map((g) => ({ ...g, priming: { ...g.priming, ms: undefined } })) });
+    const one = await makeResults(o, () => {}, 1);
+    expect(untimed(await makeResults(o, () => {}, 5))).toBe(untimed(one));
+    expect(one.leak.seeds).toEqual([1, 2, 3, 4, 5]);
+  }, 300_000);
 });

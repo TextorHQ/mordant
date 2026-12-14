@@ -1,5 +1,5 @@
 # Regenerates the committed eval results on hosted runners, so a change that moves a number need not wait an hour on a laptop.
-# Dispatch it with scripts/pull-eval-results.sh <branch>. It never pushes: download the artifact, commit it, and CI runs as usual.
+# Dispatch it with scripts/pull-eval-results.sh <branch> [all|timeline|memory-file]. It never pushes: download the artifact, commit it, and CI runs as usual.
 name: eval-results
 on:
   workflow_dispatch:
@@ -9,6 +9,12 @@ on:
         required: true
         default: main
         type: string
+      suites:
+        description: Which results to regenerate
+        required: true
+        default: all
+        type: choice
+        options: [all, timeline, memory-file]
 permissions:
   contents: read
 concurrency:
@@ -17,29 +23,20 @@ concurrency:
 env:
   NODE_VERSION: 26.14.0
 
+# Every eval job runs on the ARM runners: four cores of their own, where an x86 runner's four are two cores' threads.
+# The eval is bound by one core per process, so an ARM job runs four processes at once at about full speed.
 jobs:
-  # `npm run eval:timeline` as slices. A 50,000-memory timeline is about 10 CPU minutes, so those go two to a job.
-  # Each slice writes a partial results file; the merge job joins them and gates the whole.
+  # `npm run eval:timeline` as slices, one seed of every size to a job. A cell runs as three processes, one per Mordant
+  # variant (the file arms go with the base one), so a job's four cores run the 50,000-memory variants side by side and
+  # the smaller sizes fill the fourth. Each slice writes a partial results file; the merge job joins them and gates the whole.
   timeline:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+    if: inputs.suites != 'memory-file'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: s50000-01, sizes: "50000", first_seed: 1, seeds: 2, jobs: 2 }
-          - { name: s50000-03, sizes: "50000", first_seed: 3, seeds: 2, jobs: 2 }
-          - { name: s50000-05, sizes: "50000", first_seed: 5, seeds: 2, jobs: 2 }
-          - { name: s50000-07, sizes: "50000", first_seed: 7, seeds: 2, jobs: 2 }
-          - { name: s50000-09, sizes: "50000", first_seed: 9, seeds: 2, jobs: 2 }
-          - { name: s50000-11, sizes: "50000", first_seed: 11, seeds: 2, jobs: 2 }
-          - { name: s50000-13, sizes: "50000", first_seed: 13, seeds: 2, jobs: 2 }
-          - { name: s50000-15, sizes: "50000", first_seed: 15, seeds: 2, jobs: 2 }
-          - { name: s50000-17, sizes: "50000", first_seed: 17, seeds: 2, jobs: 2 }
-          - { name: s50000-19, sizes: "50000", first_seed: 19, seeds: 2, jobs: 2 }
-          - { name: s10000-01, sizes: "10000", first_seed: 1, seeds: 10, jobs: 4 }
-          - { name: s10000-11, sizes: "10000", first_seed: 11, seeds: 10, jobs: 4 }
-          - { name: s100-1000, sizes: "100,1000", first_seed: 1, seeds: 20, jobs: 4 }
+        seed: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,19 +49,20 @@ jobs:
       - name: run the slice
         run: >-
           npm run eval:timeline --
-          --sizes "${{ matrix.sizes }}" --first-seed ${{ matrix.first_seed }} --seeds ${{ matrix.seeds }}
-          --jobs ${{ matrix.jobs }} --out "$RUNNER_TEMP/partial"
+          --sizes "100,1000,10000,50000" --first-seed ${{ matrix.seed }} --seeds 1
+          --jobs 4 --out "$RUNNER_TEMP/partial"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: partial-${{ matrix.name }}
+          name: partial-${{ matrix.seed }}
           path: ${{ runner.temp }}/partial/timeline.json
           if-no-files-found: error
 
-  # `npm run eval:memory-file`, one job: about 14 minutes, which is the wall time of the timeline anyway.
+  # `npm run eval:memory-file`, its parts side by side: the tasks, the growth (one store, grown in order), and the leak seeds in runs.
   memory-file:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+    if: inputs.suites != 'timeline'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -74,7 +72,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
-      - run: npm run eval:memory-file
+      - run: npm run eval:memory-file -- --jobs 6
       - name: stage the files at their repo paths
         run: |
           mkdir -p stage/evals/results stage/docs/evals
@@ -86,36 +84,46 @@ jobs:
           path: stage/
           if-no-files-found: error
 
+  # Runs when every suite asked for succeeded, and stages only their files.
   merge:
     needs: [timeline, memory-file]
-    runs-on: ubuntu-latest
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') }}
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: needs.timeline.result == 'success'
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
-      - run: npm ci
+      - if: needs.timeline.result == 'success'
+        run: npm ci
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.timeline.result == 'success'
         with:
           pattern: partial-*
           path: ${{ runner.temp }}/partials
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.memory-file.result == 'success'
         with:
           name: memory-file
           path: ${{ runner.temp }}/memory-file
       # The merge gates the whole plan again: it is red if any cell did not come back.
       - name: merge the slices
+        if: needs.timeline.result == 'success'
         run: npm run eval:timeline -- --merge "$RUNNER_TEMP"/partials/*/timeline.json
       - name: stage exactly the result files
         run: |
-          mkdir -p stage/evals/results stage/docs/evals
-          cp evals/results/timeline.json evals/results/timeline.md stage/evals/results/
-          cp docs/evals/timeline-crossover.svg stage/docs/evals/
-          cp -R "$RUNNER_TEMP"/memory-file/. stage/
+          mkdir -p stage
+          if [ "${{ needs.timeline.result }}" = success ]; then
+            mkdir -p stage/evals/results stage/docs/evals
+            cp evals/results/timeline.json evals/results/timeline.md stage/evals/results/
+            cp docs/evals/timeline-crossover.svg stage/docs/evals/
+          fi
+          if [ "${{ needs.memory-file.result }}" = success ]; then cp -R "$RUNNER_TEMP"/memory-file/. stage/; fi
           find stage -type f | sort
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

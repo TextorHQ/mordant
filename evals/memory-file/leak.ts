@@ -54,6 +54,15 @@ export async function compareLeaks(seeds: number[], ctx?: Ctx): Promise<LeakComp
   return out;
 }
 
+/** Replays of runs of seeds, in seed order, as the one replay of all their seeds: the seeds joined, every count added. */
+export function joinLeaks([first, ...rest]: LeakComparison[]): LeakComparison {
+  const add = <T>(a: T, b: T): T =>
+    (typeof a === "number" ? a + (b as number)
+      : Array.isArray(a) ? [...a, ...(b as unknown[])]
+      : Object.fromEntries(Object.entries(a as object).map(([k, v]) => [k, add(v, (b as Record<string, unknown>)[k])]))) as T;
+  return rest.reduce(add, first!);
+}
+
 async function replay(scenario: Scenario, out: LeakComparison, ctx?: Ctx) {
   const model = new ReferenceModel(scenario.world);
   const system = ctx ? await MordantSystem.create(ctx, scenario.world, `memory-file-${scenario.seed}`) : null;

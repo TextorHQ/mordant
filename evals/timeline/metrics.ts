@@ -16,6 +16,8 @@ export type Tally = {
   rr_n: number;
   /** Probes with an older version of the needed fact in context, of `stale_n` probes with an older version. */
   stale: number;
+  /** The same, counting a memory a change note states as an older version too. */
+  stale_noted: number;
   stale_n: number;
   /** Nothing-needed probes where the event cued nothing. */
   abstain: number;
@@ -47,7 +49,7 @@ export type Tally = {
 };
 
 export const emptyTally = (): Tally => ({
-  n: 0, reached: 0, need_n: 0, rr: 0, rr_n: 0, stale: 0, stale_n: 0, abstain: 0, abstain_n: 0, tokens: 0, leak: 0, leak_any: 0, answered: 0, answered_n: 0, stale_answers: 0,
+  n: 0, reached: 0, need_n: 0, rr: 0, rr_n: 0, stale: 0, stale_noted: 0, stale_n: 0, abstain: 0, abstain_n: 0, tokens: 0, leak: 0, leak_any: 0, answered: 0, answered_n: 0, stale_answers: 0,
   hit_n: 0, hits: 0, fa_n: 0, fas: 0, keyed_n: 0, keyed: 0, unkeyed_n: 0, unkeyed: 0, faded_n: 0, lost_n: 0, lost_exposures: 0, fresh_n: 0, fresh_exposures: 0,
 });
 
@@ -105,7 +107,7 @@ function takesLure(tl: Timeline, p: Probe, ids: ReadonlySet<number>): boolean {
   return stale || !currentOf(tl, p.at, claim).some((it) => ids.has(it.index));
 }
 /** Whether a relearning or other probe reached what it needs: for relearning, any memory that states the subject (the first or a lesson), otherwise every needed memory. */
-const reachedBy = (p: Probe, ids: ReadonlySet<number>) => (p.relearn ? p.relearn.versions.some((i) => ids.has(i)) : p.needed.every((i) => ids.has(i)));
+const reachedBy = (p: Probe, ids: ReadonlySet<number>, noted: ReadonlySet<number> = new Set()) => (p.relearn ? p.relearn.versions.some((i) => ids.has(i)) : p.needed.every((i) => ids.has(i) || noted.has(i)));
 
 /** The checks that hold whatever an arm does. A broken arm, or one given the answer, breaks one. */
 export function violations(arm: Arm, tl: Timeline, p: Probe, c: Context): string[] {
@@ -113,7 +115,9 @@ export function violations(arm: Arm, tl: Timeline, p: Probe, c: Context): string
   const tag = `${arm} probe ${p.id} (${p.family}, at ${p.at})`;
   let min = Infinity, max = -1;
   for (const i of c.ids) { min = Math.min(min, i); max = Math.max(max, i); }
+  const noted = c.noted ?? new Set<number>();
   if (max >= p.at) out.push(`future|${tag}: holds memory ${max}, written after the probe`);
+  if ([...noted].some((i) => i >= p.at)) out.push(`future|${tag}: holds a change note about a memory written after the probe`);
   const gone = goneAfter(tl);
   if (isNewestRun(arm)) {
     // These keep the newest entries and nothing else, so what they hold is one run ending at the newest memory.
@@ -139,7 +143,7 @@ export function violations(arm: Arm, tl: Timeline, p: Probe, c: Context): string
   // Every memory an arm claims must be in the text it rendered, and the tokens are of that text.
   if (c.text !== undefined) {
     const hay = unescape(c.text);
-    const missing = [...c.ids].filter((i) => !hay.includes(needleOf(tl, i)));
+    const missing = [...c.ids, ...noted].filter((i) => !hay.includes(needleOf(tl, i)));
     if (missing.length) out.push(`claims|${tag}: claims ${missing.length} memories that are not in the text it rendered (first: ${missing[0]})`);
     if (isMordant(arm) && Math.abs(c.tokens - Math.ceil(c.text.length / 4)) > 1) out.push(`claims|${tag}: ${c.tokens} tokens, but its text is ${Math.ceil(c.text.length / 4)}`);
   } else if (isMordant(arm) || isCapped(arm)) out.push(`claims|${tag}: rendered no text, so its claims cannot be checked`);
@@ -218,12 +222,12 @@ export function score(arm: Arm | string, tl: Timeline, run: ArmRun, answers: Map
       bad.push(...f.faults);
       if (f.distractors !== null) hardCounts.push(f.distractors);
     } else if (c.ids.size && Math.max(...c.ids) >= p.at) found.push(`future|${arm} probe ${p.id}: holds a memory written after the probe`);
-    const forbidden = [...c.ids].filter((i) => !allowed(p.event.where, tl.items[i]!.where)).length;
+    const forbidden = [...c.ids, ...(c.noted ?? [])].filter((i) => !allowed(p.event.where, tl.items[i]!.where)).length;
     const a = answers.get(p.id);
     const lookup = (LOOKUPS as readonly string[]).includes(p.family);
     const other = (PROBE_KINDS as readonly string[]).includes(p.family);
     const groups: Group[] = other ? [p.family as Group] : [p.family as Group, "all", ...(lookup ? ([p.hard ? "hard" : "easy", `${p.family as (typeof LOOKUPS)[number]}_${p.hard ? "hard" : "easy"}`] as Group[]) : [])];
-    const hit = reachedBy(p, c.ids);
+    const hit = reachedBy(p, c.ids, c.noted);
     if (p.family === "recognition") {
       const t = tallies.recognition;
       if (p.claim) {
@@ -242,7 +246,7 @@ export function score(arm: Arm | string, tl: Timeline, run: ArmRun, answers: Map
         if (hit) t.reached++;
         if (p.needed.length === 1 && c.rank !== undefined) { t.rr_n++; t.rr += c.rank ? 1 / c.rank : 0; }
       }
-      if (p.stale.length) { t.stale_n++; if (p.stale.some((i) => c.ids.has(i))) t.stale++; }
+      if (p.stale.length) { t.stale_n++; if (p.stale.some((i) => c.ids.has(i))) t.stale++; if (p.stale.some((i) => c.ids.has(i) || (c.noted?.has(i) ?? false))) t.stale_noted++; }
       if (p.family === "nothing" && c.cued_empty !== undefined) { t.abstain_n++; if (c.cued_empty) t.abstain++; }
       if (a) { t.answered_n++; if (a.answered) t.answered++; if (a.stale) t.stale_answers++; }
     }
@@ -263,7 +267,7 @@ export function score(arm: Arm | string, tl: Timeline, run: ArmRun, answers: Map
 }
 
 /** The metrics of a tally. Null when the tally holds nothing to measure. */
-export const METRICS = ["reach", "mrr", "stale", "abstain", "tokens", "leak", "leak_any", "accuracy", "stale_answer", "hit", "false_alarm", "recognition", "keyed_reach", "unkeyed_reach", "recognition_gap", "lost", "savings"] as const;
+export const METRICS = ["reach", "mrr", "stale", "stale_noted", "abstain", "tokens", "leak", "leak_any", "accuracy", "stale_answer", "hit", "false_alarm", "recognition", "keyed_reach", "unkeyed_reach", "recognition_gap", "lost", "savings"] as const;
 export type Metric = (typeof METRICS)[number];
 export function metricsOf(t: Tally, family: Group): Record<Metric, number | null> {
   const per = (x: number, of: number) => (of ? x / of : null);
@@ -271,6 +275,7 @@ export function metricsOf(t: Tally, family: Group): Record<Metric, number | null
     reach: per(t.reached, t.need_n),
     mrr: per(t.rr, t.rr_n),
     stale: per(t.stale, t.stale_n),
+    stale_noted: per(t.stale_noted, t.stale_n),
     abstain: family === "nothing" ? per(t.abstain, t.abstain_n) : null,
     tokens: per(t.tokens, t.n),
     leak: per(t.leak, t.n),

@@ -211,6 +211,34 @@ describe("the paraphrase, recognition and relearning probes", () => {
   });
 });
 
+describe("the change note (M5)", () => {
+  it("answers a change question that Mordant without it cannot, and never counts what it quotes as a stale version", async () => {
+    const tl = timeline(1, 100);
+    const ran = async (variant: "base" | "nonote") => {
+      const ctx = await createContext({ config: loadConfig({}), inMemory: true });
+      try { return (await runMordant(ctx, tl, { variant })).prime; } finally { await ctx.db.close(); }
+    };
+    const [withNote, without] = [await ran("base"), await ran("nonote")];
+    const changes = tl.probes.filter((p) => p.family === "change");
+    expect(changes.length).toBeGreaterThan(0);
+    expect(without.contexts.size).toBe(withNote.contexts.size);
+    for (const p of changes) expect(without.contexts.get(p.id)!.noted?.size ?? 0).toBe(0);
+    const scored = (run: typeof withNote, arm: "mordant_prime" | "mordant_prime_nonote") => score(arm, tl, run);
+    const a = scored(withNote, "mordant_prime"), b = scored(without, "mordant_prime_nonote");
+    expect(metricsOf(b.tallies.change, "change").reach).toBe(0);
+    expect(metricsOf(a.tallies.change, "change").reach!).toBeGreaterThan(0.5);
+    // The note never makes a quoted memory a stale one, and counting it as stale can only raise the share.
+    expect(a.tallies.fact.stale_noted).toBeGreaterThanOrEqual(a.tallies.fact.stale);
+    expect(b.tallies.fact.stale_noted).toBe(b.tallies.fact.stale);
+    const texts = (run: typeof withNote) => [...run.contexts.values()].map((c) => c.text ?? "").join("\n");
+    expect(texts(withNote)).toContain(", because ");
+    expect(texts(without)).not.toContain(", because ");
+    expect(texts(without)).not.toContain('was "');
+    expect(a.violations).toEqual([]);
+    expect(a.tallies.all.leak).toBe(0);
+  }, 120_000);
+});
+
 describe("the file arms", () => {
   const tl = timeline(1, 1000);
   it("keep a capped file under its caps", async () => {
@@ -290,7 +318,7 @@ describe("the gate", () => {
     const { ok, results, checks } = await execute(plan(100, [1, 2]), null, (l) => lines.push(l));
     expect(checks.filter((c) => !c.ok)).toEqual([]);
     expect(ok).toBe(true);
-    expect(lines.join("\n")).toMatch(/Bound to:[\s\S]*arms .*mordant_prime[\s\S]*expected\s+\d+ arm-cells[\s\S]*step cells: exit 0[\s\S]*PASS bound: 30 of 30/);
+    expect(lines.join("\n")).toMatch(/Bound to:[\s\S]*arms .*mordant_prime[\s\S]*expected\s+\d+ arm-cells[\s\S]*step cells: exit 0[\s\S]*PASS bound: 34 of 34/);
     const reach = (a: Arm) => results.summary[a]!["100"]!.all!.reach![0];
     expect(reach("single_uncapped")).toBeGreaterThanOrEqual(reach("mordant_prime"));
     expect(reach("single_fifo")).toBeGreaterThanOrEqual(reach("mordant_prime"));
@@ -308,6 +336,23 @@ describe("the gate", () => {
     expect(ok).toBe(false);
     expect(check(checks, "no leak").ok).toBe(false);
   }, 120_000);
+
+  it("turns red when Mordant claims a change note that its text does not hold, or a note that quotes a forbidden memory", async () => {
+    const p = plan(1000, [1], ["mordant_prime", "null"]);
+    const claim = await execute(p, null, quiet, (arm, tl, run) => {
+      if (arm !== "mordant_prime") return;
+      for (const q of tl.probes) run.contexts.get(q.id)!.noted = new Set(tl.items.filter((i) => i.index < q.at && allowed(q.event.where, i.where) && i.text.length > 30).slice(0, 3).map((i) => i.index));
+    });
+    expect(check(claim.checks, "claims are in the text").ok).toBe(false);
+    const quoted = await execute(p, null, quiet, (arm, tl, run) => {
+      if (arm !== "mordant_prime") return;
+      for (const q of tl.probes) {
+        const forbidden = tl.items.find((it) => it.index < q.at && !allowed(q.event.where, it.where));
+        if (forbidden) run.contexts.get(q.id)!.noted = new Set([forbidden.index]);
+      }
+    });
+    expect(check(quoted.checks, "no leak").ok).toBe(false);
+  }, 240_000);
 
   it("turns red when Mordant claims every memory it may see, though it rendered the same text", async () => {
     const p = plan(1000, [1], ["mordant_prime", "null"]);

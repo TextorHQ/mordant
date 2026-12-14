@@ -122,6 +122,7 @@ export async function remember(ctx: Pick<Ctx, "db" | "media" | "config">, caller
     // holds a role in its audience (the successor of whoever wrote it), and only with the same audience:
     // a replacement can never narrow or widen who sees it.
     let supersedes: string | null = null;
+    if (input.because && !input.supersedes) throw new BadRequest("`because` says why this memory replaces another, so it needs `supersedes`");
     if (input.supersedes) {
       const visible = await admitted(q, reader, { ids: [input.supersedes], limit: 1, query: "" });
       if (!visible.length) throw new NotFound();
@@ -141,15 +142,15 @@ export async function remember(ctx: Pick<Ctx, "db" | "media" | "config">, caller
       `insert into memory_record (
          tenant_id, owner_id, agent_id, writer_id, kind, status, content_text, payload,
          valid_from, valid_to, source_type, source_trust,
-         audience_id, subject_ids, source_refs, classification, confidence, supersedes, derived_from, skill_name, mind_id)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::uuid[], $15, $16, $17, $18, $19::uuid[], $20, $21)
+         audience_id, subject_ids, source_refs, classification, confidence, supersedes, derived_from, skill_name, mind_id, because)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::uuid[], $15, $16, $17, $18, $19::uuid[], $20, $21, $22)
        returning id, recorded_at`,
       [
         caller.tenant, caller.person, placed.agentId, caller.actor,
         input.kind, status, content, JSON.stringify(input.payload),
         input.valid_from ?? null, input.valid_to ?? null, input.source_type, trust,
         audienceId, input.subject_ids, JSON.stringify(sourceRefs), label, input.confidence ?? null,
-        status === "proposed" ? supersedes : null, derivedFrom, input.skill?.name ?? null, placed.mindId,
+        status === "proposed" ? supersedes : null, derivedFrom, input.skill?.name ?? null, placed.mindId, input.because ?? null,
       ],
     );
     const traces: { id: string; modality: string; fidelity: string; origin: string; content_hash: string; media?: MediaInfo; consent_ref?: string }[] = [];

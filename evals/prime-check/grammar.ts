@@ -14,6 +14,7 @@ export type Renderable = {
   kind: string;
   why: string;
   content: string;
+  change?: string;
   source: { source_type: string; source_trust: string; recorded_at: string; written_by: string; author?: string; mind?: { kind: string; name?: string } };
   valid_to: string | null;
   overdue: boolean;
@@ -38,7 +39,8 @@ export function renderItem(i: Renderable, escape = true): string {
   if (mind?.name !== undefined) attrs.push(["mind", mind.kind], ["mind_name", mind.name]);
   if (i.kind === "intent" && i.valid_to) attrs.push(["due", dayOf(i.valid_to)]);
   if (i.overdue) attrs.push(["overdue", "true"]);
-  return `<memory ${attrs.map(([k, v]) => `${k}="${attr(v)}"`).join(" ")}>\n${text(i.content)}\n</memory>`;
+  const change = i.change === undefined ? "" : `<change>${text(i.change)}</change>\n`;
+  return `<memory ${attrs.map(([k, v]) => `${k}="${attr(v)}"`).join(" ")}>\n${text(i.content)}\n${change}</memory>`;
 }
 
 /** A layer as text. An empty layer is the empty string. */

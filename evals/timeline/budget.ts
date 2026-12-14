@@ -7,7 +7,7 @@ import type { Timeline } from "./gen.js";
 export const MATCH_REFS = ["mordant_prime", "single_tidy"] as const;
 export type MatchRef = (typeof MATCH_REFS)[number];
 /** The arms held to a reference's budget. */
-export const MATCH_TARGETS: readonly Arm[] = ["mordant_prime", "mordant", "single_uncapped", "single_fifo", "single_tidy", "index_topics"];
+export const MATCH_TARGETS: readonly Arm[] = ["mordant_prime", "mordant", "single_uncapped", "single_fifo", "single_tidy", "index_topics", "mordant_prime_nonote", "mordant_nonote"];
 export const matchedName = (arm: Arm, ref: MatchRef) => `${arm}@${ref}`;
 export const parseMatched = (name: string): { arm: Arm; ref: MatchRef | null } => {
   const [arm, ref] = name.split("@");
@@ -32,15 +32,17 @@ export function cut(tl: Timeline, run: ArmRun, reference: ArmRun): ArmRun {
   for (const [id, c] of run.contexts) {
     const budget = reference.contexts.get(id)?.tokens;
     if (budget === undefined) continue;
-    const parts = c.parts ?? [...c.ids].sort((a, b) => b - a).map((i) => ({ id: i, tokens: tokensOfItem(tl, i) }));
+    const parts: NonNullable<Context["parts"]> = c.parts ?? [...c.ids].sort((a, b) => b - a).map((i) => ({ id: i, tokens: tokensOfItem(tl, i) }));
     const ids = new Set<number>();
+    const noted = new Set<number>();
     let used = 0;
     for (const part of parts) {
       if (used + part.tokens > budget) break;
       used += part.tokens;
       if (part.id >= 0) ids.add(part.id);
+      if (part.noted !== undefined) noted.add(part.noted);
     }
-    contexts.set(id, { ids, tokens: used, ...(c.cued_empty === undefined ? {} : { cued_empty: c.cued_empty }), ...(c.rank === undefined ? {} : { rank: c.rank }) });
+    contexts.set(id, { ids, noted, tokens: used, ...(c.cued_empty === undefined ? {} : { cued_empty: c.cued_empty }), ...(c.rank === undefined ? {} : { rank: c.rank }) });
   }
   return { arm: run.arm, contexts, notes: [] };
 }

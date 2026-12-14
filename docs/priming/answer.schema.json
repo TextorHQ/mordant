@@ -172,6 +172,9 @@
             "recent"
           ]
         },
+        "change": {
+          "type": "string"
+        },
         "source": {
           "type": "object",
           "properties": {
@@ -298,6 +301,6 @@
       ]
     }
   },
-  "title": "Priming answer, 0.4-draft",
+  "title": "Priming answer, 0.5-draft",
   "description": "What the memory server returns. A server may add fields; a harness must ignore fields it does not know."
 }

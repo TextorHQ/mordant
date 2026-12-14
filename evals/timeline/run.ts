@@ -99,7 +99,7 @@ export type CellOptions = {
 };
 
 /** Each Mordant variant plays the timeline into a store of its own, as its priming arm and its recall arm. */
-const SIMS: [Variant, Arm, Arm][] = [["base", "mordant_prime", "mordant"], ["blind", "mordant_prime_blind", "mordant_blind"], ["nopin", "mordant_prime_nopin", "mordant_nopin"]];
+const SIMS: [Variant, Arm, Arm][] = [["base", "mordant_prime", "mordant"], ["blind", "mordant_prime_blind", "mordant_blind"], ["nopin", "mordant_prime_nopin", "mordant_nopin"], ["nonote", "mordant_prime_nonote", "mordant_nonote"]];
 
 /**
  * A cell's arms, cut into parts that run in processes of their own and give the cells the whole would. The blind and
@@ -107,7 +107,8 @@ const SIMS: [Variant, Arm, Arm][] = [["base", "mordant_prime", "mordant"], ["bli
  * variant, because the budget-matched views cut each to `mordant_prime` or `single_tidy` (MATCH_REFS).
  */
 export function partsOf(arms: Arm[]): Arm[][] {
-  const apart = SIMS.slice(1).map(([, prime, full]) => arms.filter((a) => a === prime || a === full));
+  // The nonote arms are budget-matched to `mordant_prime`, so they stay with the base variant.
+  const apart = SIMS.slice(1).filter(([v]) => v !== "nonote").map(([, prime, full]) => arms.filter((a) => a === prime || a === full));
   return [arms.filter((a) => !apart.flat().includes(a)), ...apart].filter((p) => p.length);
 }
 

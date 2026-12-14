@@ -18,12 +18,16 @@ import { recall } from "../../src/recall/recall.js";
 const dueFor = (n: number) => (n % 2 === 0 ? { valid_to: new Date(Date.now() + 3 * 86_400_000).toISOString() }
   : n % 4 === 1 ? { valid_to: new Date(Date.now() - 3 * 86_400_000).toISOString() } : {});
 
+/** Undoes the escapes the renderer makes of a memory's words. `&amp;` goes last, so `&amp;lt;` stays `&lt;`. */
+const unescapeText = (s: string) => s.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+
 /** Replays a scenario through Mordant's own services, in a fresh account. */
 export class MordantSystem implements MemorySystem {
   private memories: string[] = [];
   /** The file trace of each memory, in step with `memories`. */
   private files: string[] = [];
   private asked = 0;
+  private primed = 0;
   /** What the memories say, and how many facts there have been: the words of a priming's event, and which facts are kept in mind. */
   private said: string[] = [];
   /** The person who owns each memory, in step with `memories`: the one who may share it. */
@@ -81,6 +85,8 @@ export class MordantSystem implements MemorySystem {
       if (e instanceof NotFound || e instanceof Forbidden) return false;
       // An agent's self named for another mind is a bad request, and a refusal like any other.
       if (e instanceof BadRequest && step.op === "remember" && step.mind !== undefined) return false;
+      // Only an active fact can be pinned.
+      if (e instanceof BadRequest && step.op === "pin") return false;
       throw e;
     }
   }
@@ -104,6 +110,7 @@ export class MordantSystem implements MemorySystem {
             ...step.sources.filter((_, i) => i % 2 === 1).map((s) => ({ modality: "document" as const, fidelity: "pointer" as const, locator: ref(s) })),
           ],
           supersedes: step.supersedes === undefined ? undefined : this.memories[step.supersedes]!,
+          because: step.because,
           // Every third memory is about one person, and every second intent falls due soon and every fourth is overdue, so that a priming's selections
           // by person and by due date have something to select, and some memories are left for the recent layer.
           // The rule reads neither.
@@ -138,6 +145,9 @@ export class MordantSystem implements MemorySystem {
         return approve(this.ctx, this.owner.tenantId, this.owner.id, this.memories[step.memory]!);
       case "share":
         await share(this.ctx, { id: this.owners[step.memory]!, tenantId: this.owner.tenantId }, this.memories[step.memory]!, this.agents[step.grant]!, step.on);
+        return;
+      case "pin":
+        await pin(this.ctx, { id: this.owners[step.memory]!, tenantId: this.owner.tenantId }, this.memories[step.memory]!, true);
         return;
       case "erase":
         await deleteAsOwner(this.ctx, this.owner.tenantId, this.owner.id, this.memories[step.memory]!);
@@ -182,11 +192,18 @@ export class MordantSystem implements MemorySystem {
   async prime(grant: number, channel: number): Promise<Primed> {
     const caller = this.callers[grant]!;
     const channel_id = this.channels[channel]!;
-    const budget = { standing: 20_000, cued: 20_000, recent: 20_000 };
+    // Every second priming leaves no room for the standing layer, as a tight budget does. A fact kept in mind then falls to the cued
+    // layer, where it comes with its change note. With room, a kept fact stands and no note is shown for it.
+    const budget = { standing: this.primed++ % 2 === 0 ? 20_000 : 0, cued: 20_000, recent: 20_000 };
     try {
       const priming = await prime(this.ctx, caller, { channel_id, event: { text: this.eventWords(), subject_ids: this.people }, budget });
       const indexes = (items: { id: string }[]) => items.map((i) => this.memories.indexOf(i.id));
-      return { standing: priming.standing.unchanged ? [] : indexes(priming.standing.items), cued: indexes(priming.cued.items), recent: indexes(priming.recent.items) };
+      // Everything the model is shown: each layer's text, and each item's change note.
+      const standing = priming.standing.unchanged ? { text: "", items: [] } : priming.standing;
+      const items = [...standing.items, ...priming.cued.items, ...priming.recent.items];
+      const shown = [standing.text, priming.cued.text, priming.recent.text].map(unescapeText).concat(items.flatMap((i) => (i.change === undefined ? [] : [i.change])));
+      const quoted = this.said.flatMap((words, i) => (shown.some((t) => t.includes(words)) ? [i] : []));
+      return { standing: indexes(standing.items), cued: indexes(priming.cued.items), recent: indexes(priming.recent.items), quoted };
     } catch (e) {
       if (e instanceof NotFound) return "denied";
       throw e;

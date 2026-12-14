@@ -43,6 +43,8 @@ export const PrimingItem = z.object({
   kind: z.string(),
   content: z.string(),
   why: z.enum(PRIMING_WHYS),
+  change: z.string().optional()
+    .describe("Only in the cued layer, on a memory that replaced another: `was \"<its text>\"`, or `replaces an earlier memory` where a reader of this channel may not see it, then `, because <why>` when the writer said why."),
   source: z.object({
     source_type: z.string(),
     source_trust: z.string(),

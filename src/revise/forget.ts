@@ -22,7 +22,7 @@ export async function erase(ctx: Pick<Ctx, "media">, q: Queryable, tenantId: str
       // memories derived from it, and older versions it superseded.
       // Keep source_refs: they name resources, not content, and the sources rule still hides the erased memory with them.
       `update memory_record set status = 'erased', content_text = '', payload = '{}',
-              subject_ids = '{}', skill_name = null, pinned_at = null
+              subject_ids = '{}', skill_name = null, pinned_at = null, because = null
        where tenant_id = $1 and status <> 'erased'
          and (id = any($2::uuid[]) or derived_from && $2::uuid[] or superseded_by = any($2::uuid[]))
        returning id`,

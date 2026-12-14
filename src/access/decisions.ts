@@ -3,7 +3,7 @@ import type { RecalledMemory } from "../recall/contracts.js";
 import { canonicalJson, sha256 } from "../services/crypto.js";
 import type { ChannelReader } from "./channel.js";
 
-export const POLICY_VERSION = "2026-12-10.shared-minds-audience-roles-sources-grant.v5";
+export const POLICY_VERSION = "2026-12-14.shared-minds-audience-roles-sources-grant-change.v6";
 
 /** Every read by an agent is written down: who asked, who would see the answer, what was admitted. */
 export async function writeDecision(q: Queryable, { caller, channel }: ChannelReader, query: string, ids: string[], contextHash: string) {

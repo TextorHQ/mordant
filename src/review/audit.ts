@@ -27,7 +27,7 @@ export async function exportAll(ctx: Pick<Ctx, "db">, tenantId: string) {
   return ctx.db.query(
     `select m.id, m.kind, m.status, m.content_text as content, m.payload, m.owner_id, m.agent_id, m.writer_id,
             m.valid_from, m.valid_to, m.recorded_at, m.superseded_by, m.source_type, m.source_trust,
-            m.subject_ids, m.source_refs, m.classification, m.confidence, m.derived_from, m.skill_name, m.pinned_at, m.mind_id,
+            m.subject_ids, m.source_refs, m.classification, m.confidence, m.derived_from, m.skill_name, m.pinned_at, m.mind_id, m.because,
             (select array_agg(am.principal_id) from audience_member am where am.audience_id = m.audience_id) as audience_member_ids,
             coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'modality', t.modality, 'fidelity', t.fidelity, 'origin', t.origin,
                 'content', t.content_text, 'media', t.media, 'consent_ref', t.consent_ref, 'locator', t.locator, 'derived_by', t.derived_by, 'captured_at', t.captured_at, 'pinned', t.pinned, 'faded_at', t.faded_at) order by t.position)

@@ -15,10 +15,11 @@ export interface Db extends Queryable {
   /** Runs a script with many statements and no parameters. */
   exec(sql: string): Promise<void>;
   /**
-   * Lets work that follows writes run without polling. `committed` is called after each transaction commits.
+   * Lets work that follows writes run without polling. `committed` is called after each transaction commits, and
+   * `wroteMemory` says whether it inserted a memory or a cue, so a read-only transaction can be told apart.
    * `closing` is awaited when the database closes, before it does, so that work can stop cleanly.
    */
-  watch(w: { committed(): void; closing(): Promise<void> }): void;
+  watch(w: { committed(wroteMemory: boolean): void; closing(): Promise<void> }): void;
   close(): Promise<void>;
 }
 
@@ -129,20 +130,23 @@ class EmbeddedDb implements Db {
       }
     });
   }
-  private watchers: { committed(): void; closing(): Promise<void> }[] = [];
-  watch(w: { committed(): void; closing(): Promise<void> }) {
+  private watchers: { committed(wroteMemory: boolean): void; closing(): Promise<void> }[] = [];
+  watch(w: { committed(wroteMemory: boolean): void; closing(): Promise<void> }) {
     this.watchers.push(w);
   }
   async tx<T>(fn: (q: Queryable) => Promise<T>) {
+    let wroteMemory = false;
     const result = await this.serial(() =>
       this.lite.transaction(async (t) =>
         fn({
-          query: async <R>(sql: string, params: unknown[] = []) =>
-            params.length ? this.prepared<R>(sql, params, true) : (await t.query<R>(sql)).rows,
+          query: async <R>(sql: string, params: unknown[] = []) => {
+            wroteMemory ||= WRITES_MEMORY.test(sql);
+            return params.length ? this.prepared<R>(sql, params, true) : (await t.query<R>(sql)).rows;
+          },
         }),
       ),
     );
-    for (const w of this.watchers) w.committed();
+    for (const w of this.watchers) w.committed(wroteMemory);
     return result;
   }
   async close() {
@@ -150,6 +154,9 @@ class EmbeddedDb implements Db {
     return this.lite.close();
   }
 }
+
+/** A statement that adds a memory or a cue: the only writes that give the embedder something to do. */
+const WRITES_MEMORY = /\binsert\s+into\s+memory_(?:record|cue)\b/i;
 
 export async function openDb(opts: { dataDir?: string; inMemory?: boolean }): Promise<Db> {
   let db: Db;

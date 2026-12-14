@@ -12,16 +12,35 @@ export const DIMS = 384;
  */
 export type ModelId = string & { readonly __brand: "ModelId" };
 
+/**
+ * Names what a vector was made from, beside the model that made it. Bump it when `embeddingText` changes what goes
+ * into the text. The queue is keyed by `(memory_id, model)`, so a new recipe reads as a new model and re-embeds
+ * every memory, with no content hash to compute for the whole store on each pass.
+ */
+export const EMBEDDING_RECIPE = "r1";
+
 /** A unit vector and the model that made it. */
 export type Embedding = { model: ModelId; vector: Float32Array };
 
 /** Turns text into vectors of `DIMS` numbers with length 1, so a dot product is the cosine. */
 export interface Embedder {
   readonly model: ModelId;
+  /** True while the first call is still loading the model, which can mean a download that cannot be stopped. */
+  readonly loading?: boolean;
   embed(texts: string[]): Promise<Float32Array[]>;
 }
 
-/** What a memory is embedded from: its gist, then its cues, each on its own line in a fixed order. */
+/** The embedding runtime is not installed or cannot load on this machine. Embeddings stay off, and nothing else does. */
+export class EmbeddingRuntimeUnavailable extends Error {
+  constructor(cause: unknown) {
+    super(`the embedding runtime is not installed or cannot load (${cause instanceof Error ? cause.message : cause})`, { cause });
+  }
+}
+
+/**
+ * What a memory is embedded from: its gist, then its cues, each on its own line in a fixed order. The caller leaves
+ * out the cues the server wrote itself, because a word like "private" would pull a whole channel together.
+ */
 export function embeddingText(gist: string, cues: readonly string[]): string {
   return [gist.trim(), ...[...cues].sort()].join("\n");
 }
@@ -34,7 +53,7 @@ export const contentHash = (model: ModelId, text: string) => createHash("sha256"
  * same text always gives the same vector, on any machine. It knows nothing about meaning.
  */
 export function fakeEmbedder(): Embedder {
-  const model = "fake-hashed-words@1" as ModelId;
+  const model = `fake-hashed-words@1:${EMBEDDING_RECIPE}` as ModelId;
   return {
     model,
     async embed(texts) {
@@ -64,11 +83,17 @@ function unit(v: Float32Array, text: string): Float32Array {
  * Hugging Face once, into `modelsDir`, and after that nothing leaves the machine. `notice` is told what is happening
  * before a download starts and when it ends, so a person is not left looking at a stalled command.
  */
-export function localEmbedder(c: Config["embedding"], notice: (message: string) => void = (m) => console.error(m)): Embedder {
-  const model = `${c.model}@${c.revision}:q8` as ModelId;
+export function localEmbedder(
+  c: Config["embedding"],
+  notice: (message: string) => void = (m) => console.error(m),
+  // The runtime is an optional dependency, so it is imported on demand and its absence is a state, not a crash.
+  importRuntime: () => Promise<typeof import("@huggingface/transformers")> = () => import("@huggingface/transformers"),
+): Embedder {
+  const model = `${c.model}@${c.revision}:q8:${EMBEDDING_RECIPE}` as ModelId;
   let ready: Promise<(texts: string[]) => Promise<Float32Array[]>> | undefined;
+  let loading = false;
   const load = async () => {
-    const { pipeline, env } = await import("@huggingface/transformers");
+    const { pipeline, env } = await importRuntime().catch((err) => Promise.reject(new EmbeddingRuntimeUnavailable(err)));
     env.cacheDir = c.modelsDir;
     env.allowLocalModels = false;
     let announced = false;
@@ -95,9 +120,17 @@ export function localEmbedder(c: Config["embedding"], notice: (message: string) 
   };
   return {
     model,
+    get loading() {
+      return loading;
+    },
     embed: async (texts) => {
-      // A failed load is not kept, so the next call tries the download again.
-      ready ??= load().catch((err) => ((ready = undefined), Promise.reject(err)));
+      if (!ready) {
+        loading = true;
+        // A failed load is not kept, so a later call tries the download again.
+        ready = load()
+          .catch((err) => ((ready = undefined), Promise.reject(err)))
+          .finally(() => (loading = false));
+      }
       return (await ready)(texts);
     },
   };
@@ -112,6 +145,9 @@ export function cachedEmbedder(inner: Embedder, dir: string): Embedder {
   const path = (text: string) => join(dir, `${contentHash(inner.model, text)}.f32`);
   return {
     model: inner.model,
+    get loading() {
+      return inner.loading;
+    },
     async embed(texts) {
       const out = new Array<Float32Array | undefined>(texts.length);
       const missing: number[] = [];

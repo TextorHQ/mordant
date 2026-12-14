@@ -1,4 +1,4 @@
-import { NEEDING, type Family, type Probe, type Timeline } from "./gen.js";
+import { FAMILIES, NEEDING, PROBE_KINDS, type Asked, type Family, type Probe, type Timeline } from "./gen.js";
 
 /**
  * Every arm that can run. `mordant_prime` is the primary Mordant arm: the priming alone, which is what an agent gets for
@@ -61,7 +61,7 @@ export type Context = {
 export type ArmRun = { arm: Arm; contexts: Map<number, Context>; notes: string[] };
 
 /** The families an arm is asked. AGENTS.md holds instructions only, so it is asked only for the rules and skills. */
-export const asked = (arm: Arm): readonly Family[] => (arm === "agents_md" ? ["rule", "skill"] : ["fact", "change", "correction", "intent", "skill", "rule", "nothing"]);
+export const asked = (arm: Arm): readonly Asked[] => (arm === "agents_md" ? ["rule", "skill"] : [...FAMILIES, ...PROBE_KINDS]);
 /** Whether an arm is told which memory replaces which. */
 export const told = (arm: Arm) => !arm.endsWith("_blind");
 export const probesFor = (arm: Arm, tl: Timeline): Probe[] => tl.probes.filter((p) => asked(arm).includes(p.family));

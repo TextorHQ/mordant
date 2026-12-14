@@ -5,13 +5,17 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadConfig } from "../src/config.js";
 import { createContext } from "../src/context.js";
-import { ARMS, CAP, isLive, probesFor, type Arm } from "./timeline/arms.js";
+import { ARMS, CAP, isLive, probesFor, type Arm, type ArmRun, type Context } from "./timeline/arms.js";
 import { chart, CHART_FILE } from "./timeline/chart.js";
-import { distractorsOf, FLOOR } from "./timeline/difficulty.js";
+import { distractorsOf, FLOOR, rivalsOf } from "./timeline/difficulty.js";
 import { READ, runAgentsMd, runIndex, runNull, runSingle } from "./timeline/files.js";
-import { allowed, FAMILIES, SIZES, timeline } from "./timeline/gen.js";
+import { allowed, FAMILIES, PROBE_KINDS, SIZES, TIMELINE, timeline, type Probe } from "./timeline/gen.js";
+import { contentStems, contentTokens } from "./timeline/difficulty.js";
+import { stem } from "./timeline/stem.js";
+import { PGlite } from "@electric-sql/pglite";
+import { POLICIES } from "./timeline/vocab.js";
 import { runMordant } from "./timeline/mordant.js";
-import { score } from "./timeline/metrics.js";
+import { confirms, faults, metricsOf, score } from "./timeline/metrics.js";
 import { merge } from "./timeline/merge.js";
 import { defaultOutputs, execute } from "./timeline/pipeline.js";
 import { markdown, RESULTS_FILE, TABLE_FILE, type Results } from "./timeline/results.js";
@@ -31,11 +35,12 @@ describe("the timeline", () => {
   it("writes exactly the size asked, supersedes some facts one to five times, and asks every family", () => {
     for (const size of [100, 1000, 10_000]) {
       const tl = timeline(1, size);
-      expect(tl.items).toHaveLength(size);
+      // `size` memories, then the lessons of the relearning probes.
+      expect(tl.items.length).toBeGreaterThanOrEqual(size);
       expect(tl.items.every((it, i) => it.index === i)).toBe(true);
-      expect(new Set(tl.items.map((x) => x.text)).size).toBe(size);
+      expect(new Set(tl.items.slice(0, size).map((x) => x.text)).size).toBe(size);
       const chain = new Map<number, number>();
-      for (const it of tl.items) if (it.supersedes !== undefined) chain.set(it.topic!, (chain.get(it.topic!) ?? 0) + 1);
+      for (const it of tl.items) if (it.supersedes !== undefined && it.topic !== undefined) chain.set(it.topic!, (chain.get(it.topic!) ?? 0) + 1);
       expect(chain.size).toBeGreaterThan(0);
       expect(Math.max(...chain.values())).toBeLessThanOrEqual(5);
       for (const p of tl.probes) {
@@ -50,12 +55,13 @@ describe("the timeline", () => {
   it("asks hard probes with a partial key or other words, each past the difficulty floor, counted again from the memories", () => {
     const hard = [1, 2, 3].flatMap((seed) => { const tl = timeline(seed, 1000); return tl.probes.filter((p) => p.hard).map((p) => ({ tl, p })); });
     expect(hard.length).toBeGreaterThan(20);
-    expect(hard.every(({ p }) => ["fact", "change", "correction"].includes(p.family))).toBe(true);
-    expect(hard.every(({ tl, p }) => distractorsOf(tl, p) >= FLOOR.distractors)).toBe(true);
+    // Relearning is asked with a partial key too, past a floor of its own (its rivals).
+    expect(hard.every(({ p }) => ["fact", "change", "correction", "relearning"].includes(p.family))).toBe(true);
+    expect(hard.every(({ tl, p }) => p.relearn || distractorsOf(tl, p) >= FLOOR.distractors)).toBe(true);
     const variants = new Set(hard.map(({ p }) => p.variant));
     expect([...variants].some((v) => v.startsWith("first")) && [...variants].some((v) => v.startsWith("surname")) && [...variants].some((v) => v.includes("nojob")) && [...variants].some((v) => v.includes("para"))).toBe(true);
-    // At 100 memories no key reaches the floor, so no probe is hard.
-    expect(timeline(1, 100).probes.some((p) => p.hard)).toBe(false);
+    // At 100 memories no key reaches the floor, so only relearning, which writes its own rivals, is hard.
+    expect(timeline(1, 100).probes.filter((p) => p.hard).every((p) => p.family === "relearning")).toBe(true);
   });
 
   it("has days with idle gaps between them, and promises that are done and forgotten", () => {
@@ -64,6 +70,144 @@ describe("the timeline", () => {
     expect(tl.sessions).toBe(2 * tl.days);
     expect(tl.closures.length).toBeGreaterThan(0);
     expect(tl.closures.every((c) => tl.items[c.item]!.role === "intent" && c.at > c.item)).toBe(true);
+  });
+});
+
+describe("the paraphrase, recognition and relearning probes", () => {
+  const tl = timeline(1, 1000);
+  const of = (kind: string) => tl.probes.filter((p) => p.family === kind);
+
+  it("are asked in every timeline and are the same for the same seed", () => {
+    for (const kind of PROBE_KINDS) expect(of(kind).length).toBeGreaterThan(0);
+    expect(timeline(1, 1000)).toEqual(tl);
+  });
+
+  it("word every standing fact and its question with no English stem in common, whichever wording and value a seed draws", async () => {
+    const db = new PGlite();
+    try {
+      for (const spec of POLICIES) {
+        for (const said of spec.said) for (const value of spec.values) {
+          const text = said.replace("{v}", value.value);
+          const memory = new Set(contentStems(text));
+          for (const asked of spec.asked) {
+            expect(contentStems(asked).filter((w) => memory.has(w)), `${spec.id}: ${asked}`).toEqual([]);
+            // Mordant's own search: the question's words, ORed, against the memory's English tsvector.
+            const { rows } = await db.query<{ m: boolean }>(`select to_tsvector('english', $1) @@ replace(plainto_tsquery('english', $2)::text, '&', '|')::tsquery as m`, [text, asked]);
+            expect(rows[0]!.m, `${spec.id}: "${asked}" matches "${text}"`).toBe(false);
+          }
+          expect(text.toLowerCase()).toContain(value.key);
+        }
+      }
+      // The stemmer the gate counts with gives Postgres's lexeme for every word of every wording.
+      const words = [...new Set(POLICIES.flatMap((p) => [...p.said, ...p.asked, ...p.values.map((v) => v.value)]).flatMap((t) => contentTokens(t.replace("{v}", ""))))];
+      for (const w of words) {
+        const { rows } = await db.query<{ l: string[] }>(`select tsvector_to_array(to_tsvector('english', $1)) as l`, [w]);
+        if (rows[0]!.l.length) expect(contentStems(w), w).toEqual(rows[0]!.l);
+      }
+    } finally {
+      await db.close();
+    }
+    for (const p of of("paraphrase")) expect(faults(tl, p).faults).toEqual([]);
+  });
+
+  it("ask each subject with its key and with a cue-poor question, and state true claims, older values and namesakes' values", () => {
+    const probes = of("recognition");
+    const keyed = probes.filter((p) => p.claim?.truth), unkeyed = probes.filter((p) => !p.claim);
+    expect(keyed.length).toBe(unkeyed.length);
+    expect(keyed.every((p, i) => p.needed[0] === unkeyed[i]!.needed[0])).toBe(true);
+    // The claim rewords the attribute: no word of the memory but the name, the job and the value.
+    for (const p of keyed) {
+      const it = tl.items[p.needed[0]!]!;
+      const own = new Set(contentStems(`${it.said!.who} ${it.said!.job} ${it.said!.value}`));
+      const memory = new Set(contentStems(it.text));
+      expect(contentStems(p.event.text).filter((w) => memory.has(w) && !own.has(w)), p.event.text).toEqual([]);
+    }
+    expect(probes.some((p) => p.variant === "lure_namesake")).toBe(true);
+    // A lure can be confirmed: a namesake's memory states its value.
+    for (const p of probes.filter((q) => q.claim && !q.claim.truth)) expect(tl.items.some((it) => it.index < p.at && confirms(tl, it.index, p.claim!))).toBe(true);
+    // Unkeyed questions give less than the whole key.
+    expect(unkeyed.every((p) => !p.event.text.includes(tl.items[p.needed[0]!]!.said!.who) || !p.event.text.includes(tl.items[p.needed[0]!]!.said!.job))).toBe(true);
+    for (const p of probes) expect(faults(tl, p).faults).toEqual([]);
+  });
+
+  it("teach faded facts and fresh ones again, each lesson stating the first memory, behind more rivals than the cued layer reads", () => {
+    const probes = of("relearning");
+    expect(new Set(probes.map((p) => p.relearn!.group))).toEqual(new Set(["faded", "fresh"]));
+    expect(Math.max(...probes.map((p) => p.relearn!.k))).toBe(TIMELINE.relearn_rounds);
+    // A faded fact is first asked after its own interference, which follows the store's 1,000 memories.
+    const faded = new Set(probes.filter((p) => p.relearn!.group === "faded").map((p) => p.relearn!.subject)).size;
+    expect(probes.filter((p) => p.relearn!.k === 0).every((p) => p.relearn!.group === "faded" && p.at === 1000 + faded * TIMELINE.relearn_interference)).toBe(true);
+    expect(probes.every((p) => p.hard && rivalsOf(tl, p) > TIMELINE.relearn_cue_floor)).toBe(true);
+    for (const p of probes.filter((q) => q.relearn!.k > 0)) {
+      const [first, ...lessons] = p.relearn!.versions;
+      expect(lessons.every((i) => tl.items[i]!.restates === first && tl.items[i]!.supersedes === undefined)).toBe(true);
+    }
+    // The rivals are activity, and none of them states a value of any subject.
+    const values = probes.map((p) => p.answer.must_include[0]!);
+    for (const it of tl.items.slice(1000).filter((x) => x.role === "episode")) {
+      expect(it.said).toBeUndefined();
+      expect(values.filter((v) => it.text.includes(v)), it.text).toEqual([]);
+    }
+    for (const p of probes) expect(faults(tl, p).faults).toEqual([]);
+  });
+
+  it("score the null arm at zero, and an arm that holds every memory down only for the older values it holds", async () => {
+    const zero = score("null", tl, runNull(tl));
+    for (const kind of PROBE_KINDS) expect(zero.tallies[kind].reached).toBe(0);
+    expect(zero.tallies.recognition.hits + zero.tallies.recognition.fas).toBe(0);
+    expect(metricsOf(zero.tallies.recognition, "recognition").recognition).toBe(0);
+    const all = score("single_uncapped", tl, await runSingle("single_uncapped", tl)).tallies.recognition;
+    // It holds every true claim's memory and every older value. A namesake's value is never taken: the person's own memory is beside it.
+    const lures = of("recognition").filter((p) => p.claim && !p.claim.truth);
+    const stale = lures.filter((p) => p.variant === "lure_stale").length;
+    expect(stale).toBeGreaterThan(0);
+    expect(stale).toBeLessThan(lures.length);
+    expect([all.hits, all.fas]).toEqual([all.hit_n, stale]);
+    expect(metricsOf(all, "recognition").recognition).toBeCloseTo(1 - stale / lures.length);
+    expect(metricsOf(all, "recognition").recognition_gap).toBe(0);
+  });
+
+  it("count a namesake's value as a false alarm only when the person's own current memory is not in context", () => {
+    const lures = of("recognition").filter((p) => p.variant === "lure_namesake");
+    expect(lures.length).toBeGreaterThan(0);
+    const namesakeOf = (p: Probe) => tl.items.find((it) => it.index < p.at && confirms(tl, it.index, p.claim!))!.index;
+    const ownOf = (p: Probe) => tl.probes.find((q) => q.at === p.at && q.claim?.truth && q.claim.who === p.claim!.who && q.claim.attr === p.claim!.attr)!.needed[0]!;
+    const run = (withOwn: boolean): ArmRun => ({ arm: "null", notes: [], contexts: new Map(lures.map((p) => [p.id, { ids: new Set([namesakeOf(p), ...(withOwn ? [ownOf(p)] : [])]), tokens: 0 }])) });
+    const fas = (withOwn: boolean) => score("planted", tl, run(withOwn), new Map(), false).tallies.recognition.fas;
+    expect(fas(false)).toBe(lures.length);
+    expect(fas(true)).toBe(0);
+  });
+
+  it("show savings for an idealised strength (M1), and none for any arm today", async () => {
+    // What is strong stays in reach. A memory's strength is 1 and one more for each lesson that states it again. The arm holds the
+    // newest 20 memories, as a recent layer does, and every memory of strength 2 or more. A once-taught fact is pushed out by the
+    // interference; a faded one comes back after one lesson, since that lesson strengthens the memory it already had.
+    const strong = (t: typeof tl): ArmRun => {
+      const contexts = new Map<number, Context>();
+      for (const p of t.probes) {
+        const strength = new Map<number, number>();
+        for (const it of t.items.slice(0, p.at)) if (it.restates !== undefined) strength.set(it.restates, (strength.get(it.restates) ?? 1) + 1);
+        const ids = new Set([...t.items.slice(Math.max(0, p.at - 20), p.at).map((it) => it.index), ...[...strength].filter(([, n]) => n >= 2).map(([i]) => i)]);
+        contexts.set(p.id, { ids, tokens: 0 });
+      }
+      return { arm: "null", contexts, notes: [] };
+    };
+    const ideal = metricsOf(score("strength", tl, strong(tl), new Map(), false).tallies.relearning, "relearning");
+    expect(ideal.lost).toBe(1);
+    expect(ideal.savings).toBe(1);
+    const runs: [Arm, ArmRun][] = [["single_uncapped", await runSingle("single_uncapped", tl)], ["single_fifo", await runSingle("single_fifo", tl)], ["single_tidy", await runSingle("single_tidy", tl)], ["index_topics", await runIndex("index_topics", tl)], ["null", runNull(tl)]];
+    for (const [arm, run] of runs) {
+      const m = metricsOf(score(arm, tl, run).tallies.relearning, "relearning");
+      expect(m.savings === null || m.savings <= 0, `${arm}: savings ${m.savings}`).toBe(true);
+    }
+  }, 60_000);
+
+  it("keep the probes out of the totals of every other family", async () => {
+    const run = runNull(tl);
+    const s = score("null", tl, run);
+    const olds = tl.probes.filter((p) => !(PROBE_KINDS as readonly string[]).includes(p.family)).length;
+    expect(s.tallies.all.n).toBe(olds);
+    expect(s.expected).toBe(tl.probes.length);
   });
 });
 
@@ -101,7 +245,8 @@ describe("the file arms", () => {
   it("hold everything while it fits, and AGENTS.md holds only rules and skills", async () => {
     const small = timeline(1, 100);
     const run = await runSingle("single_fifo", small);
-    for (const p of small.probes) expect(run.contexts.get(p.id)!.ids.size).toBe(p.at);
+    // The relearning lessons and their activity come after the store's 100 memories, and pass the cap.
+    for (const p of small.probes.filter((q) => q.at <= 100)) expect(run.contexts.get(p.id)!.ids.size).toBe(p.at);
     const agents = runAgentsMd(tl);
     for (const c of agents.contexts.values()) for (const i of c.ids) expect(["rule", "skill"]).toContain(tl.items[i]!.role);
     expect(agents.contexts.size).toBe(probesFor("agents_md", tl).length);
@@ -237,6 +382,80 @@ describe("the gate", () => {
     expect(check(talks.checks, "null arm scores zero").ok).toBe(false);
   }, 120_000);
 
+  it("turns red when the null arm confirms a claim or reaches a paraphrase", async () => {
+    const hit = await execute(plan(100, [1], ["null"]), null, quiet, (_arm, tl, run) => {
+      for (const q of tl.probes) if (q.claim) run.contexts.get(q.id)!.ids = new Set(tl.items.filter((it) => it.index < q.at && confirms(tl, it.index, q.claim!)).map((it) => it.index));
+    });
+    expect(check(hit.checks, "null arm scores zero").ok).toBe(false);
+    const reach = await execute(plan(100, [1], ["null"]), null, quiet, (_arm, tl, run) => {
+      for (const q of tl.probes) if (q.family === "paraphrase") run.contexts.get(q.id)!.ids = new Set(q.needed);
+    });
+    expect(check(reach.checks, "null arm scores zero").ok).toBe(false);
+  }, 120_000);
+
+  it("turns red when a paraphrase shares only a stem with its memory", async () => {
+    const p = plan(100, [1], ["null"]);
+    expect(check((await execute(p, null, quiet)).checks, "probes are answerable").ok).toBe(true);
+    let planted = 0;
+    const { checks } = await execute(p, null, quiet, (_arm, tl) => {
+      for (const q of tl.probes) if (q.family === "paraphrase") {
+        // A word of the memory with an ending added: no word is the same, the stem is ("visits" for "visit").
+        const memory = contentTokens(tl.items[q.needed[0]!]!.text);
+        const w = memory.find((x) => !x.endsWith("s") && /^[a-z]+$/.test(x) && stem(`${x}s`) === stem(x));
+        if (!w) continue;
+        q.event.text = `What about the ${w}s?`;
+        expect(contentTokens(q.event.text).filter((x) => memory.includes(x))).toEqual([]);
+        planted++;
+      }
+    });
+    expect(planted).toBeGreaterThan(0);
+    expect(check(checks, "probes are answerable").ok).toBe(false);
+  }, 120_000);
+
+  it("turns red when a lure is true, and when a true claim is not what its memory says", async () => {
+    const p = plan(1000, [1], ["null"]);
+    const lure = await execute(p, null, quiet, (_arm, tl) => {
+      for (const q of tl.probes) if (q.claim && !q.claim.truth) {
+        const cur = tl.probes.find((o) => o.claim?.truth && o.claim.who === q.claim!.who && o.at === q.at)!;
+        q.event.text = q.event.text.replace(q.claim.value, cur.claim!.value);
+        q.claim.value = cur.claim!.value;
+      }
+    });
+    expect(check(lure.checks, "probes are answerable").ok).toBe(false);
+    expect(lure.results.cells[0]!.faults.join(" ")).toMatch(/stated false that the memories make true/);
+    const shifted = await execute(p, null, quiet, (_arm, tl) => {
+      for (const q of tl.probes) if (q.claim?.truth) q.needed = q.needed.map((i) => Math.max(0, i - 1));
+    });
+    expect(check(shifted.checks, "probes are answerable").ok).toBe(false);
+  }, 180_000);
+
+  it("turns red when a relearning probe follows its lesson with no rivals, its cue matches none, or a lesson supersedes instead of restating", async () => {
+    const p = plan(1000, [1], ["null"]);
+    const soon = await execute(p, null, quiet, (_arm, tl) => {
+      for (const q of tl.probes) if (q.relearn && q.relearn.k > 0) q.at = q.relearn.versions.at(-1)! + 1;
+    });
+    expect(check(soon.checks, "probes are answerable").ok).toBe(false);
+    expect(soon.results.cells[0]!.faults.join(" ")).toMatch(/recall puts 0 memories before its fact/);
+    const easy = await execute(p, null, quiet, (_arm, tl) => {
+      for (const q of tl.probes) if (q.relearn && q.hard) q.event.text = "Zzyzx quux wibble?";
+    });
+    expect(easy.results.cells[0]!.faults.join(" ")).toMatch(/recall puts 0 memories before its fact/);
+    expect(check(easy.checks, "probes are answerable").ok).toBe(false);
+    const copy = await execute(p, null, quiet, (_arm, tl) => {
+      for (const it of tl.items) if (it.restates !== undefined) { it.supersedes = it.restates; delete it.restates; }
+    });
+    expect(copy.results.cells[0]!.faults.join(" ")).toMatch(/does not state memory/);
+    expect(check(copy.checks, "probes are answerable").ok).toBe(false);
+  }, 180_000);
+
+  it("turns red when a kind of probe is never asked", async () => {
+    const { ok, checks } = await execute(plan(1000, [1], ["null"]), null, quiet, (_arm, tl) => {
+      tl.probes.splice(0, tl.probes.length, ...tl.probes.filter((q) => q.family !== "recognition"));
+    });
+    expect(ok).toBe(false);
+    expect(check(checks, "every kind of probe is asked").detail).toMatch(/no probe of recognition at 1000/);
+  }, 120_000);
+
   it("turns red when a capped file is given the answer", async () => {
     const { ok, checks } = await execute(plan(1000, [1], ["single_fifo", "null"]), null, quiet, (arm, tl, run) => {
       if (arm !== "single_fifo") return;
@@ -272,7 +491,7 @@ describe("the gate", () => {
 });
 
 describe("a sharded run", () => {
-  const arms: Arm[] = ["mordant_prime", "single_tidy", "index_topics", "null"];
+  const arms: Arm[] = ["mordant_prime", "single_tidy", "index_topics", "agents_md", "null"];
   const sizes = (seeds: number[]) => [100, 1000].map((size) => ({ size, seeds }));
   const whole: Plan = { arms, sizes: sizes([1, 2]), liveProbes: 24, curatedMax: 1000, jobs: 1 };
   /** What a run times or dates is not a result: the seconds, the cell times and the date. */

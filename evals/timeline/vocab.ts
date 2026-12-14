@@ -20,6 +20,8 @@ export type Attr = {
   /** The same question in other words: none of the words of `ask`, so only the name and the job are shared with the memory. */
   ask_para: (who: string, job: string) => string;
   before_para: (who: string, job: string) => string;
+  /** The fact stated in other words, with the name and the job kept: the attribute's words are not the memory's. */
+  claim_para: (who: string, job: string, value: string) => string;
   /** The words an index line carries for a memory of this kind. */
   hook: string;
   value: (r: R) => string;
@@ -33,6 +35,7 @@ const money = (r: R) => `$${(5 + r.int(400)) * 5}`;
 export const ATTRS: Attr[] = [
   {
     id: "invoice",
+    claim_para: (w, j, v) => clean(`${w}'s ${j} bill goes out as ${v}.`),
     ask_para: (w, j) => clean(`What format should the bill for ${w}'s ${j} go out in?`),
     before_para: (w, j) => clean(`What format did the bill for ${w}'s ${j} go out in earlier, and what changed?`),
     hook: "invoice",
@@ -43,6 +46,7 @@ export const ATTRS: Attr[] = [
   },
   {
     id: "terms",
+    claim_para: (w, j, v) => clean(`${w} settles up for the ${j} inside ${v}.`),
     ask_para: (w, j) => clean(`How long does ${w} get to settle up for the ${j}?`),
     before_para: (w, j) => clean(`How long did ${w} get to settle up for the ${j} earlier, and what changed?`),
     hook: "payment terms bill",
@@ -53,6 +57,7 @@ export const ATTRS: Attr[] = [
   },
   {
     id: "contact",
+    claim_para: (w, j, v) => clean(`The best way to reach ${w} regarding the ${j} is ${v}.`),
     ask_para: (w, j) => clean(`What is the best way to reach ${w} regarding the ${j}?`),
     before_para: (w, j) => clean(`What was the best way to reach ${w} regarding the ${j} earlier, and what changed?`),
     hook: "contact",
@@ -63,6 +68,7 @@ export const ATTRS: Attr[] = [
   },
   {
     id: "quote",
+    claim_para: (w, j, v) => clean(`We told ${w} the ${j} would cost ${v}.`),
     ask_para: (w, j) => clean(`How much did we say the ${j} would cost ${w}?`),
     before_para: (w, j) => clean(`How much did we say the ${j} would cost ${w} earlier, and why did it move?`),
     hook: "quote price",
@@ -73,6 +79,7 @@ export const ATTRS: Attr[] = [
   },
   {
     id: "gate",
+    claim_para: (w, j, v) => clean(`I punch in ${v} to get into ${w}'s ${j} yard.`),
     ask_para: (w, j) => clean(`What do I punch in to get into the ${w} ${j} site?`),
     before_para: (w, j) => clean(`What did I punch in to get into the ${w} ${j} site earlier, and what changed?`),
     hook: "gate code site",
@@ -83,6 +90,7 @@ export const ATTRS: Attr[] = [
   },
   {
     id: "day",
+    claim_para: (w, j, v) => clean(`The ${j} for ${w} is booked on ${v}s.`),
     ask_para: (w, j) => clean(`On which weekday is the ${j} for ${w} booked?`),
     before_para: (w, j) => clean(`On which weekday was the ${j} for ${w} booked earlier, and what changed?`),
     hook: "day booked",
@@ -93,6 +101,7 @@ export const ATTRS: Attr[] = [
   },
   {
     id: "deposit",
+    claim_para: (w, j, v) => clean(`${w} put down ${v} up front for the ${j}.`),
     ask_para: (w, j) => clean(`What did ${w} put down up front for the ${j}?`),
     before_para: (w, j) => clean(`What did ${w} put down up front for the ${j} earlier, and what changed?`),
     hook: "deposit",
@@ -112,6 +121,14 @@ export const EPISODES: ((r: R) => string)[] = [
   (r) => `Booked ${r.pick(ROOMS)} for the ${r.pick(NAMES)} party and took a deposit of ${money(r)}.`,
   (r) => `Paid the ${r.pick(SUPPLIERS)} bill of ${money(r)} from the business account.`,
   (r) => `Measured the ${r.pick(NAMES)} ${r.pick(JOBS)} and noted it needs ${r.pick(MATERIALS)}.`,
+];
+
+/** Activity about a subject that states nothing of it: `about` is the words of its fact that its question shares. */
+export const ECHOES: ((r: R, about: string) => string)[] = [
+  (r, a) => `Rang back about ${a} at ${8 + r.int(10)}:${r.pick(["05", "20", "35", "50"])} and left a message.`,
+  (r, a) => `Pulled the notes on ${a}, page ${1 + r.int(90)} of the binder.`,
+  (r, a) => `Someone asked after ${a}; said we would ring them back, call ${1 + r.int(90)}.`,
+  (r, a) => `Filed the email thread on ${a} under ticket T-${10 + r.int(90)}.`,
 ];
 
 export const INTENT_VERBS = ["Call", "Email", "Send the quote to", "Chase", "Confirm the booking with", "Post the invoice to"];
@@ -163,4 +180,39 @@ export const SKILLS: SkillSpec[] = [
     instructions: "1. Gather every receipt from the folder.\n2. Match payments to invoices.\n3. List what is overdue for the owner.", event: "It is the last day of the month.", key: "match payments" },
   { name: "photo-survey", description: "Survey a job by photos: ask the customer for wide and close photos and measure from them.",
     instructions: "1. Ask for one wide photo and two close photos.\n2. Ask for a tape measure in frame.\n3. Reply with a rough range, never a fixed price.", event: "Can you tell me roughly what the garden wall needs without coming?", key: "tape measure" },
+];
+
+/**
+ * A standing fact with no name in it, asked about in other words. `said` are the ways the memory is worded and `asked` the ways
+ * a probe is worded: no content word of any `asked` shares an English stem with a content word of any `said` or of any value
+ * (a test counts them, and checks that Postgres's English search finds no match). Each seed
+ * draws which wording and which value, so the rewrite is deterministic per seed. `key` is a word of the value that a right answer says.
+ */
+export type Policy = { id: string; label: string; said: string[]; asked: string[]; values: { value: string; key: string }[] };
+const v = (value: string, key = value.toLowerCase()) => ({ value, key });
+export const POLICIES: Policy[] = [
+  { id: "billing-day", label: "Billing day", said: ["Each bill goes on {v}.", "Statements get posted on {v}."], asked: ["On what date do customers learn what they owe?", "When does the money-owed notice reach people?"],
+    values: [v("the final working day of the month", "final working day"), v("the first Friday of the month", "first friday"), v("the twentieth of each month", "twentieth")] },
+  { id: "hall-deposit", label: "Hall deposit", said: ["Reservations for the big room need a deposit of {v}.", "Securing the main room costs {v} up front."], asked: ["Is there a charge to hold the large hall?", "What must I hand over to book the grand space?"],
+    values: [v("$50"), v("$80"), v("$120")] },
+  { id: "visit-fee", label: "Visit fee", said: ["Estimates are free within ten miles of the yard and {v} beyond that.", "A pricing visit costs {v} once you are past ten miles."], asked: ["What do you charge for a quotation call-round?", "How much is it for somebody to come round and size up a job?"],
+    values: [v("$30"), v("$45"), v("$25")] },
+  { id: "bins", label: "Rubbish night", said: ["Rubbish collection happens on {v} nights.", "The refuse men come {v} evenings."], asked: ["Which day do the bins need putting outside?", "What day does the waste truck call?"],
+    values: [v("Tuesday"), v("Thursday"), v("Monday")] },
+  { id: "late-fee", label: "Late fee", said: ["Overdue accounts add {v} each week.", "A late payment charge of {v} applies weekly."], asked: ["What happens if someone settles behind schedule?", "Is there a penalty for tardy remittance?"],
+    values: [v("$15"), v("$20"), v("$10")] },
+  { id: "guarantee", label: "Guarantee", said: ["All work carries a guarantee of {v}.", "We stand behind the finished job for {v}."], asked: ["How long am I covered if something fails after you leave?", "For how long will defects be repaired at no charge?"],
+    values: [v("twelve months"), v("two years"), v("six months")] },
+  { id: "opening", label: "Opening time", said: ["The workshop opens at {v} sharp.", "Doors unlock at {v}."], asked: ["What time can I come by the unit?", "When may I turn up to collect my tools?"],
+    values: [v("half past seven", "half past seven"), v("eight o'clock", "eight"), v("nine", "nine")] },
+  { id: "parking", label: "Parking", said: ["Visitors may leave vehicles in {v}.", "Park in {v} when you come to us."], asked: ["Where do customers pull up when they drive over?", "Where do I put my van on arrival?"],
+    values: [v("the yard behind the shop", "behind the shop"), v("bay three on the lane", "bay three"), v("the church car park", "church")] },
+  { id: "payment-way", label: "Payment method", said: ["We take payment by {v} only.", "Settlement is accepted via {v}."], asked: ["How do clients hand over what they owe?", "What way do people use to pay up?"],
+    values: [v("bank transfer"), v("cheque"), v("card machine")] },
+  { id: "cancel-notice", label: "Cancellation notice", said: ["Appointments can be dropped up to {v} ahead without penalty.", "Free withdrawal is allowed until {v} beforehand."], asked: ["How much warning do you need if I cannot make it?", "How late can I back out of a slot?"],
+    values: [v("two days"), v("a week"), v("twenty-four hours", "twenty-four")] },
+  { id: "timber", label: "Timber supplier", said: ["We buy timber from {v}.", "Our wood comes from {v}."], asked: ["Where does the lumber originate?", "Who sells you the planks?"],
+    values: [v("Harlow Yard", "harlow"), v("Mason Sawmill", "mason"), v("the Kiln Road depot", "kiln road")] },
+  { id: "shutdown", label: "Annual break", said: ["The business shuts for {v} each year.", "Annual break: {v}."], asked: ["When do you take time off?", "Which period is the office dark?"],
+    values: [v("the last week of August", "last week of august"), v("two weeks at Christmas", "christmas"), v("the first fortnight of July", "fortnight")] },
 ];

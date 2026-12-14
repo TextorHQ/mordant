@@ -1,5 +1,5 @@
 import { execFile, execFileSync } from "node:child_process";
-import { cpus, platform, release } from "node:os";
+import { arch, cpus, platform, release } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -48,7 +48,9 @@ function commit() {
   }
 }
 
-const machine = () => `${cpus()[0]?.model ?? "unknown cpu"} x${cpus().length}, ${platform()} ${release()}, node ${process.version}, PGlite in process`;
+// An ARM Linux kernel names no CPU model, so Node says "unknown": the architecture says more.
+const cpu = () => { const model = cpus()[0]?.model; return model && model !== "unknown" ? model : `${arch()} cpu`; };
+const machine = () => `${cpu()} x${cpus().length}, ${platform()} ${release()}, node ${process.version}, PGlite in process`;
 
 const row = (s: ReturnType<typeof scoreRuns>[ArmName]["all"]): TaskRow => ({
   reach: s.reach_rate, leaked: s.leaked, memory_tokens: s.memory_tokens.mean, input_tokens: s.input_tokens.mean, model_calls: s.model_calls.mean,

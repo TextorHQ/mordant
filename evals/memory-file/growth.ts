@@ -90,6 +90,8 @@ export async function measureGrowth(
       `update memory_record m set recorded_at = now() - make_interval(secs => a.age) from unnest($1::uuid[], $2::float8[]) as a(id, age) where m.id = a.id`,
       [ids, ids.map((_, i) => (n - i) * day)],
     );
+    // The update rewrites every row and PGlite has no autovacuum: without this the dead rows slow every priming after it.
+    await ctx.db.exec("vacuum memory_record");
     const steps: StepResult[] = [];
     for (const task of tasks) steps.push(...(await playTask(w, task, n, repeats)));
     out.push(summarize(n, steps, store.slice(0, n)));

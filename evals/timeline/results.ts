@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { cpus, platform, release } from "node:os";
+import { arch, cpus, platform, release } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { asked, ARMS, CAP, MAIN_ARMS, PRIMING_BUDGET, RECALL, WINDOW, type Arm } from "./arms.js";
@@ -52,7 +52,9 @@ function commit() {
     return "unknown";
   }
 }
-const machine = () => `${cpus()[0]?.model ?? "unknown cpu"} x${cpus().length}, ${platform()} ${release()}, node ${process.version}, PGlite in process`;
+// An ARM Linux kernel names no CPU model, so Node says "unknown": the architecture says more.
+const cpu = () => { const model = cpus()[0]?.model; return model && model !== "unknown" ? model : `${arch()} cpu`; };
+const machine = () => `${cpu()} x${cpus().length}, ${platform()} ${release()}, node ${process.version}, PGlite in process`;
 
 const GROUP_KEYS = ["macro", ...FAMILIES, ...PROBE_KINDS, "all", "easy", "hard", ...["fact", "change", "correction"].flatMap((f) => [`${f}_easy`, `${f}_hard`])] as (Group | "macro")[];
 

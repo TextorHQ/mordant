@@ -58,7 +58,11 @@ export async function runMordant(ctx: Ctx, tl: Timeline, o: { variant?: Variant 
     index.set(made.id, it.index);
   };
 
-  /** Moves every memory to the age the timeline gave it, as of the checkpoint's calendar day. Order within a day is kept to the second. */
+  /**
+   * Moves every memory to the age the timeline gave it, as of the checkpoint's calendar day. Order within a day is kept to the second.
+   * The move rewrites every row, and PGlite has no autovacuum, so the dead rows are vacuumed away: no store a person keeps
+   * rewrites itself like this, and at 50,000 memories the dead rows outgrew the buffer cache and slowed every read after.
+   */
   const setClock = async (at: number, calNow: number) => {
     const written = tl.items.slice(0, at);
     await ctx.db.query(
@@ -67,6 +71,7 @@ export async function runMordant(ctx: Ctx, tl: Timeline, o: { variant?: Variant 
        from unnest($1::uuid[], $2::float8[], $3::float8[]) as a(id, age, due) where m.id = a.id`,
       [ids.slice(0, at), written.map((i) => (calNow - i.cal) * DAY_S + (at - i.index)), written.map((i) => (i.due_cal === undefined ? null : (i.due_cal - calNow) * DAY_S))],
     );
+    await ctx.db.exec("vacuum memory_record");
   };
 
   const closing = new Map<number, number[]>();

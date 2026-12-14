@@ -159,6 +159,12 @@ type Memory = {
 type Audience = { kind: ChannelKind | "mind" | "tenant"; members: number[]; roles: number[]; heldThen: number[][] };
 
 const rank = (c: Classification) => CLASSIFICATIONS.indexOf(c);
+/**
+ * The mind a memory is in, told apart as the recall rule tells them: an agent's own by its grant, a person's own by
+ * that person, a shared mind by its index. A memory in the person's mind is its owner's, whichever agent wrote it.
+ */
+const mindOf = (place: Place, grant: number, owner: number) =>
+  place === "own" ? `agent ${grant}` : place === "person" ? `person ${owner}` : `shared ${place}`;
 const sameSet = (a: number[], b: number[]) => a.length === b.length && a.every((x) => b.includes(x));
 
 export class ReferenceModel implements MemorySystem {
@@ -250,16 +256,22 @@ export class ReferenceModel implements MemorySystem {
   }
 
   /**
-   * Whether a grant may replace a memory from this channel: it must see it, keep its audience, and either own it
+   * Whether a grant may name a memory from this channel to replace: it must see it, keep its audience, and either own it
    * or now hold a role the memory's audience names. Being named as a person in the audience is not enough.
    */
-  canSupersede(grant: number, channel: number, memory: number, place: Place = "own") {
+  mayReplace(grant: number, channel: number, memory: number, place: Place = "own") {
     const m = this.memories[memory]!;
     const person = this.world.grants[grant]!.person;
     const holdsRole = m.audience.roles.some((r) => this.holders[r]!.includes(person));
     return this.blockedBy(grant, channel, memory, "any") === null
-      && (m.owner === person || holdsRole) && this.sameAudience(memory, this.audienceFor(channel, place))
-      && (typeof m.mind === "number" ? m.mind : null) === (typeof place === "number" ? place : null);
+      && (m.owner === person || holdsRole) && this.sameAudience(memory, this.audienceFor(channel, place));
+  }
+
+  /** Whether a write may replace a memory: one it may name, of the same kind, in the mind the write is placed in. */
+  canSupersede(grant: number, channel: number, memory: number, place: Place, kind: Kind) {
+    const m = this.memories[memory]!;
+    return this.mayReplace(grant, channel, memory, place) && m.kind === kind
+      && mindOf(m.mind, m.agent, m.owner) === mindOf(place, grant, this.world.grants[grant]!.person);
   }
 
   /** The audience a new memory gets: the channel's as it is now, or a shared mind's readers. */
@@ -322,14 +334,15 @@ export class ReferenceModel implements MemorySystem {
   }
 
   /**
-   * Whether the rule lets a step through. A write may be refused for where it is placed (see `mayPlace`), and for
-   * building one memory from others: the grant must see every input in this channel, every input must share the new
-   * memory's audience, and an agent's self is never built from untrusted content.
+   * Whether the rule lets a step through. A write may be refused for where it is placed (see `mayPlace`), for what it
+   * replaces (see `canSupersede`), and for building one memory from others: the grant must see every input in this
+   * channel, every input must share the new memory's audience, and an agent's self is never built from untrusted content.
    */
   allows(step: Change) {
     if (step.op === "share") return step.on ? this.ownerSees(step.memory) : this.memories[step.memory]!.status !== "erased";
     if (step.op !== "remember") return true;
     if (!this.mayPlace(step)) return false;
+    if (step.supersedes !== undefined && !this.canSupersede(step.grant, step.channel, step.supersedes, step.mind ?? "own", step.kind)) return false;
     const target = this.audienceFor(step.channel, step.mind ?? "own");
     return (step.derived ?? []).every((i) =>
       this.blockedBy(step.grant, step.channel, i, "any") === null

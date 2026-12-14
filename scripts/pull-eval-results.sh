@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Regenerates the committed eval results on GitHub-hosted runners and unpacks them into this working tree.
-# usage: scripts/pull-eval-results.sh <branch>
+# usage: scripts/pull-eval-results.sh <branch> [all|timeline|memory-file]
+# The second argument regenerates one suite only (default all); the other suite's files are left as they are.
 # Then review `git status`, commit the files, and push: CI runs on the commit as usual.
 set -euo pipefail
 
-branch="${1:?usage: scripts/pull-eval-results.sh <branch>}"
+branch="${1:?usage: scripts/pull-eval-results.sh <branch> [all|timeline|memory-file]}"
+suites="${2:-all}"
+case "$suites" in all|timeline|memory-file) ;; *) echo "unknown suite: $suites (all, timeline or memory-file)" >&2; exit 2 ;; esac
 workflow=eval-results.yml
 cd "$(git rev-parse --show-toplevel)"
 
@@ -14,7 +17,7 @@ if [ "$(git rev-parse "$branch" 2>/dev/null || true)" != "$(git rev-parse "origi
 fi
 
 since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-gh workflow run "$workflow" --ref main -f "ref=$branch"
+gh workflow run "$workflow" --ref main -f "ref=$branch" -f "suites=$suites"
 # The new run takes a moment to be listed.
 run=""
 for _ in $(seq 1 30); do

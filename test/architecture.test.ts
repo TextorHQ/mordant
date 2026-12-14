@@ -16,6 +16,8 @@ const MAY_SELECT_MEMORY_RECORD = new Set([
   // Joins memory_record to find a file's owner and state. It never returns a memory's content.
   "src/store/fade.ts",
   "src/review/pin.ts",
+  // Reads each memory's words to embed them, for the server and for no reader. What recall returns still comes from admitted().
+  "src/encode/embedding.ts",
   // Marks the episodes an agent replayed. What it hands over comes from admitted().
   "src/consolidate/cursor.ts",
   // The writes that change a memory after it was made: forget, supersede, approve. Each follows an id the caller was shown, and appends its ledger event in the same transaction.

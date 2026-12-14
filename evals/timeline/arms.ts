@@ -3,12 +3,13 @@ import { FAMILIES, NEEDING, PROBE_KINDS, type Asked, type Family, type Probe, ty
 /**
  * Every arm that can run. `mordant_prime` is the primary Mordant arm: the priming alone, which is what an agent gets for
  * free on every event. `mordant` adds one `recall` with the event as the query. The `_blind` arms are not told which
- * memory replaces which (the oracle's supersession), and the `_nopin` arms do not keep the standing rules in mind.
+ * memory replaces which (the oracle's supersession), the `_nopin` arms do not keep the standing rules in mind, and the `_nonote` arms are
+ * Mordant before M5: a replacement is written without its change note, so the cued layer does not say what the memory replaced.
  * The file arms are `single_*` (one MEMORY.md that holds every entry whole) and `index_topics` (Claude Code's layout:
  * a MEMORY.md of one-line pointers, with the detail in topic files the agent opens on demand).
  */
 export const ARMS = [
-  "mordant_prime", "mordant", "mordant_prime_blind", "mordant_blind", "mordant_prime_nopin", "mordant_nopin",
+  "mordant_prime", "mordant", "mordant_prime_blind", "mordant_blind", "mordant_prime_nopin", "mordant_nopin", "mordant_prime_nonote", "mordant_nonote",
   "single_uncapped", "single_fifo", "single_tidy", "single_tidy_blind", "single_tidy_nopin", "single_curated",
   "index_topics", "index_topics_blind", "index_curated", "agents_md", "null",
 ] as const;
@@ -17,7 +18,7 @@ export type Arm = (typeof ARMS)[number];
 /** The arms whose answer depends on being told which memory replaces which. */
 export const ORACLE_ARMS: readonly Arm[] = ["mordant_prime", "mordant", "single_tidy", "single_tidy_nopin", "index_topics"];
 export const BLIND_OF: Partial<Record<Arm, Arm>> = { mordant_prime: "mordant_prime_blind", mordant: "mordant_blind", single_tidy: "single_tidy_blind", index_topics: "index_topics_blind" };
-export const MORDANT_ARMS: readonly Arm[] = ["mordant_prime", "mordant", "mordant_prime_blind", "mordant_blind", "mordant_prime_nopin", "mordant_nopin"];
+export const MORDANT_ARMS: readonly Arm[] = ["mordant_prime", "mordant", "mordant_prime_blind", "mordant_blind", "mordant_prime_nopin", "mordant_nopin", "mordant_prime_nonote", "mordant_nonote"];
 export const isMordant = (a: Arm) => MORDANT_ARMS.includes(a);
 export const isLive = (a: Arm) => a === "single_curated" || a === "index_curated";
 /** The arms that read a file the harness cuts to the newest entries: no gaps, ending at the newest memory. */
@@ -43,6 +44,8 @@ export const WINDOW = { tokens: 200_000, bytes: 800_000 } as const;
 export type Context = {
   /** The memories whose content is there, by place in write order. A skill listed by name and description alone is not. */
   ids: ReadonlySet<number>;
+  /** The memories whose text is there only as the "was X" of a change note beside the memory that replaced them (M5). They are in context, but as what was, so they never count as a stale version. */
+  noted?: ReadonlySet<number>;
   /** Estimated tokens of memory text placed: bytes / 4, rounded up. */
   tokens: number;
   /** Capped files: the size of the file as it stood. */
@@ -53,7 +56,7 @@ export type Context = {
   /** Mordant: the place of the first needed memory in `recall`, or null. */
   rank?: number | null;
   /** What was placed, in the order it would be kept if the context were cut: a memory's place in write order, or -1 for text that holds no memory. */
-  parts?: { id: number; tokens: number }[];
+  parts?: { id: number; tokens: number; /** The memory this part's change note says it replaced. */ noted?: number }[];
   /** The text a model was shown. Made for every Mordant arm and every capped file, so the gate can read it, and for any arm in a live run. */
   text?: string;
 };

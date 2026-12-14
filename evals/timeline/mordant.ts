@@ -13,13 +13,14 @@ import { recall as recallMemories } from "../../src/recall/recall.js";
 const DAY_S = 86_400;
 const tokensOf = (chars: number) => Math.ceil(chars / 4);
 
-/** `base`: told which memory replaces which, and the rules kept in mind. `blind`: not told what replaces what. `nopin`: the rules are not kept in mind. */
-export type Variant = "base" | "blind" | "nopin";
+/** `base`: told which memory replaces which, and the rules kept in mind. `blind`: not told what replaces what. `nopin`: the rules are not kept in mind. `nonote`: a replacement is written without the change note M5 keeps. */
+export type Variant = "base" | "blind" | "nopin" | "nonote";
 export type MordantRuns = { prime: ArmRun; full: ArmRun };
 const NAMES: Record<Variant, { prime: Arm; full: Arm }> = {
   base: { prime: "mordant_prime", full: "mordant" },
   blind: { prime: "mordant_prime_blind", full: "mordant_blind" },
   nopin: { prime: "mordant_prime_nopin", full: "mordant_nopin" },
+  nonote: { prime: "mordant_prime_nonote", full: "mordant_nonote" },
 };
 
 /**
@@ -48,11 +49,16 @@ export async function runMordant(ctx: Ctx, tl: Timeline, o: { variant?: Variant 
       channel_id, kind: it.kind, content: it.text, source_type: "user_stated",
       // A lesson that states a memory again (`restates`) is written as a memory of its own: Mordant has no way yet to strengthen the one it restates (M1).
       ...(it.supersedes === undefined || variant === "blind" ? {} : { supersedes: ids[it.supersedes]! }),
+      // Half of the replacements say why (by the memory's place, so every variant writes the same ones). The reason is built from the memory alone.
+      ...(it.supersedes === undefined || variant === "blind" || it.index % 2 !== 0 ? {} : { because: `${it.said?.who ?? it.by} said so on day ${it.cal}` }),
       ...(it.due_cal === undefined ? {} : { valid_to: new Date(Date.now() + (it.due_cal - it.cal) * DAY_S * 1000).toISOString() }),
       ...(it.skill ? { skill: it.skill } : {}),
     });
     // A skill the agent wrote waits for the owner.
     if (made.status === "proposed") await approve(ctx, w.owner.tenantId, w.owner.id, made.id);
+    // Eval-only. The change note is built at read time from the replaced row's `superseded_by`. Mordant before M5 showed no note, so
+    // the link is cut. The row stays `superseded`, so recall and the cued layer's choice of memories do not change, and only the note goes.
+    if (variant === "nonote" && it.supersedes !== undefined) await ctx.db.query("update memory_record set superseded_by = null where superseded_by = $1", [made.id]);
     if (it.kept && variant !== "nopin") await pin(ctx, { id: w.owner.id, tenantId: w.owner.tenantId }, made.id, true);
     ids.push(made.id);
     index.set(made.id, it.index);
@@ -94,18 +100,22 @@ export async function runMordant(ctx: Ctx, tl: Timeline, o: { variant?: Variant 
       const recall = await recallMemories(ctx, caller, { channel_id, query: p.event.text, limit: 10 });
       const standing = priming.standing.unchanged ? "" : priming.standing.text;
       const primed = [...(priming.standing.unchanged ? [] : priming.standing.items), ...priming.cued.items, ...priming.recent.items];
-      const primeParts = primed.map((i) => ({ id: i.why === "skill" ? -1 : index.get(i.id)!, tokens: i.tokens }));
+      // A change note that starts with `was "` states the memory the item replaced. "replaces an earlier memory" states nothing.
+      const replaced = (i: { id: string; change?: string }) => (i.change?.startsWith('was "') ? [tl.items[index.get(i.id)!]!.supersedes!] : []);
+      const primeParts = primed.map((i) => ({ id: i.why === "skill" ? -1 : index.get(i.id)!, tokens: i.tokens, ...(replaced(i).length ? { noted: replaced(i)[0]! } : {}) }));
       // A skill listed in the standing layer is a name and a description. Its steps are there only when the event cued it.
       const held = (items: { id: string; why: string }[]) => new Set(items.filter((i) => i.why !== "skill").map((i) => index.get(i.id)!));
       const primeIds = held(primed);
+      // The cued layer says what a replacement replaced. That memory is in context as what was, and is not held as a current or stale one.
+      const noted = new Set(priming.cued.items.flatMap(replaced));
       const text = [standing, priming.cued.text, priming.recent.text].filter(Boolean).join("\n\n");
       const recalled = JSON.stringify(recall, null, 2);
       const rank = recall.items.findIndex((i) => p.needed.includes(index.get(i.id)!));
       const cuedEmpty = priming.cued.items.length === 0;
-      both.prime.contexts.set(p.id, { ids: primeIds, tokens: tokensOf(text.length), cued_empty: cuedEmpty, parts: primeParts, text });
+      both.prime.contexts.set(p.id, { ids: primeIds, noted, tokens: tokensOf(text.length), cued_empty: cuedEmpty, parts: primeParts, text });
       const fullText = `${text}\n\nrecall(${JSON.stringify(p.event.text)}):\n${recalled}`;
       both.full.contexts.set(p.id, {
-        ids: new Set([...primeIds, ...recall.items.map((i) => index.get(i.id)!)]),
+        ids: new Set([...primeIds, ...recall.items.map((i) => index.get(i.id)!)]), noted,
         tokens: tokensOf(fullText.length), cued_empty: cuedEmpty && recall.items.length === 0, rank: rank < 0 ? null : rank + 1,
         parts: [...primeParts, ...recall.items.map((i) => ({ id: index.get(i.id)!, tokens: tokensOf(JSON.stringify(i, null, 2).length) }))],
         text: fullText,

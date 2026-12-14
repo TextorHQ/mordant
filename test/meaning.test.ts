@@ -70,13 +70,14 @@ describe("recall by meaning", () => {
     const mine = await say("Bob drives an old automobile to work.", here);
     const other = await say("Bob keeps a vehicle in the garage.", here);
     await ctx.embedding.drain();
-    const without = (await ask("vehicle", here)).map((i) => i.id);
-    expect([...without].sort()).toEqual([mine.id, other.id].sort());
+    // The score too: a hidden memory nearer the query would push the visible ones down the meaning rank, and that is a leak.
+    const without = (await ask("vehicle", here)).map((i) => [i.id, i.score]);
+    expect(without.map(([id]) => id).sort()).toEqual([mine.id, other.id].sort());
     const hidden = await say("Alice and Olivia share a private car vehicle automobile secret.", w.ch.alice);
     await ctx.embedding.drain();
-    const withHidden = (await ask("vehicle", here)).map((i) => i.id);
+    const withHidden = (await ask("vehicle", here)).map((i) => [i.id, i.score]);
     expect(withHidden).toEqual(without);
-    expect(withHidden).not.toContain(hidden.id);
+    expect(withHidden.map(([id]) => id)).not.toContain(hidden.id);
   });
 });
 

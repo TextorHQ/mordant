@@ -115,15 +115,15 @@ export function partsOf(arms: Arm[]): Arm[][] {
 }
 
 const embeddingConfig = () =>
-  loadConfig({ MORDANT_EMBEDDER: process.env.MORDANT_EMBEDDER ?? "local", ...(process.env.MORDANT_MODELS_DIR ? { MORDANT_MODELS_DIR: process.env.MORDANT_MODELS_DIR } : {}) }).embedding;
+  loadConfig({ MORDANT_EMBEDDER: process.env.MORDANT_EMBEDDER ?? "fake", ...(process.env.MORDANT_MODELS_DIR ? { MORDANT_MODELS_DIR: process.env.MORDANT_MODELS_DIR } : {}) }).embedding;
 const innerEmbedder = (c: ReturnType<typeof embeddingConfig>) => (c.provider === "off" ? null : c.provider === "fake" ? fakeEmbedder() : localEmbedder(c));
 /** The model recall ranks by meaning with in this run, or "off". The results name it, so a fake run is never read as the real model's. */
 export const evalEmbedderName = () => innerEmbedder(embeddingConfig())?.model ?? "off";
 
 let embedder: Promise<Embedder | null> | undefined;
 /**
- * The embedder every Mordant variant of this process shares: the local model unless MORDANT_EMBEDDER names `fake` or
- * `off`. It is loaded before the first probe, so recall ranks by meaning from the first probe on and a run re-derives,
+ * The embedder every Mordant variant of this process shares: the fake one, as CI's, unless MORDANT_EMBEDDER names
+ * `local` (the real model) or `off`. The committed results use the fake one, so the tests can make them again offline. It is loaded before the first probe, so recall ranks by meaning from the first probe on and a run re-derives,
  * and its vectors are kept by content hash, so variants that write the same memories embed them once.
  */
 export const evalEmbedder = () => (embedder ??= (async () => {

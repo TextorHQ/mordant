@@ -69,7 +69,7 @@ A role is a principal of kind `role`. A `group` or `org` channel can name one as
 - **Holding is checked at recall.** A person given a role recalls what the role's audiences already hold. A person who is removed stops, in every channel, including their own private one, and the role's channel answers "not found" for them.
 - **Adding a holder is the one act that widens old memories.** Adding a person to a channel as a person does not. Only an owner or admin sets holders (`PUT /v1/roles/:id/holders`), and each change is written to the ledger as `role_holders_set`.
 - **A role is never a viewer.** Viewers are people. A role stands in for its holders and nothing else, so it cannot be a grant's person, a login, a holder of another role or a reader of a source. Roles do not nest.
-- **A holder may supersede.** The owner of a memory, or anyone who now holds a role in its audience, may supersede it, so a successor can correct what the last holder wrote. Forgetting stays with the owner.
+- **A holder may supersede.** The owner of a memory, or anyone who now holds a role in its audience, may supersede it, so a successor can correct what the last holder wrote. The replacement has the same kind and is in the same mind, as `admitted()` tells minds apart. Any other target is answered as not found. Forgetting stays with the owner.
 
 Recall is for agents: it returns only current memories, in one channel. The review view is for people. `GET /v1/review` lists every memory the signed-in person may see for themselves, in any state: active, proposed, faded, or superseded. `GET /v1/review/:id` returns one memory with its whole story: the versions before and after it, what it was built from, what was built from it, and every ledger event that touched it.
 
@@ -205,7 +205,7 @@ A `skill` is procedural memory, kept as an Agent Skills file. It is an ordinary 
 
 - A skill an agent writes is `proposed` until a person approves it, and is refused when it comes from an untrusted source. A skill is text the agent will obey, so this is the guard against a skill built from injected text.
 - `skills()` and `skill()` read through `admitted()`. A skill is in the mind of whoever wrote it, so an agent reads its own skills and those of the minds its grant reads. Under `"all"`, a skill goes with the person from one agent to the next, as before.
-- A newly active skill supersedes the same owner's active skill of that name in that audience. Where two audiences hold skills of one name, the newest one visible stands.
+- A newly active skill supersedes the same owner's active skill of that name in that audience and mind. Where two audiences hold skills of one name, the newest one visible stands.
 - MCP serves skills as tools, as `skill://` resources and by the Skills extension (`src/http/mcp.ts`). Each entry carries the SHA-256 and size of the file.
 
 `test/skill.test.ts` covers these.

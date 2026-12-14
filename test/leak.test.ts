@@ -1084,7 +1084,7 @@ describe("shared minds: a project's and the organization's, read only by their r
     const m = await place(olive, project, "The quillswap pump is blue");
     await expect(place(olive, "own", "The quillswap pump is green", { supersedes: m.id })).rejects.toBeInstanceOf(Forbidden);
     const other = (await b.ctx.minds.create(b.w.olivia, { kind: "project", name: "Cider", role_id: crew })).id;
-    await expect(place(olive, other, "The quillswap pump is green", { supersedes: m.id })).rejects.toBeInstanceOf(Forbidden);
+    await expect(place(olive, other, "The quillswap pump is green", { supersedes: m.id })).rejects.toBeInstanceOf(NotFound);
     const next = await place(olive, project, "The quillswap pump is green", { supersedes: m.id });
     expect(await recalled(olive, mine(), "quillswap")).toEqual([next.id]);
   });

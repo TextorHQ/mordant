@@ -318,7 +318,7 @@ describe("the gate", () => {
     const { ok, results, checks } = await execute(plan(100, [1, 2]), null, (l) => lines.push(l));
     expect(checks.filter((c) => !c.ok)).toEqual([]);
     expect(ok).toBe(true);
-    expect(lines.join("\n")).toMatch(/Bound to:[\s\S]*arms .*mordant_prime[\s\S]*expected\s+\d+ arm-cells[\s\S]*step cells: exit 0[\s\S]*PASS bound: 30 of 30/);
+    expect(lines.join("\n")).toMatch(/Bound to:[\s\S]*arms .*mordant_prime[\s\S]*expected\s+\d+ arm-cells[\s\S]*step cells: exit 0[\s\S]*PASS bound: 34 of 34/);
     const reach = (a: Arm) => results.summary[a]!["100"]!.all!.reach![0];
     expect(reach("single_uncapped")).toBeGreaterThanOrEqual(reach("mordant_prime"));
     expect(reach("single_fifo")).toBeGreaterThanOrEqual(reach("mordant_prime"));

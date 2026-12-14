@@ -88,8 +88,8 @@ export async function makePart(part: Part, o: Options, progress: (msg: string) =
   }
 }
 
-/** The parts `jobs` processes make: the tasks, the growth, and the leak seeds cut into `jobs - 2` runs. */
-export function partsOf(o: Options, jobs: number): Part[] {
+/** The parts `jobs` processes make: the tasks, the growth, and the leak seeds cut into `jobs - 2` runs, at least one. */
+function partsOf(o: Options, jobs: number): Part[] {
   const runs = Math.min(o.leakSeeds, Math.max(1, jobs - 2));
   const leak = Array.from({ length: runs }, (_, i): Part => ({ section: "leak", first: Math.floor((i * o.leakSeeds) / runs) + 1, last: Math.floor(((i + 1) * o.leakSeeds) / runs) }));
   return [{ section: "tasks" }, { section: "growth" }, ...leak];
@@ -97,7 +97,7 @@ export function partsOf(o: Options, jobs: number): Part[] {
 
 const execFileAsync = promisify(execFile);
 const CLI = join(here, "cli.ts");
-export const partFlag = (p: Part) => (p.section === "leak" ? `leak:${p.first}-${p.last}` : p.section);
+const partFlag = (p: Part) => (p.section === "leak" ? `leak:${p.first}-${p.last}` : p.section);
 
 /**
  * Makes every number. With jobs > 1 each part runs in a process of its own, side by side; the leak runs are joined in
@@ -106,7 +106,7 @@ export const partFlag = (p: Part) => (p.section === "leak" ? `leak:${p.first}-${
 export async function makeResults(o: Options = FULL, progress: (msg: string) => void = () => {}, jobs = 1): Promise<Results> {
   const made: PartResult[] = [];
   if (jobs <= 1) {
-    for (const part of [{ section: "tasks" }, { section: "growth" }, { section: "leak", first: 1, last: o.leakSeeds }] as Part[]) {
+    for (const part of partsOf(o, jobs)) {
       made.push(await makePart(part, o, progress));
       if (part.section !== "growth") progress(`${part.section}: done`);
     }

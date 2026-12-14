@@ -15,11 +15,10 @@ on:
         default: all
         type: choice
         options: [all, timeline, memory-file]
-  pull_request:
 permissions:
   contents: read
 concurrency:
-  group: eval-results-${{ inputs.ref || github.ref }}
+  group: eval-results-${{ inputs.ref }}
   cancel-in-progress: true
 env:
   NODE_VERSION: 26.14.0
@@ -31,7 +30,7 @@ jobs:
   # variant (the file arms go with the base one), so a job's four cores run the 50,000-memory variants side by side and
   # the smaller sizes fill the fourth. Each slice writes a partial results file; the merge job joins them and gates the whole.
   timeline:
-    if: ${{ (inputs.suites || 'all') != 'memory-file' }}
+    if: inputs.suites != 'memory-file'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     strategy:
@@ -61,7 +60,7 @@ jobs:
 
   # `npm run eval:memory-file`, its parts side by side: the tasks, the growth (one store, grown in order), and the leak seeds in runs.
   memory-file:
-    if: ${{ (inputs.suites || 'all') != 'timeline' }}
+    if: inputs.suites != 'timeline'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     steps:

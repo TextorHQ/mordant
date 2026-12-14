@@ -7,7 +7,7 @@ import {
   type Caller, type Classification, type SourceRef,
 } from "../domain.js";
 import { KIND_RULES, isProposal } from "../domain/kinds.js";
-import { retireOlder, supersede } from "../revise/supersede.js";
+import { mindOf, retireOlder, supersede } from "../revise/supersede.js";
 import { canonicalJson, sha256 } from "../services/crypto.js";
 import { appendEvent } from "../services/ledger.js";
 import { plainMime, plainName, takes, type MediaFile, type MediaInfo } from "../services/media.js";
@@ -125,14 +125,15 @@ export async function remember(ctx: Pick<Ctx, "db" | "media" | "config">, caller
     if (input.supersedes) {
       const visible = await admitted(q, reader, { ids: [input.supersedes], limit: 1, query: "" });
       if (!visible.length) throw new NotFound();
-      const [old] = await q.query<{ audience_id: string; mind_id: string | null; may: boolean }>(
-        `select m.audience_id, m.mind_id, (m.owner_id = $2 or ${holdsRoleOf("m.audience_id", "$2")}) as may
+      const [old] = await q.query<{ audience_id: string; mind: string; kind: string; may: boolean }>(
+        `select m.audience_id, ${mindOf("m")} as mind, m.kind, (m.owner_id = $2 or ${holdsRoleOf("m.audience_id", "$2")}) as may
          from memory_record m where m.id = $1 and m.tenant_id = $3`,
         [input.supersedes, caller.person, caller.tenant],
       );
       if (!old!.may) throw new Forbidden("only the memory's owner, or someone who holds a role it was recorded for, can replace it");
       if (old!.audience_id !== audienceId) throw new Forbidden("supersede a memory from the channel it was recorded in");
-      if (old!.mind_id !== placed.mindId) throw new Forbidden("supersede a memory from the mind it is in");
+      // The new memory's mind, keyed as mindOf() keys the old one. Another mind or kind is refused as a hidden memory is.
+      if (old!.mind !== (placed.mindId ?? placed.agentId ?? `person:${caller.person}`) || old!.kind !== input.kind) throw new NotFound();
       supersedes = input.supersedes;
     }
 

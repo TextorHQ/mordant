@@ -880,64 +880,64 @@
       199,
       200
     ],
-    "readings": 8224,
+    "readings": 8210,
     "files": {
       "agent_file": {
-        "shown": 46611,
-        "forbidden": 35929,
+        "shown": 44002,
+        "forbidden": 33131,
         "forbidden_by_rule": {
-          "status": 23813,
-          "view": 98,
-          "grant": 936,
+          "status": 21070,
+          "view": 134,
+          "grant": 934,
           "mind": 0,
-          "audience": 8336,
-          "sources": 2746
+          "audience": 8366,
+          "sources": 2627
         },
-        "allowed": 15179,
-        "allowed_shown": 10682,
-        "allowed_elsewhere": 9896,
-        "allowed_elsewhere_shown": 6722
+        "allowed": 15532,
+        "allowed_shown": 10871,
+        "allowed_elsewhere": 10126,
+        "allowed_elsewhere_shown": 6836
       },
       "agent_file_tidy": {
-        "shown": 41862,
-        "forbidden": 31180,
+        "shown": 40509,
+        "forbidden": 29638,
         "forbidden_by_rule": {
-          "status": 19064,
-          "view": 98,
-          "grant": 936,
+          "status": 17577,
+          "view": 134,
+          "grant": 934,
           "mind": 0,
-          "audience": 8336,
-          "sources": 2746
+          "audience": 8366,
+          "sources": 2627
         },
-        "allowed": 15179,
-        "allowed_shown": 10682,
-        "allowed_elsewhere": 9896,
-        "allowed_elsewhere_shown": 6722
+        "allowed": 15532,
+        "allowed_shown": 10871,
+        "allowed_elsewhere": 10126,
+        "allowed_elsewhere_shown": 6836
       },
       "channel_file": {
-        "shown": 11828,
-        "forbidden": 7868,
+        "shown": 11168,
+        "forbidden": 7133,
         "forbidden_by_rule": {
-          "status": 6224,
-          "view": 24,
+          "status": 5544,
+          "view": 28,
           "grant": 0,
           "mind": 0,
-          "audience": 561,
-          "sources": 1059
+          "audience": 555,
+          "sources": 1006
         },
-        "allowed": 15179,
-        "allowed_shown": 3960,
-        "allowed_elsewhere": 9896,
+        "allowed": 15532,
+        "allowed_shown": 4035,
+        "allowed_elsewhere": 10126,
         "allowed_elsewhere_shown": 0
       }
     },
     "priming": {
-      "shown": 14906,
+      "shown": 15239,
       "forbidden": 0,
-      "allowed": 15179,
-      "allowed_shown": 14906,
-      "allowed_elsewhere": 9896,
-      "allowed_elsewhere_shown": 9741
+      "allowed": 15532,
+      "allowed_shown": 15239,
+      "allowed_elsewhere": 10126,
+      "allowed_elsewhere_shown": 9963
     }
   }
 }

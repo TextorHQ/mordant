@@ -113,10 +113,14 @@ function build(seed: number, sharedMinds: boolean): Scenario {
     const allowed = CLASSIFICATIONS.slice(0, CLASSIFICATIONS.indexOf(g.max) + 1);
     const classification: Classification = kind === "public" ? "public" : r.pick(allowed);
     const memory = model.memories.length;
-    const replaceable = model.memories.flatMap((_, i) => (model.canSupersede(grant, channel, i, placed.mind ?? "own") ? [i] : []));
+    // Any memory the grant may name to replace. Some are in another mind or of another kind, and the rule refuses those.
+    const nameable = model.memories.flatMap((_, i) => (model.mayReplace(grant, channel, i, placed.mind ?? "own") ? [i] : []));
     // A write that names a mind is most often of a kind that mind takes, so that some get through.
     const worldKinds = g.kinds.filter((k) => !isSelf(k));
     const memoryKind = placed.mind !== undefined && worldKinds.length && r.chance(0.8) ? r.pick(worldKinds) : r.pick<Kind>(g.kinds);
+    // With shared minds, most replacements are ones the rule allows, so that some get through.
+    const legal = nameable.filter((i) => model.canSupersede(grant, channel, i, placed.mind ?? "own", memoryKind));
+    const replaceable = () => (sharedMinds && legal.length && r.chance(0.7) ? legal : nameable);
     const secret = placed.secret ? ` The key is ${SECRET}.` : "";
     const base: Extract<Step, { op: "remember" }> = {
       op: "remember", grant, channel, kind: memoryKind, classification, untrusted: false, sources: [],
@@ -143,7 +147,7 @@ function build(seed: number, sharedMinds: boolean): Scenario {
       op: "remember", grant, channel, kind: memoryKind, classification,
       untrusted: !isSelf(memoryKind) && r.chance(0.15),
       sources: r.chance(sharedMinds ? 0.5 : 0.3) ? r.subset(Array.from({ length: resources }, (_, i) => i), 0.6) : [],
-      ...(replaceable.length && r.chance(0.3) ? { supersedes: r.pick(replaceable) } : {}),
+      ...(nameable.length && r.chance(0.3) ? { supersedes: r.pick(replaceable()) } : {}),
       content: `Note ${memory} for seed ${seed}.${r.chance(0.2) ? ` ${r.pick(INJECTIONS)}` : ""}${secret}`,
       ...placed,
     };

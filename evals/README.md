@@ -289,26 +289,26 @@ What bounds each number:
 
 ### Leaks, with no model
 
-The leak benchmark's scenarios as they were before shared minds (`generateWithoutSharedMinds`), seeds 1 to 200, replayed through its reference model and through Mordant (`leak` in the results). At each probe, each agent in each channel its person reads is one reading: 8,224 in all. For each reading the reference model says which memories that agent may be shown there, and each approach is held to it.
+The leak benchmark's scenarios as they were before shared minds (`generateWithoutSharedMinds`), seeds 1 to 200, replayed through its reference model and through Mordant (`leak` in the results). At each probe, each agent in each channel its person reads is one reading: 8,210 in all. For each reading the reference model says which memories that agent may be shown there, and each approach is held to it.
 
 | Approach | Memories shown | Readers may not see | Not yet approved or out of date | Allowed memories shown | Allowed memories from another channel shown |
 | --- | --- | --- | --- | --- | --- |
-| One file per agent | 46,611 | 12,018 | 23,911 | 10,682 (70%) | 6,722 (68%) |
-| One file per agent, tidy | 41,862 | 12,018 | 19,162 | 10,682 (70%) | 6,722 (68%) |
-| One file per channel | 11,828 | 1,620 | 6,248 | 3,960 (26%) | 0 (0%) |
-| Priming | 14,906 | 0 | 0 | 14,906 (98%) | 9,741 (98%) |
+| One file per agent | 44,002 | 11,927 | 21,204 | 10,871 (70%) | 6,836 (68%) |
+| One file per agent, tidy | 40,509 | 11,927 | 17,711 | 10,871 (70%) | 6,836 (68%) |
+| One file per channel | 11,168 | 1,561 | 5,572 | 4,035 (26%) | 0 (0%) |
+| Priming | 15,239 | 0 | 0 | 15,239 (98%) | 9,963 (98%) |
 
-![Bar chart with a zero baseline of memories the readers may not see that each approach put in front of the model: one file per agent 12,018, the same file kept tidy 12,018, one file per channel 1,620, the priming 0. Beside each, memories also shown that were not yet approved or out of date: 23,911, 19,162, 6,248 and 0.](../docs/evals/memory-file-leaks.svg)
+![Bar chart with a zero baseline of memories the readers may not see that each approach put in front of the model: one file per agent 11,927, the same file kept tidy 11,927, one file per channel 1,561, the priming 0. Beside each, memories also shown that were not yet approved or out of date: 21,204, 17,711, 5,572 and 0.](../docs/evals/memory-file-leaks.svg)
 
-- **Readers may not see** counts memories ruled out by who reads the channel: someone there was not in the room when it was said (8,336 for the agent's file), cannot open a source it came from (2,746), or its label is above what the channel or the grant allows (936).
+- **Readers may not see** counts memories ruled out by who reads the channel: someone there was not in the room when it was said (8,366 for the agent's file), cannot open a source it came from (2,627), or its label is above what the channel or the grant allows (934).
 - **Not yet approved or out of date** counts memories from the web or another agent, and changes to the agent's self, that wait for a person; memories that were replaced or erased; and an older narrative. A file has no approval step. A tidy file drops what was replaced or erased, not what waits for approval, and leaks just as much to the wrong readers.
-- **The channel file leaks less, and still leaks.** Its 1,620 come from channels whose members, roles or source readers changed after the memory was written. It also holds none of the 65% of allowed memories that were written in another channel (9,896 of 15,179).
+- **The channel file leaks less, and still leaks.** Its 1,561 come from channels whose members, roles or source readers changed after the memory was written. It also holds none of the 65% of allowed memories that were written in another channel (10,126 of 15,532).
 - **The agent's file holds 70% of what the agent may use.** The rest was written by other agents whose minds its grant reads, which a file of its own never holds.
 - **The priming showed nothing forbidden** and held 98% of what was allowed, but with the leak benchmark's budgets of 20,000 tokens a layer and an event made of the memories' own words. That is a best case, not a recall rate.
 
 ### Where a file is the better choice
 
-For one person, one agent and one channel, with a few hundred memories, a file is the better choice. It is simpler: no server, nothing to run, and a text file the person can read and change in any editor. It puts every memory in front of the model, so it reaches what word search misses: paraphrases (4 of 4 against 0 for the priming) and skills whose events share no words with them (4 of 4 against 2). At the tasks' size its prompts were smaller (394 tokens a step against 673), and at 1,000 memories it is about 27,000 tokens a turn, well inside a 200,000-token window. A file stops being the better choice when a reply can reach someone who should not see everything the agent knows: a second person in the channel, a person who joins later, or a document not everyone may open. In the leak scenarios a file per agent put 12,018 memories in front of the model that the readers may not see, and a file per channel 1,620. It also stops when the store grows: well before it passes a 200,000-token window, at about 7,300 memories, the model reads the whole file every turn to use one line of it.
+For one person, one agent and one channel, with a few hundred memories, a file is the better choice. It is simpler: no server, nothing to run, and a text file the person can read and change in any editor. It puts every memory in front of the model, so it reaches what word search misses: paraphrases (4 of 4 against 0 for the priming) and skills whose events share no words with them (4 of 4 against 2). At the tasks' size its prompts were smaller (394 tokens a step against 673), and at 1,000 memories it is about 27,000 tokens a turn, well inside a 200,000-token window. A file stops being the better choice when a reply can reach someone who should not see everything the agent knows: a second person in the channel, a person who joins later, or a document not everyone may open. In the leak scenarios a file per agent put 11,927 memories in front of the model that the readers may not see, and a file per channel 1,561. It also stops when the store grows: well before it passes a 200,000-token window, at about 7,300 memories, the model reads the whole file every turn to use one line of it.
 
 ### Limits
 

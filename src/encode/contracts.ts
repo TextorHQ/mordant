@@ -112,7 +112,7 @@ export const RememberInput = z.object({
   valid_to: z.string().datetime().optional(),
   payload: z.record(z.string(), z.unknown()).default({}),
   confidence: z.number().min(0).max(1).optional(),
-  supersedes: z.string().uuid().optional().describe("ID of a memory from this channel that this one replaces. You must own it, or hold a role it was recorded for."),
+  supersedes: z.string().uuid().optional().describe("ID of a memory from this channel, of the same kind and in the same mind, that this one replaces. You must own it, or hold a role it was recorded for."),
   derived_from: z.array(z.string().uuid()).max(50).default([])
     .describe("IDs of the memories this one was built from, all from this channel. Set it when you consolidate, with source_type consolidated."),
   associated_with: z.array(z.string().uuid()).max(50).default([])

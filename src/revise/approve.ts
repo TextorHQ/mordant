@@ -1,7 +1,7 @@
 import type { Ctx } from "../context.js";
 import { NotFound, type MemoryKind } from "../domain.js";
 import { appendEvent } from "../services/ledger.js";
-import { retireOlder, supersede } from "./supersede.js";
+import { mindOf, retireOlder, supersede } from "./supersede.js";
 
 /** Owner approves a proposed memory (an untrusted write, or a change to an agent's self). It replaces the memory it named only now. */
 export async function approve(ctx: Pick<Ctx, "db">, tenantId: string, actorId: string, id: string) {
@@ -14,7 +14,16 @@ export async function approve(ctx: Pick<Ctx, "db">, tenantId: string, actorId: s
     );
     if (!m) throw new NotFound();
     await appendEvent(q, { tenantId, actorId, op: "approve", recordId: id });
-    if (m.supersedes) await supersede(q, tenantId, actorId, m.supersedes, id);
+    if (m.supersedes) {
+      // The write check refused a replacement across minds or kinds. One stored before it named such a memory is refused here.
+      const [same] = await q.query(
+        `select 1 from memory_record o join memory_record n on n.id = $2
+         where o.id = $1 and o.tenant_id = $3 and o.kind = n.kind and ${mindOf("o")} = ${mindOf("n")}`,
+        [m.supersedes, id, tenantId],
+      );
+      if (!same) throw new NotFound();
+      await supersede(q, tenantId, actorId, m.supersedes, id);
+    }
     await retireOlder(q, tenantId, actorId, id, m.kind);
   });
 }

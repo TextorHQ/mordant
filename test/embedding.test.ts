@@ -155,6 +155,18 @@ describe("encode", () => {
     expect(gate.batches.map((b) => b.length)).toEqual([1, 1]);
   });
 
+  it("embeds a memory written after a pass even when its time is the same as or older than what the pass saw", async () => {
+    const seen = await say("Embedded by the first pass.");
+    expect(await ctx.embedding.drain()).toBe(1);
+    const tie = await say("Written later, with the same time.");
+    const older = await say("Written later, dated a year back, as an import or the eval's clock does.");
+    await ctx.db.query("update memory_record set recorded_at = (select recorded_at from memory_record where id = $2) where id = $1", [tie.id, seen.id]);
+    await ctx.db.query("update memory_record set recorded_at = now() - interval '1 year' where id = $1", [older.id]);
+    expect(await ctx.embedding.drain()).toBe(2);
+    expect((await rows()).map((r) => r.memory_id).sort()).toEqual([seen.id, tie.id, older.id].sort());
+    expect(await ctx.embedding.pending()).toBe(0);
+  });
+
   it("does not look at the queue for a transaction that wrote no memory", async () => {
     const e = new Embedding(ctx.db, fake);
     e.start();

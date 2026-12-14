@@ -46,6 +46,7 @@ export async function runMordant(ctx: Ctx, tl: Timeline, o: { variant?: Variant 
     const caller = it.by === "agent" ? w.agent : ctx.accounts.callerForPerson(w.owner, channel_id);
     const made = await remember(ctx, caller, {
       channel_id, kind: it.kind, content: it.text, source_type: "user_stated",
+      // A lesson that states a memory again (`restates`) is written as a memory of its own: Mordant has no way yet to strengthen the one it restates (M1).
       ...(it.supersedes === undefined || variant === "blind" ? {} : { supersedes: ids[it.supersedes]! }),
       ...(it.due_cal === undefined ? {} : { valid_to: new Date(Date.now() + (it.due_cal - it.cal) * DAY_S * 1000).toISOString() }),
       ...(it.skill ? { skill: it.skill } : {}),

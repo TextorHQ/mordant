@@ -20,6 +20,8 @@ export type Attr = {
   /** The same question in other words: none of the words of `ask`, so only the name and the job are shared with the memory. */
   ask_para: (who: string, job: string) => string;
   before_para: (who: string, job: string) => string;
+  /** The fact stated in other words, with the name and the job kept: the attribute's words are not the memory's. */
+  claim_para: (who: string, job: string, value: string) => string;
   /** The words an index line carries for a memory of this kind. */
   hook: string;
   value: (r: R) => string;
@@ -33,6 +35,7 @@ const money = (r: R) => `$${(5 + r.int(400)) * 5}`;
 export const ATTRS: Attr[] = [
   {
     id: "invoice",
+    claim_para: (w, j, v) => clean(`${w}'s ${j} bill goes out as ${v}.`),
     ask_para: (w, j) => clean(`What format should the bill for ${w}'s ${j} go out in?`),
     before_para: (w, j) => clean(`What format did the bill for ${w}'s ${j} go out in earlier, and what changed?`),
     hook: "invoice",
@@ -43,6 +46,7 @@ export const ATTRS: Attr[] = [
   },
   {
     id: "terms",
+    claim_para: (w, j, v) => clean(`${w} settles up for the ${j} inside ${v}.`),
     ask_para: (w, j) => clean(`How long does ${w} get to settle up for the ${j}?`),
     before_para: (w, j) => clean(`How long did ${w} get to settle up for the ${j} earlier, and what changed?`),
     hook: "payment terms bill",
@@ -53,6 +57,7 @@ export const ATTRS: Attr[] = [
   },
   {
     id: "contact",
+    claim_para: (w, j, v) => clean(`The best way to reach ${w} regarding the ${j} is ${v}.`),
     ask_para: (w, j) => clean(`What is the best way to reach ${w} regarding the ${j}?`),
     before_para: (w, j) => clean(`What was the best way to reach ${w} regarding the ${j} earlier, and what changed?`),
     hook: "contact",
@@ -63,6 +68,7 @@ export const ATTRS: Attr[] = [
   },
   {
     id: "quote",
+    claim_para: (w, j, v) => clean(`We told ${w} the ${j} would cost ${v}.`),
     ask_para: (w, j) => clean(`How much did we say the ${j} would cost ${w}?`),
     before_para: (w, j) => clean(`How much did we say the ${j} would cost ${w} earlier, and why did it move?`),
     hook: "quote price",
@@ -73,6 +79,7 @@ export const ATTRS: Attr[] = [
   },
   {
     id: "gate",
+    claim_para: (w, j, v) => clean(`I punch in ${v} to get into ${w}'s ${j} yard.`),
     ask_para: (w, j) => clean(`What do I punch in to get into the ${w} ${j} site?`),
     before_para: (w, j) => clean(`What did I punch in to get into the ${w} ${j} site earlier, and what changed?`),
     hook: "gate code site",
@@ -83,6 +90,7 @@ export const ATTRS: Attr[] = [
   },
   {
     id: "day",
+    claim_para: (w, j, v) => clean(`The ${j} for ${w} is booked on ${v}s.`),
     ask_para: (w, j) => clean(`On which weekday is the ${j} for ${w} booked?`),
     before_para: (w, j) => clean(`On which weekday was the ${j} for ${w} booked earlier, and what changed?`),
     hook: "day booked",
@@ -93,6 +101,7 @@ export const ATTRS: Attr[] = [
   },
   {
     id: "deposit",
+    claim_para: (w, j, v) => clean(`${w} put down ${v} up front for the ${j}.`),
     ask_para: (w, j) => clean(`What did ${w} put down up front for the ${j}?`),
     before_para: (w, j) => clean(`What did ${w} put down up front for the ${j} earlier, and what changed?`),
     hook: "deposit",
@@ -167,7 +176,8 @@ export const SKILLS: SkillSpec[] = [
 
 /**
  * A standing fact with no name in it, asked about in other words. `said` are the ways the memory is worded and `asked` the ways
- * a probe is worded: no content word of any `asked` is a content word of any `said` or of any value (a test counts them). Each seed
+ * a probe is worded: no content word of any `asked` shares an English stem with a content word of any `said` or of any value
+ * (a test counts them, and checks that Postgres's English search finds no match). Each seed
  * draws which wording and which value, so the rewrite is deterministic per seed. `key` is a word of the value that a right answer says.
  */
 export type Policy = { id: string; label: string; said: string[]; asked: string[]; values: { value: string; key: string }[] };
@@ -177,9 +187,9 @@ export const POLICIES: Policy[] = [
     values: [v("the final working day of the month", "final working day"), v("the first Friday of the month", "first friday"), v("the twentieth of each month", "twentieth")] },
   { id: "hall-deposit", label: "Hall deposit", said: ["Reservations for the big room need a deposit of {v}.", "Securing the main room costs {v} up front."], asked: ["Is there a charge to hold the large hall?", "What must I hand over to book the grand space?"],
     values: [v("$50"), v("$80"), v("$120")] },
-  { id: "visit-fee", label: "Visit fee", said: ["Estimates are free within ten miles of the yard and {v} beyond that.", "A pricing visit costs {v} once you are past ten miles."], asked: ["What do you charge for a quotation call-round?", "What is the fee for somebody to come and cost a job?"],
+  { id: "visit-fee", label: "Visit fee", said: ["Estimates are free within ten miles of the yard and {v} beyond that.", "A pricing visit costs {v} once you are past ten miles."], asked: ["What do you charge for a quotation call-round?", "How much is it for somebody to come round and size up a job?"],
     values: [v("$30"), v("$45"), v("$25")] },
-  { id: "bins", label: "Rubbish night", said: ["Rubbish collection happens on {v} nights.", "The refuse men come {v} evenings."], asked: ["Which evening do the bins need putting outside?", "What day does the waste truck call?"],
+  { id: "bins", label: "Rubbish night", said: ["Rubbish collection happens on {v} nights.", "The refuse men come {v} evenings."], asked: ["Which day do the bins need putting outside?", "What day does the waste truck call?"],
     values: [v("Tuesday"), v("Thursday"), v("Monday")] },
   { id: "late-fee", label: "Late fee", said: ["Overdue accounts add {v} each week.", "A late payment charge of {v} applies weekly."], asked: ["What happens if someone settles behind schedule?", "Is there a penalty for tardy remittance?"],
     values: [v("$15"), v("$20"), v("$10")] },
@@ -187,7 +197,7 @@ export const POLICIES: Policy[] = [
     values: [v("twelve months"), v("two years"), v("six months")] },
   { id: "opening", label: "Opening time", said: ["The workshop opens at {v} sharp.", "Doors unlock at {v}."], asked: ["What time can I come by the unit?", "When may I turn up to collect my tools?"],
     values: [v("half past seven", "half past seven"), v("eight o'clock", "eight"), v("nine", "nine")] },
-  { id: "parking", label: "Parking", said: ["Visitors may leave vehicles in {v}.", "Park in {v} when you come to us."], asked: ["Where should customers put their cars?", "Where do I put my van on arrival?"],
+  { id: "parking", label: "Parking", said: ["Visitors may leave vehicles in {v}.", "Park in {v} when you come to us."], asked: ["Where do customers pull up when they drive over?", "Where do I put my van on arrival?"],
     values: [v("the yard behind the shop", "behind the shop"), v("bay three on the lane", "bay three"), v("the church car park", "church")] },
   { id: "payment-way", label: "Payment method", said: ["We take payment by {v} only.", "Settlement is accepted via {v}."], asked: ["How do clients hand over what they owe?", "What way do people use to pay up?"],
     values: [v("bank transfer"), v("cheque"), v("card machine")] },

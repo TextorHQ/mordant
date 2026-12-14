@@ -1,4 +1,5 @@
 import { allowed, type Probe, type Timeline } from "./gen.js";
+import { stem } from "./stem.js";
 
 /** A hard probe needs at least this many allowed memories that are not its answer and share at least two of its content tokens. */
 export const FLOOR = { distractors: 20, shared_tokens: 2 } as const;
@@ -11,6 +12,11 @@ const STOP = new Set(
 /** The words of a text that carry content: lowercase letters and digits, at least three long, no stop word. */
 export function contentTokens(text: string): string[] {
   return [...new Set(text.toLowerCase().split(/[^a-z0-9$]+/).filter((w) => w.length >= 3 && !STOP.has(w)))];
+}
+
+/** The English stems of a text's content words, as Postgres's `to_tsvector('english', ...)` reduces them: "costs" and "cost" are one, and "$50" is "50". */
+export function contentStems(text: string): string[] {
+  return [...new Set(contentTokens(text).map((w) => stem(w.replace(/\$/g, ""))))];
 }
 
 /** An inverted index over memory texts, so the distractors of a probe are counted without reading every memory. Postings are in write order. */
@@ -52,5 +58,5 @@ export function distractorsOf(tl: Timeline, p: Probe): number {
     for (const it of tl.items) corpus.add(it.index, it.text, it.where);
     cache.set(tl, corpus);
   }
-  return corpus.distractors(p.event.text, p.event.where, p.at, new Set([...p.needed, ...p.stale]));
+  return corpus.distractors(p.event.text, p.event.where, p.at, new Set([...p.needed, ...p.stale, ...(p.relearn?.versions ?? [])]));
 }

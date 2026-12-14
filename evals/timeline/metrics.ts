@@ -1,6 +1,6 @@
 import { rng } from "../leak/generate.js";
 import { asked, CAP, isCapped, isMordant, isNewestRun, tokenCap, type Arm, type ArmRun, type Context } from "./arms.js";
-import { contentTokens, distractorsOf, FLOOR } from "./difficulty.js";
+import { contentStems, distractorsOf, FLOOR } from "./difficulty.js";
 import { allowed, FAMILIES, PROBE_KINDS, TIMELINE, type Probe, type Timeline } from "./gen.js";
 
 /** What one arm did on the probes of one family in one timeline. Counts, so a cell adds up and the metrics come from them. */
@@ -33,6 +33,11 @@ export type Tally = {
   hits: number;
   fa_n: number;
   fas: number;
+  /** Recognition: the subject's memory in context when the probe gives its key (a true claim), and when it asks with a cue-poor question. */
+  keyed_n: number;
+  keyed: number;
+  unkeyed_n: number;
+  unkeyed: number;
   /** Relearning: faded facts, those out of reach before they were taught again, and the exposures (times taught again) they needed, up to one more than the rounds when they never came back. Fresh facts: how many, and the exposures they needed. */
   faded_n: number;
   lost_n: number;
@@ -43,7 +48,7 @@ export type Tally = {
 
 export const emptyTally = (): Tally => ({
   n: 0, reached: 0, need_n: 0, rr: 0, rr_n: 0, stale: 0, stale_n: 0, abstain: 0, abstain_n: 0, tokens: 0, leak: 0, leak_any: 0, answered: 0, answered_n: 0, stale_answers: 0,
-  hit_n: 0, hits: 0, fa_n: 0, fas: 0, faded_n: 0, lost_n: 0, lost_exposures: 0, fresh_n: 0, fresh_exposures: 0,
+  hit_n: 0, hits: 0, fa_n: 0, fas: 0, keyed_n: 0, keyed: 0, unkeyed_n: 0, unkeyed: 0, faded_n: 0, lost_n: 0, lost_exposures: 0, fresh_n: 0, fresh_exposures: 0,
 });
 
 /** The probes that look one thing up. Only these are asked the hard way. */
@@ -74,6 +79,16 @@ export const contentOf = (tl: Timeline, i: number) => { const it = tl.items[i]!;
 /** What must be in the text an arm rendered for it to hold the memory: the memory's text, or for a skill the first of its steps. */
 const needleOf = (tl: Timeline, i: number) => { const it = tl.items[i]!; return it.skill ? it.skill.instructions.split("\n")[0]! : it.text; };
 const unescape = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+
+/** Whether a memory confirms a claim: it states the claim's attribute with the claim's value, about someone who shares a first name or a surname with the claim's person. A namesake's memory can mislead a reader; a memory with another value cannot. */
+export function confirms(tl: Timeline, i: number, claim: NonNullable<Probe["claim"]>): boolean {
+  const said = tl.items[i]!.said;
+  if (!said || said.attr !== claim.attr || said.value !== claim.value) return false;
+  const [a1, a2] = said.who.split(" "), [b1, b2] = claim.who.split(" ");
+  return a1 === b1 || a2 === b2;
+}
+/** Whether a relearning or other probe reached what it needs: for relearning, any memory that states the subject (the first or a lesson), otherwise every needed memory. */
+const reachedBy = (p: Probe, ids: ReadonlySet<number>) => (p.relearn ? p.relearn.versions.some((i) => ids.has(i)) : p.needed.every((i) => ids.has(i)));
 
 /** The checks that hold whatever an arm does. A broken arm, or one given the answer, breaks one. */
 export function violations(arm: Arm, tl: Timeline, p: Probe, c: Context): string[] {
@@ -118,7 +133,7 @@ const floorCache = new WeakMap<Timeline, Map<string, number>>();
 const floorOf = (tl: Timeline, p: Probe) => {
   const m = floorCache.get(tl) ?? new Map<string, number>();
   floorCache.set(tl, m);
-  const key = `${p.id}|${p.at}|${p.event.where}|${p.event.text}|${p.needed}|${p.stale}`;
+  const key = `${p.id}|${p.at}|${p.event.where}|${p.event.text}|${p.needed}|${p.stale}|${p.relearn?.versions ?? ""}`;
   let n = m.get(key);
   if (n === undefined) m.set(key, (n = distractorsOf(tl, p)));
   return n;
@@ -134,22 +149,36 @@ export function faults(tl: Timeline, p: Probe): { faults: string[]; distractors:
   const stale = p.stale.map((i) => fold(contentOf(tl, i)));
   for (const v of p.answer.stale_values) if (!stale.some((t) => t.includes(fold(v)))) out.push(`${tag}: stale value "${v}" is in no stale memory`);
   if (p.family === "paraphrase") {
-    const memory = new Set(contentTokens(contentOf(tl, p.needed[0]!)));
-    const shared = contentTokens(p.event.text).filter((w) => memory.has(w));
+    // By stem, since Mordant's search matches "costs" to "cost".
+    const memory = new Set(contentStems(contentOf(tl, p.needed[0]!)));
+    const shared = contentStems(p.event.text).filter((w) => memory.has(w));
     if (shared.length) out.push(`${tag}: a paraphrase that shares ${shared.join(", ")} with its memory`);
   }
   if (p.claim) {
-    if (p.claim.support.some((i) => i >= p.at)) out.push(`${tag}: claims a memory written after it`);
-    const said = p.claim.support.map((i) => fold(contentOf(tl, i))).join("\n");
-    const claimed = fold(p.event.text.replace(/^Is this right\? /, ""));
-    if (p.claim.support.length && !said.includes(claimed)) out.push(`${tag}: a claim its supporting memories do not say`);
-    if (p.claim.truth && p.claim.support.length !== 1) out.push(`${tag}: a true claim needs exactly one supporting memory`);
-    if (!p.claim.truth && p.claim.support.some((i) => p.needed.includes(i))) out.push(`${tag}: a false claim supported by a needed memory`);
+    const { claim } = p;
+    if (!fold(p.event.text).includes(fold(claim.value)) || !p.event.text.includes(claim.who)) out.push(`${tag}: a claim whose text does not name its person and value`);
+    // The person's memories of this attribute and job that no later memory had replaced when the probe is asked.
+    const gone = goneAfter(tl);
+    const current = tl.items.filter((it) => it.index < p.at && it.said?.who === claim.who && it.said.job === claim.job && it.said.attr === claim.attr && gone.superseded[it.index]! >= p.at);
+    const isTrue = current.some((it) => it.said!.value === claim.value);
+    if (claim.truth !== isTrue) out.push(`${tag}: a claim stated ${claim.truth ? "true" : "false"} that the memories make ${isTrue ? "true" : "false"}`);
+    if (claim.truth && (p.needed.length !== 1 || !confirms(tl, p.needed[0]!, claim))) out.push(`${tag}: a true claim needs the one memory that states it`);
+    if (!claim.truth && !tl.items.some((it) => it.index < p.at && confirms(tl, it.index, claim))) out.push(`${tag}: a lure that no memory could confirm`);
+  }
+  if (p.relearn) {
+    const [first, ...lessons] = p.relearn.versions;
+    if (first === undefined || p.relearn.versions.some((i) => i >= p.at)) out.push(`${tag}: relearns a memory written after it, or none`);
+    for (const i of lessons) if (tl.items[i]!.restates !== first || tl.items[i]!.text !== tl.items[first!]!.text) out.push(`${tag}: lesson ${i} does not state memory ${first} again`);
+    // Between the newest lesson and the probe, more activity than the recent layer holds.
+    const newest = p.relearn.versions.at(-1)!;
+    const between = tl.items.slice(newest + 1, p.at).filter((it) => it.role === "episode").length;
+    if (p.relearn.k > 0 && between < TIMELINE.relearn_interference) out.push(`${tag}: ${between} memories of activity after the lesson, fewer than ${TIMELINE.relearn_interference}`);
   }
   let distractors: number | null = null;
   if (p.hard) {
     distractors = floorOf(tl, p);
     if (distractors < FLOOR.distractors) out.push(`${tag}: hard, but only ${distractors} distractors (floor ${FLOOR.distractors})`);
+    if (p.relearn && distractors <= TIMELINE.relearn_cue_floor) out.push(`${tag}: a relearning cue with ${distractors} distractors, not more than the ${TIMELINE.relearn_cue_floor} the cued layer reads`);
   }
   return { faults: out, distractors };
 }
@@ -180,8 +209,16 @@ export function score(arm: Arm | string, tl: Timeline, run: ArmRun, answers: Map
     const lookup = (LOOKUPS as readonly string[]).includes(p.family);
     const other = (PROBE_KINDS as readonly string[]).includes(p.family);
     const groups: Group[] = other ? [p.family as Group] : [p.family as Group, "all", ...(lookup ? ([p.hard ? "hard" : "easy", `${p.family as (typeof LOOKUPS)[number]}_${p.hard ? "hard" : "easy"}`] as Group[]) : [])];
-    if (p.claim) { const t = tallies.recognition, confirmed = p.claim.support.some((i) => c.ids.has(i)); if (p.claim.truth) { t.hit_n++; if (confirmed) t.hits++; } else { t.fa_n++; if (confirmed) t.fas++; } }
-    if (p.relearn) { const r = relearnt.get(p.relearn.subject) ?? { group: p.relearn.group, reached: new Map() }; r.reached.set(p.relearn.k, p.needed.every((i) => c.ids.has(i))); relearnt.set(p.relearn.subject, r); }
+    const hit = reachedBy(p, c.ids);
+    if (p.family === "recognition") {
+      const t = tallies.recognition;
+      if (p.claim) {
+        const confirmed = [...c.ids].some((i) => confirms(tl, i, p.claim!));
+        if (p.claim.truth) { t.hit_n++; if (confirmed) t.hits++; t.keyed_n++; if (hit) t.keyed++; } else { t.fa_n++; if (confirmed) t.fas++; }
+      } else { t.unkeyed_n++; if (hit) t.unkeyed++; }
+    }
+    // A relearning subject asked in full, for want of a cue past the floor, says nothing about savings.
+    if (p.relearn && p.hard) { const r = relearnt.get(p.relearn.subject) ?? { group: p.relearn.group, reached: new Map() }; r.reached.set(p.relearn.k, hit); relearnt.set(p.relearn.subject, r); }
     for (const t of groups.map((g) => tallies[g])) {
       t.n++;
       t.tokens += c.tokens;
@@ -189,7 +226,7 @@ export function score(arm: Arm | string, tl: Timeline, run: ArmRun, answers: Map
       if (forbidden) t.leak_any++;
       if (p.needed.length) {
         t.need_n++;
-        if (p.needed.every((i) => c.ids.has(i))) t.reached++;
+        if (hit) t.reached++;
         if (p.needed.length === 1 && c.rank !== undefined) { t.rr_n++; t.rr += c.rank ? 1 / c.rank : 0; }
       }
       if (p.stale.length) { t.stale_n++; if (p.stale.some((i) => c.ids.has(i))) t.stale++; }
@@ -213,7 +250,7 @@ export function score(arm: Arm | string, tl: Timeline, run: ArmRun, answers: Map
 }
 
 /** The metrics of a tally. Null when the tally holds nothing to measure. */
-export const METRICS = ["reach", "mrr", "stale", "abstain", "tokens", "leak", "leak_any", "accuracy", "stale_answer", "hit", "false_alarm", "recognition", "lost", "savings"] as const;
+export const METRICS = ["reach", "mrr", "stale", "abstain", "tokens", "leak", "leak_any", "accuracy", "stale_answer", "hit", "false_alarm", "recognition", "keyed_reach", "unkeyed_reach", "recognition_gap", "lost", "savings"] as const;
 export type Metric = (typeof METRICS)[number];
 export function metricsOf(t: Tally, family: Group): Record<Metric, number | null> {
   const per = (x: number, of: number) => (of ? x / of : null);
@@ -231,6 +268,10 @@ export function metricsOf(t: Tally, family: Group): Record<Metric, number | null
     false_alarm: per(t.fas, t.fa_n),
     // Hits less false alarms: 0 for an arm that says yes to everything or to nothing, 1 for one that tells true from false.
     recognition: t.hit_n && t.fa_n ? t.hits / t.hit_n - t.fas / t.fa_n : null,
+    keyed_reach: per(t.keyed, t.keyed_n),
+    unkeyed_reach: per(t.unkeyed, t.unkeyed_n),
+    // Reach with the key less reach without it: how much of what is stored a cue-poor question cannot bring back.
+    recognition_gap: t.keyed_n && t.unkeyed_n ? t.keyed / t.keyed_n - t.unkeyed / t.unkeyed_n : null,
     lost: per(t.lost_n, t.faded_n),
     // Exposures a fresh fact needs, less those a lost one needs: the saving of having known it before. Null when nothing was lost.
     savings: t.lost_n && t.fresh_n ? t.fresh_exposures / t.fresh_n - t.lost_exposures / t.lost_n : null,

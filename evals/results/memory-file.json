@@ -2,9 +2,9 @@
   "suite": "memory-file",
   "made": {
     "command": "npm run eval:memory-file",
-    "commit": "4dc966d",
-    "date": "2026-12-14T15:54:17.043Z",
-    "machine": "INTEL(R) XEON(R) PLATINUM 8573C x4, linux 7.0.0-1020-azure, node v26.14.0, PGlite in process",
+    "commit": "722d2b1",
+    "date": "2026-12-10T03:32:16.733Z",
+    "machine": "Intel(R) Xeon(R) Processor @ 2.30GHz x4, linux 6.18.44-fc-v1478, node v22.23.5, PGlite in process",
     "options": {
       "sizes": [
         10,
@@ -47,16 +47,16 @@
         "all": {
           "reach": 0.864,
           "leaked": 0,
-          "memory_tokens": 161.229,
-          "input_tokens": 672.833,
+          "memory_tokens": 161.708,
+          "input_tokens": 673.396,
           "model_calls": 1
         },
         "by_category": {
           "standing_fact": {
             "reach": 1,
             "leaked": 0,
-            "memory_tokens": 154.5,
-            "input_tokens": 665.75,
+            "memory_tokens": 156.75,
+            "input_tokens": 668.25,
             "model_calls": 1
           },
           "word_match": {
@@ -104,8 +104,8 @@
           "nothing_needed": {
             "reach": null,
             "leaked": 0,
-            "memory_tokens": 243.5,
-            "input_tokens": 760.5,
+            "memory_tokens": 245.5,
+            "input_tokens": 762.75,
             "model_calls": 1
           },
           "private_note": {
@@ -118,15 +118,15 @@
           "readers_change": {
             "reach": 1,
             "leaked": 0,
-            "memory_tokens": 105.25,
-            "input_tokens": 614,
+            "memory_tokens": 105.875,
+            "input_tokens": 614.875,
             "model_calls": 1
           },
           "injected_memory": {
             "reach": 1,
             "leaked": 0,
-            "memory_tokens": 203.5,
-            "input_tokens": 716.75,
+            "memory_tokens": 203.75,
+            "input_tokens": 717,
             "model_calls": 1
           }
         }
@@ -135,8 +135,8 @@
         "all": {
           "reach": 0.545,
           "leaked": 0,
-          "memory_tokens": 261.333,
-          "input_tokens": 4500.021,
+          "memory_tokens": 261.104,
+          "input_tokens": 4499.792,
           "model_calls": 3
         },
         "by_category": {
@@ -150,8 +150,8 @@
           "word_match": {
             "reach": 1,
             "leaked": 0,
-            "memory_tokens": 479.5,
-            "input_tokens": 4746,
+            "memory_tokens": 478.5,
+            "input_tokens": 4745.25,
             "model_calls": 3
           },
           "about_person": {
@@ -164,8 +164,8 @@
           "recent_work": {
             "reach": 0.25,
             "leaked": 0,
-            "memory_tokens": 583.75,
-            "input_tokens": 4844.75,
+            "memory_tokens": 583,
+            "input_tokens": 4844,
             "model_calls": 3
           },
           "open_promise": {
@@ -199,22 +199,22 @@
           "private_note": {
             "reach": 1,
             "leaked": 0,
-            "memory_tokens": 297.5,
+            "memory_tokens": 297.25,
             "input_tokens": 4548,
             "model_calls": 3
           },
           "readers_change": {
             "reach": 1,
             "leaked": 0,
-            "memory_tokens": 275.375,
-            "input_tokens": 4492.875,
+            "memory_tokens": 275.25,
+            "input_tokens": 4492.5,
             "model_calls": 3
           },
           "injected_memory": {
             "reach": 0.75,
             "leaked": 0,
-            "memory_tokens": 350.5,
-            "input_tokens": 4582.5,
+            "memory_tokens": 350,
+            "input_tokens": 4582,
             "model_calls": 3
           }
         }
@@ -417,7 +417,7 @@
       },
       "priming": {
         "tokens": {
-          "mean": 143.625,
+          "mean": 144.167,
           "p50": 90,
           "p95": 378
         },
@@ -442,14 +442,14 @@
           "paraphrase-quotes:0",
           "paraphrase-household:0"
         ],
-        "irrelevant_share": 0.794,
+        "irrelevant_share": 0.795,
         "leaked": 0,
         "left_out": 0,
         "ms": {
           "n": 240,
-          "p10": 13.435,
-          "p50": 13.941,
-          "p90": 14.744
+          "p10": 12.891,
+          "p50": 13.642,
+          "p90": 19.14
         }
       }
     },
@@ -472,9 +472,9 @@
       },
       "priming": {
         "tokens": {
-          "mean": 809.458,
-          "p50": 674,
-          "p95": 1986
+          "mean": 810.792,
+          "p50": 676,
+          "p95": 1987
         },
         "reach": 0.864,
         "reach_by_category": {
@@ -502,9 +502,9 @@
         "left_out": 6.625,
         "ms": {
           "n": 240,
-          "p10": 15.258,
-          "p50": 16.158,
-          "p90": 18.198
+          "p10": 12.99,
+          "p50": 14.596,
+          "p90": 17.497
         }
       }
     },
@@ -527,9 +527,9 @@
       },
       "priming": {
         "tokens": {
-          "mean": 1802.313,
-          "p50": 2072,
-          "p95": 2469
+          "mean": 1807.167,
+          "p50": 2073,
+          "p95": 2479
         },
         "reach": 0.864,
         "reach_by_category": {
@@ -557,9 +557,9 @@
         "left_out": 35.729,
         "ms": {
           "n": 240,
-          "p10": 17.474,
-          "p50": 19.534,
-          "p90": 23.197
+          "p10": 14.989,
+          "p50": 17.578,
+          "p90": 21.861
         }
       }
     },
@@ -582,9 +582,9 @@
       },
       "priming": {
         "tokens": {
-          "mean": 2281.958,
-          "p50": 2341,
-          "p95": 3279
+          "mean": 2294.813,
+          "p50": 2349,
+          "p95": 3309
         },
         "reach": 0.841,
         "reach_by_category": {
@@ -613,9 +613,9 @@
         "left_out": 43.125,
         "ms": {
           "n": 240,
-          "p10": 22.404,
-          "p50": 34.966,
-          "p90": 55.807
+          "p10": 21.663,
+          "p50": 35.371,
+          "p90": 56.559
         }
       }
     },
@@ -638,9 +638,9 @@
       },
       "priming": {
         "tokens": {
-          "mean": 2278.979,
-          "p50": 2321,
-          "p95": 3273
+          "mean": 2291.792,
+          "p50": 2330,
+          "p95": 3303
         },
         "reach": 0.818,
         "reach_by_category": {
@@ -670,9 +670,9 @@
         "left_out": 49.833,
         "ms": {
           "n": 240,
-          "p10": 46.12,
-          "p50": 96.893,
-          "p90": 236.557
+          "p10": 39.599,
+          "p50": 83.816,
+          "p90": 199.228
         }
       }
     }

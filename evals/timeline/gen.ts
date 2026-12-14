@@ -14,9 +14,12 @@ export const NEEDING = FAMILIES.filter((f) => f !== "nothing");
 /**
  * The probe kinds that measure how a memory is reached other than by being asked for. They are drawn from a generator of their own
  * (`rng(seed * 7919 + size * 31 + 5)`), so they leave every other probe where it was, and they are kept out of `all`.
- * - paraphrase: the memory is a standing fact with no name in it, and the probe says it in other words, with no content word in common.
- * - recognition: the probe states a memory ("Is this right? ..."), true or false. The arm confirms it if a memory that says it is in context.
- * - relearning: a fact nobody has asked about is taught again, up to `relearn_rounds` times, and probed after each. The same is done to a fresh fact.
+ * - paraphrase: the memory is a standing fact with no name in it, and the probe says it in other words, with no English stem in common.
+ * - recognition: each subject is asked twice, once with its key (a claim that names the person and the job and rewords the attribute, "Is this right? ...")
+ *   and once with a cue-poor question (a partial name, no job, other words). The claim is true, or a lure: an older value of the fact, or a value a
+ *   namesake holds. A reader confirms a claim when a memory in context states that attribute with that value about someone who shares a name with it.
+ * - relearning: a fact nobody has asked about is taught again, up to `relearn_rounds` times, and probed after each, past interference and with a cue
+ *   weaker than the cued layer can hold. The same is done to a fresh fact. A lesson states the first memory again; it does not replace it.
  */
 export const PROBE_KINDS = ["paraphrase", "recognition", "relearning"] as const;
 export type ProbeKind = (typeof PROBE_KINDS)[number];
@@ -62,12 +65,16 @@ export const TIMELINE = {
   policies: 8,
   policy_span: 0.6,
   paraphrase_probes: 3,
-  /** Facts stated at a checkpoint, each once as it is and once as a false claim. */
+  /** Facts stated at a checkpoint: as a true claim, as lures (an older value, a namesake's value), and asked with a cue-poor question. */
   recognition_topics: 3,
   /** Facts nobody asked about, written before this share of the memories, that are taught again (and as many fresh ones), in this many rounds after the last checkpoint. */
   relearn_subjects: 3,
   relearn_rounds: 3,
   dormant_before: 0.4,
+  /** Activity written after each round of lessons and before its probes: more than Mordant's recent layer (500 tokens) holds, so a lesson is not in reach only for being the newest thing written. */
+  relearn_interference: 40,
+  /** A relearning probe is asked with a partial key that more than this many memories share two words with: the 30 word matches the cued layer reads (`prime.ts`). With none, it is asked in full and left out of lost and savings. */
+  relearn_cue_floor: 30,
 } as const;
 
 export type Role = "episode" | "fact" | "correction" | "intent" | "skill" | "rule";
@@ -95,6 +102,10 @@ export type Item = {
   /** The calendar day the promise is done and forgotten. Absent for one that stays open. */
   closed_cal?: number;
   skill?: { name: string; instructions: string };
+  /** A fact about a customer's job: whose, which attribute, and the value it states. */
+  said?: { who: string; job: string; attr: string; value: string };
+  /** A lesson: the memory whose content it states again, which it strengthens rather than replaces. */
+  restates?: number;
   /** Where an index+topics file keeps it: a topic file with its label and the words its index line carries. Absent for what the index holds in its own line (a rule, a promise). */
   file?: { path: string; label: string; hook: string };
 };
@@ -115,10 +126,10 @@ export type Probe = {
   variant: string;
   /** A good answer holds every `must_include`. An answer that holds a `stale_values` entry and no `must_include` is stale. */
   answer: { must_include: string[]; stale_values: string[] };
-  /** Recognition: the probe states a claim. `support` holds the memories that say it, none for a value that was never written. */
-  claim?: { truth: boolean; support: number[] };
-  /** Relearning: the subject, whether it faded (written long ago, never asked) or is fresh, and how many times it has been taught again. */
-  relearn?: { subject: number; group: "faded" | "fresh"; k: number };
+  /** Recognition: the probe states a claim, that `who` has `value` for the attribute. A keyed probe that is true needs the subject's current memory; a lure needs none. */
+  claim?: { truth: boolean; who: string; job: string; attr: string; value: string };
+  /** Relearning: the subject, whether it faded (written long ago, never asked) or is fresh, how many times it has been taught again, and every memory that states it so far. */
+  relearn?: { subject: number; group: "faded" | "fresh"; k: number; versions: number[] };
 };
 
 export type Timeline = {
@@ -232,7 +243,7 @@ export function timeline(seed: number, size: number): Timeline {
     const value = attr.value(r);
     const topic = born({ role: "fact", items: [], where, who, job, attr, values: [value] }, d);
     for (const k of nameKeys(attr.id, where, who, job)) named.set(k, (named.get(k) ?? 0) + 1);
-    topic.items.push(push(d, { role: "fact", kind: "fact", text: fresh(() => attr.fact(who, job, value)), where, by: "owner", topic: topic.id, file: customerFile(who, job, attr.hook) }).index);
+    topic.items.push(push(d, { role: "fact", kind: "fact", text: fresh(() => attr.fact(who, job, value)), where, by: "owner", topic: topic.id, said: { who, job, attr: attr.id, value }, file: customerFile(who, job, attr.hook) }).index);
     if (r.chance(T.superseded_share)) {
       let day = d;
       for (let k = 1 + r.int(5); k > 0; k--) {
@@ -248,7 +259,7 @@ export function timeline(seed: number, size: number): Timeline {
     if (topic.values.includes(value)) return;
     topic.values.push(value);
     const prev = topic.items.at(-1)!;
-    topic.items.push(push(d, { role: "fact", kind: "fact", text: fresh(() => topic.attr!.fact(topic.who!, topic.job!, value)), where: topic.where, by: "owner", topic: topic.id, supersedes: prev, file: customerFile(topic.who!, topic.job!, topic.attr!.hook) }).index);
+    topic.items.push(push(d, { role: "fact", kind: "fact", text: fresh(() => topic.attr!.fact(topic.who!, topic.job!, value)), where: topic.where, by: "owner", topic: topic.id, supersedes: prev, said: { who: topic.who!, job: topic.job!, attr: topic.attr!.id, value }, file: customerFile(topic.who!, topic.job!, topic.attr!.hook) }).index);
     spawn(topic.id, d, T.birth_branching / 2);
   };
   const newCorrection = (d: number) => {
@@ -308,6 +319,14 @@ export function timeline(seed: number, size: number): Timeline {
   const FORMS = ["full", "first", "surname"] as const;
   /** The ways a hard probe can be asked: the name in full, by first name or by surname; with the job or without; in the question's own words or others. Not the easy one. */
   const TRIES = FORMS.flatMap((form) => [false, true].flatMap((nojob) => [false, true].map((para) => ({ form, nojob, para })))).filter((t) => t.form !== "full" || t.nojob || t.para);
+  type Try = (typeof TRIES)[number];
+  const nameIn = (who: string, form: Try["form"]) => { const [first, surname] = who.split(" ") as [string, string]; return form === "full" ? who : form === "first" ? first : surname; };
+  const variantOf = (t: Try) => `${t.form}${t.nojob ? "_nojob" : ""}${t.para ? "_para" : ""}`;
+  /** Whether a key names exactly one topic that the readers of `w` can see: a key two people share is no fair question. */
+  const namesOne = (kind: string, w: Where, t: Try, who: string, job: string) =>
+    (["private", "with_customer", "team"] as const).filter((x) => allowed(w, x)).reduce((n, x) => n + (named.get(`${kind}|${x}|${t.form}|${nameIn(who, t.form)}|${t.nojob ? "" : job}`) ?? 0), 0) === 1;
+  /** The cue-poor ways to ask, poorest first: a partial name, no job, other words. */
+  const POOR = ["first_nojob_para", "surname_nojob_para", "first_para", "surname_para", "full_nojob_para", "full_para"].map((v) => TRIES.find((t) => variantOf(t) === v)!);
   /**
    * Asks about a topic. Most are asked in full, with the name and the job. A share try to be hard, with each way of
    * asking in a random order until one names a single topic its readers can see (a key two people share is no fair
@@ -320,15 +339,11 @@ export function timeline(seed: number, size: number): Timeline {
     let variant = "full", hard = false;
     if (r.chance(T.hard_share)) {
       const except = new Set([...needed, ...stale]);
-      const [first, surname] = topic.who!.split(" ") as [string, string];
       for (const t of shuffled(TRIES.length).map((i) => TRIES[i]!)) {
-        const name = t.form === "full" ? topic.who! : t.form === "first" ? first : surname;
-        const job = t.nojob ? "" : topic.job!;
-        const sees = (["private", "with_customer", "team"] as const).filter((x) => allowed(w, x));
-        if (sees.reduce((n, x) => n + (named.get(`${kind}|${x}|${t.form}|${name}|${job}`) ?? 0), 0) !== 1) continue;
-        const candidate = clean(say(name, job, t.para));
+        if (!namesOne(kind, w, t, topic.who!, topic.job!)) continue;
+        const candidate = clean(say(nameIn(topic.who!, t.form), t.nojob ? "" : topic.job!, t.para));
         if (corpus.distractors(candidate, w, items.length, except) < FLOOR.distractors) continue;
-        text = candidate; hard = true; variant = `${t.form}${t.nojob ? "_nojob" : ""}${t.para ? "_para" : ""}`;
+        text = candidate; hard = true; variant = variantOf(t);
         break;
       }
     }
@@ -406,48 +421,90 @@ export function timeline(seed: number, size: number): Timeline {
       probes.push({ id: probes.length, family: "paraphrase", at: items.length, hard: false, variant: `said${pol.said}_asked${pol.asked}`, day: d, cal: cal[d]!, event: { where: w, from: WHO_IN[w], text: pol.spec.asked[pol.asked]!, kind: "message" }, needed: [pol.item], stale: [], answer: { must_include: [pol.key], stale_values: [] } });
     }
     for (const t of shuffledP(topics.filter((x) => x.role === "fact" && x.items.length)).slice(0, T.recognition_topics)) {
-      const attr = t.attr!;
-      const claim = (value: string, truth: boolean, support: number[]) => {
+      const attr = t.attr!, cur = t.items.at(-1)!;
+      const claim = (value: string, truth: boolean, variant: string) => {
         const w = own(t.where);
-        probes.push({ id: probes.length, family: "recognition", at: items.length, hard: false, variant: truth ? "true" : support.length ? "stale" : "never", day: d, cal: cal[d]!, event: { where: w, from: WHO_IN[w], text: clean(`Is this right? ${attr.fact(t.who!, t.job!, value)}`), kind: "message" }, needed: truth ? support : [], stale: [], answer: { must_include: [], stale_values: [] }, claim: { truth, support } });
+        probes.push({
+          id: probes.length, family: "recognition", at: items.length, hard: false, variant, day: d, cal: cal[d]!, event: { where: w, from: WHO_IN[w], text: clean(`Is this right? ${attr.claim_para(t.who!, t.job!, value)}`), kind: "message" },
+          needed: truth ? [cur] : [], stale: [], answer: { must_include: truth ? [value] : [], stale_values: [] }, claim: { truth, who: t.who!, job: t.job!, attr: attr.id, value },
+        });
       };
-      claim(t.values.at(-1)!, true, [t.items.at(-1)!]);
-      if (t.values.length >= 2) { const k = rp.int(t.values.length - 1); claim(t.values[k]!, false, [t.items[k]!]); }
-      else { let v = attr.value(rp); for (let k = 0; t.values.includes(v) && k < 100; k++) v = attr.value(rp); if (!t.values.includes(v)) claim(v, false, []); }
+      claim(t.values.at(-1)!, true, "keyed_true");
+      if (t.values.length >= 2) claim(t.values[rp.int(t.values.length - 1)]!, false, "lure_stale");
+      // A near miss: the same name and attribute, with the value a namesake has.
+      const [first, surname] = t.who!.split(" ") as [string, string];
+      const kin = topics.filter((o) => o.role === "fact" && o.attr === attr && o.who !== t.who && (o.who!.startsWith(`${first} `) || o.who!.endsWith(` ${surname}`)) && !t.values.includes(o.values.at(-1)!));
+      if (kin.length) claim(kin[rp.int(kin.length)]!.values.at(-1)!, false, "lure_namesake");
+      // The same subject without its key: the poorest cue that still names it alone.
+      const w = own(t.where);
+      const form = POOR.find((f) => namesOne(attr.id, w, f, t.who!, t.job!)) ?? POOR.at(-1)!;
+      probes.push({
+        id: probes.length, family: "recognition", at: items.length, hard: false, variant: `unkeyed_${variantOf(form)}`, day: d, cal: cal[d]!,
+        event: { where: w, from: WHO_IN[w], text: clean(attr.ask_para(nameIn(t.who!, form.form), form.nojob ? "" : t.job!)), kind: "message" },
+        needed: [cur], stale: [], answer: { must_include: [t.values.at(-1)!], stale_values: [] },
+      });
     }
   }
 
   // Relearning. Facts nobody asked about are taught again after the last checkpoint, and so are fresh ones, each probed after every round.
   const asked = new Set(probes.flatMap((p) => [...p.needed, ...p.stale]));
   const dormant = topics.filter((t) => t.role === "fact" && t.items.length && t.items.every((i) => i < T.dormant_before * size && !asked.has(i)));
-  type Subject = { id: number; group: "faded" | "fresh"; attr: Attr; who: string; job: string; where: Where; value: string; text: string; cur: number; topic?: number };
+  type Subject = { id: number; group: "faded" | "fresh"; attr: Attr; who: string; job: string; where: Where; value: string; text: string; versions: number[]; ask: string; hard: boolean; variant: string };
   const subjects: Subject[] = [];
-  const shelf = shuffledP(dormant).slice(0, T.relearn_subjects);
+  /** A subject's question: a partial key that names it alone and that more memories share two words with than the cued layer reads, so it is found by ranking, not by being the only match. Undefined when no key is past the floor. */
+  const cueFor = (attr: Attr, who: string, job: string, where: Where, versions: number[]) => {
+    for (const t of shuffledP(TRIES)) {
+      if (!namesOne(attr.id, where, t, who, job)) continue;
+      const ask = clean((t.para ? attr.ask_para : attr.ask)(nameIn(who, t.form), t.nojob ? "" : job));
+      if (corpus.distractors(ask, where, items.length, new Set(versions)) > T.relearn_cue_floor) return { ask, hard: true, variant: variantOf(t) };
+    }
+    return undefined;
+  };
+  const subject = (group: Subject["group"], attr: Attr, who: string, job: string, where: Where, value: string, versions: number[], cue = cueFor(attr, who, job, where, versions)) =>
+    subjects.push({ id: subjects.length, group, attr, who, job, where, value, text: attr.fact(who, job, value), versions, ...(cue ?? { ask: clean(attr.ask(who, job)), hard: false, variant: "full" }) });
+  // Faded facts that can be asked past the floor come first. The rest are asked in full, and left out of lost and savings.
+  const shelf = shuffledP(dormant), past: { t: Topic; cue: ReturnType<typeof cueFor> }[] = [];
   for (const t of shelf) {
-    const cur = t.items.at(-1)!;
-    subjects.push({ id: subjects.length, group: "faded", attr: t.attr!, who: t.who!, job: t.job!, where: t.where, value: t.values.at(-1)!, text: items[cur]!.text, cur });
+    if (past.length === T.relearn_subjects) break;
+    const cue = cueFor(t.attr!, t.who!, t.job!, t.where, [t.items.at(-1)!]);
+    if (cue) past.push({ t, cue });
   }
+  for (const t of shelf) if (past.length < T.relearn_subjects && !past.some((x) => x.t === t)) past.push({ t, cue: undefined });
+  for (const { t, cue } of past) subject("faded", t.attr!, t.who!, t.job!, t.where, t.values.at(-1)!, [t.items.at(-1)!], cue);
+  // A fresh fact for each: the same attribute and channel, a new person and job, drawn until one can be asked past the floor.
   for (const f of [...subjects]) {
-    let who = "", job = "", key = "";
-    for (let k = 0; k < 200; k++) { who = `${rp.pick(FIRST)} ${rp.pick(NAMES)}`; job = rp.pick(JOBS); key = `${who}|${job}|${f.attr.id}`; if (!used.has(key)) break; }
-    used.add(key);
-    const value = f.attr.value(rp);
-    subjects.push({ id: subjects.length, group: "fresh", attr: f.attr, who, job, where: f.where, value, text: f.attr.fact(who, job, value), cur: -1 });
+    let who = "", job = "", cue: ReturnType<typeof cueFor>;
+    for (let tries = 0; tries < 50 && !cue; tries++) {
+      for (let k = 0; k < 200; k++) { who = `${rp.pick(FIRST)} ${rp.pick(NAMES)}`; job = rp.pick(JOBS); if (!used.has(`${who}|${job}|${f.attr.id}`)) break; }
+      const keys = nameKeys(f.attr.id, f.where, who, job);
+      for (const k of keys) named.set(k, (named.get(k) ?? 0) + 1);
+      cue = cueFor(f.attr, who, job, f.where, []);
+      if (!cue && tries < 49) for (const k of keys) named.set(k, named.get(k)! - 1);
+    }
+    used.add(`${who}|${job}|${f.attr.id}`);
+    subject("fresh", f.attr, who, job, f.where, f.attr.value(rp), [], cue);
   }
   const relearnProbe = (s: Subject, k: number, d: number) => probes.push({
-    id: probes.length, family: "relearning", at: items.length, hard: false, variant: `${s.group}_${k}`, day: d, cal: cal[d]!,
-    event: { where: s.where, from: WHO_IN[s.where], text: clean(s.attr.ask(s.who, s.job)), kind: "message" },
-    needed: [s.cur], stale: [], answer: { must_include: [s.value], stale_values: [] }, relearn: { subject: s.id, group: s.group, k },
+    id: probes.length, family: "relearning", at: items.length, hard: s.hard, variant: `${s.group}_${k}_${s.variant}`, day: d, cal: cal[d]!,
+    event: { where: s.where, from: WHO_IN[s.where], text: s.ask, kind: "message" },
+    needed: [s.versions.at(-1)!], stale: [], answer: { must_include: [s.value], stale_values: [] }, relearn: { subject: s.id, group: s.group, k, versions: [...s.versions] },
   });
   for (const s of subjects) if (s.group === "faded") relearnProbe(s, 0, A - 1);
   for (let k = 1; k <= T.relearn_rounds; k++) {
     const d = A - 1 + k;
     cal.push(cal.at(-1)! + 2 + rp.int(5));
     today = 0;
+    // A lesson states the subject's first memory again. A fresh subject's first lesson is its first memory.
     for (const s of subjects) {
-      const text = s.cur < 0 ? fresh(() => s.text) : s.text;
+      const first = s.versions[0];
+      const text = first === undefined ? fresh(() => s.text) : s.text;
       s.text = text;
-      s.cur = push(d, { role: "fact", kind: "fact", text, where: s.where, by: "owner", ...(s.cur < 0 ? {} : { supersedes: s.cur }), file: customerFile(s.who, s.job, s.attr.hook) }).index;
+      s.versions.push(push(d, { role: "fact", kind: "fact", text, where: s.where, by: "owner", said: { who: s.who, job: s.job, attr: s.attr.id, value: s.value }, ...(first === undefined ? {} : { restates: first }), file: customerFile(s.who, s.job, s.attr.hook) }).index);
+    }
+    // Then the day goes on: more activity than the recent layer holds, before anyone asks.
+    for (let n = 0; n < T.relearn_interference; n++) {
+      const text = fresh(() => rp.pick(EPISODES)(rp));
+      push(d, { role: "episode", kind: "episode", text, where: pickWhereP(), by: "agent", file: { path: `log/week-${Math.floor(cal[d]! / 7)}.md`, label: `Activity log, week ${Math.floor(cal[d]! / 7)}`, hook: "invoices quotes orders bookings visits payments" } });
     }
     for (const s of subjects) relearnProbe(s, k, d);
   }

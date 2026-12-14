@@ -27,6 +27,11 @@ export class Embedding {
   /** The close did not wait for the pass, so the pass must not touch the database it finds closed. */
   private abandoned = false;
   private watching = false;
+  /**
+   * This context keeps vectors: it started the pass or ran one. Only then does a query get a vector, so a test or an
+   * eval that never asks for vectors recalls by words alone and never loads the model.
+   */
+  private keeping = false;
   /** Set while a failure streak lasts: when to try again, and that the streak has been reported. */
   private retryAt = 0;
   private failing = false;
@@ -70,6 +75,7 @@ export class Embedding {
    */
   drain(): Promise<number> {
     if (!this.embedder || this.closed || this.unavailable) return Promise.resolve(0);
+    this.keeping = true;
     if (this.pass) {
       this.again = true;
       return this.pass;
@@ -115,19 +121,19 @@ export class Embedding {
 
   /**
    * The vector of a recall's query, or null when recall should rank by words alone: no embedder, a runtime that is
-   * missing, a failure in the last minute, no words, or a model that has not loaded. A recall never waits for a load,
+   * missing, a context that keeps no vectors, a failure in the last minute, no words, or a model that has not loaded. A recall never waits for a load,
    * so the first one starts it in the background and answers at once.
    */
   async forQuery(text: string): Promise<Vector | null> {
     const embedder = this.embedder;
-    if (!embedder || this.closed || this.unavailable || Date.now() < this.retryAt || !text.trim()) return null;
+    if (!embedder || !this.keeping || this.closed || this.unavailable || Date.now() < this.retryAt || !text.trim()) return null;
     if (embedder.loaded === false) {
       if (!embedder.loading) embedder.embed([text]).catch((err) => this.fail(err, 0));
       return null;
     }
     try {
       const [vector] = await embedder.embed([text]);
-      return { model: embedder.model, vector: vector! };
+      return { model: embedder.model, vector: vector!, floor: embedder.floor };
     } catch (err) {
       this.fail(err, 0);
       return null;

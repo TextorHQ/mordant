@@ -115,6 +115,15 @@ describe("recall with embeddings off", () => {
 });
 
 describe("a model that has not loaded", () => {
+  it("is never loaded by a recall in a context that keeps no vectors, as a test's or an eval's", async () => {
+    let loads = 0;
+    const base = conceptual();
+    await open({ ...base, loaded: false, embed: async (texts) => (loads++, base.embed(texts)) });
+    await say("Alice drives an old automobile to work.");
+    expect(await ask("vehicle")).toHaveLength(0);
+    expect(loads).toBe(0);
+  });
+
   it("answers by words at once and starts the load once", async () => {
     let loaded = false;
     let loads = 0;
@@ -135,6 +144,9 @@ describe("a model that has not loaded", () => {
       },
     };
     await open(slow);
+    // A context keeps vectors once it runs a pass. This one has nothing to embed yet, so the model is not touched.
+    await ctx.embedding.drain();
+    expect(loads).toBe(0);
     const car = await say("Alice drives an old automobile to work.");
     expect(await ask("vehicle")).toHaveLength(0);
     expect(loads).toBe(1);

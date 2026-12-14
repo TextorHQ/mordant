@@ -225,9 +225,12 @@ async function channelAdmitted(q: Queryable, reader: ChannelReader, opts: Select
      -- 2b. meaning: the visible memories nearest the query's vector, of the same model. Exact, over what visible holds.
      --     cosine_distance() is not an index operator, so the planner cannot pick the HNSW index and filter after it, which
      --     returned 0.42 of the true nearest ten when 12% of 1,000 memories were visible. Do not write it as <=>.
+     --     A memory less similar than the model's floor, the cosine unrelated text reaches, is not found by meaning.
+     --     Ties break as the final order does, so a run gives the same order every time.
      meaning as (
-       select v.id, row_number() over (order by cosine_distance(e.embedding, $24::vector), v.id) as r
+       select v.id, row_number() over (order by cosine_distance(e.embedding, $24::vector), v.recorded_at desc, v.id) as r
        from visible v join memory_embedding e on e.memory_id = v.id and e.model = $25
+       where cosine_distance(e.embedding, $24::vector) <= $26
        order by r limit $8),
      -- 2c. fused: reciprocal rank fusion, 1/(60 + rank) of the words plus 1/(60 + rank) of the meaning. A memory in one list scores its half.
      --     The words' rank breaks ties as the final order does, so a result with no meaning keeps the order of words alone.
@@ -255,6 +258,6 @@ async function channelAdmitted(q: Queryable, reader: ChannelReader, opts: Select
       opts.skillName ?? null, opts.matchOnly ?? false, opts.subjectIds ?? null, opts.recordedAfter?.toISOString() ?? null,
       opts.dueBefore?.toISOString() ?? null, opts.pinned ?? false,
       caller.scope.minds === "all" ? null : JSON.stringify(caller.scope.minds), caller.agent, caller.person,
-      ...(meaning ? [`[${meaning.vector.join(",")}]`, meaning.model] : [])],
+      ...(meaning ? [`[${meaning.vector.join(",")}]`, meaning.model, 1 - (meaning.floor ?? -1)] : [])],
   );
 }

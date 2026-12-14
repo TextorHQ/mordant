@@ -195,6 +195,8 @@ export class MordantSystem implements MemorySystem {
     // Every second priming leaves no room for the standing layer, as a tight budget does. A fact kept in mind then falls to the cued
     // layer, where it comes with its change note. With room, a kept fact stands and no note is shown for it.
     const budget = { standing: this.primed++ % 2 === 0 ? 20_000 : 0, cued: 20_000, recent: 20_000 };
+    // Every memory has its vector, so the cued layer ranks by meaning as well as words, and the meaning half is under test too.
+    await this.ctx.embedding.drain();
     try {
       const priming = await prime(this.ctx, caller, { channel_id, event: { text: this.eventWords(), subject_ids: this.people }, budget });
       const indexes = (items: { id: string }[]) => items.map((i) => this.memories.indexOf(i.id));

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Config } from "../config.js";
+import { DEFAULT_EMBEDDING_MODEL, DEFAULT_EMBEDDING_REVISION, type Config } from "../config.js";
 
 /** The width of every stored vector. It is also the width of the `vector(384)` column. */
 export const DIMS = 384;
@@ -20,7 +20,8 @@ export type ModelId = string & { readonly __brand: "ModelId" };
 export const EMBEDDING_RECIPE = "r1";
 
 /** A unit vector and the model that made it. */
-export type Embedding = { model: ModelId; vector: Float32Array };
+/** A unit vector, the model that made it, and that model's floor when one was measured. */
+export type Embedding = { model: ModelId; vector: Float32Array; floor?: number };
 
 /** Turns text into vectors of `DIMS` numbers with length 1, so a dot product is the cosine. */
 export interface Embedder {
@@ -29,6 +30,12 @@ export interface Embedder {
   readonly loading?: boolean;
   /** False until the model has loaded. An embedder with nothing to load leaves it out. */
   readonly loaded?: boolean;
+  /**
+   * The cosine two unrelated texts reach under this model: the 99th percentile of pairs drawn from different files of
+   * docs/ (`evals/embedding/floor.ts`). Recall by meaning passes only a memory closer than this, so a question about
+   * nothing the store holds brings back nothing by meaning. Left out for a model nobody measured, which passes all.
+   */
+  readonly floor?: number;
   embed(texts: string[]): Promise<Float32Array[]>;
 }
 
@@ -58,6 +65,8 @@ export function fakeEmbedder(): Embedder {
   const model = `fake-hashed-words@1:${EMBEDDING_RECIPE}` as ModelId;
   return {
     model,
+    // Measured: p99 0.481 over 4,000 pairs. Words the two texts share, "the" and "of" included, lift this model's cosine.
+    floor: 0.48,
     async embed(texts) {
       return texts.map((text) => {
         const v = new Float32Array(DIMS);
@@ -124,6 +133,8 @@ export function localEmbedder(
   };
   return {
     model,
+    // Measured for the pinned default only: p99 0.662 over 4,000 pairs. Any other model passes every memory.
+    ...(c.model === DEFAULT_EMBEDDING_MODEL && c.revision === DEFAULT_EMBEDDING_REVISION ? { floor: 0.66 } : {}),
     get loading() {
       return loading;
     },
@@ -158,6 +169,7 @@ export function cachedEmbedder(inner: Embedder, dir: string): Embedder {
     get loaded() {
       return inner.loaded;
     },
+    floor: inner.floor,
     async embed(texts) {
       const out = new Array<Float32Array | undefined>(texts.length);
       const missing: number[] = [];

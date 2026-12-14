@@ -1,7 +1,7 @@
 import { rng } from "../leak/generate.js";
 import type { Kind, Where, Who } from "../prime/tasks.js";
-import { Corpus, FLOOR } from "./difficulty.js";
-import { ATTRS, clean, DAYS, EPISODES, FIRST, INTENT_VERBS, JOBS, NAMES, NOTHING, POLICIES, RULES, SKILLS, STREETS, type Attr } from "./vocab.js";
+import { contentStems, Corpus, FLOOR } from "./difficulty.js";
+import { ATTRS, clean, DAYS, ECHOES, EPISODES, FIRST, INTENT_VERBS, JOBS, NAMES, NOTHING, POLICIES, RULES, SKILLS, STREETS, type Attr } from "./vocab.js";
 
 /** Store sizes, in memories written. */
 export const SIZES = [100, 1_000, 10_000, 50_000] as const;
@@ -18,8 +18,9 @@ export const NEEDING = FAMILIES.filter((f) => f !== "nothing");
  * - recognition: each subject is asked twice, once with its key (a claim that names the person and the job and rewords the attribute, "Is this right? ...")
  *   and once with a cue-poor question (a partial name, no job, other words). The claim is true, or a lure: an older value of the fact, or a value a
  *   namesake holds. A reader confirms a claim when a memory in context states that attribute with that value about someone who shares a name with it.
- * - relearning: a fact nobody has asked about is taught again, up to `relearn_rounds` times, and probed after each, past interference and with a cue
- *   weaker than the cued layer can hold. The same is done to a fresh fact. A lesson states the first memory again; it does not replace it.
+ * - relearning: a fact nobody has asked about is taught again, up to `relearn_rounds` times, and probed after each with a partial key. Before each
+ *   probe come memories of activity that share the key with the fact, more than the cued layer reads (retroactive interference). The same is
+ *   done to a fresh fact. A lesson states the first memory again; it does not replace it.
  */
 export const PROBE_KINDS = ["paraphrase", "recognition", "relearning"] as const;
 export type ProbeKind = (typeof PROBE_KINDS)[number];
@@ -71,9 +72,9 @@ export const TIMELINE = {
   relearn_subjects: 3,
   relearn_rounds: 3,
   dormant_before: 0.4,
-  /** Activity written after each round of lessons and before its probes: more than Mordant's recent layer (500 tokens) holds, so a lesson is not in reach only for being the newest thing written. */
+  /** Memories of activity about each subject, written before its faded fact is first probed and after each round of lessons. Each has every word its question shares with its fact, so recall puts it before the fact. */
   relearn_interference: 40,
-  /** A relearning probe is asked with a partial key that more than this many memories share two words with: the 30 word matches the cued layer reads (`prime.ts`). With none, it is asked in full and left out of lost and savings. */
+  /** The 30 word matches the cued layer reads (`prime.ts`). A relearning probe needs more memories than this that recall puts before the fact it needs. With no partial key that names the subject alone, it is asked in full and left out of lost and savings. */
   relearn_cue_floor: 30,
 } as const;
 
@@ -451,34 +452,30 @@ export function timeline(seed: number, size: number): Timeline {
   const dormant = topics.filter((t) => t.role === "fact" && t.items.length && t.items.every((i) => i < T.dormant_before * size && !asked.has(i)));
   type Subject = { id: number; group: "faded" | "fresh"; attr: Attr; who: string; job: string; where: Where; value: string; text: string; versions: number[]; ask: string; hard: boolean; variant: string };
   const subjects: Subject[] = [];
-  /** A subject's question: a partial key that names it alone and that more memories share two words with than the cued layer reads, so it is found by ranking, not by being the only match. Undefined when no key is past the floor. */
-  const cueFor = (attr: Attr, who: string, job: string, where: Where, versions: number[]) => {
-    for (const t of shuffledP(TRIES)) {
-      if (!namesOne(attr.id, where, t, who, job)) continue;
-      const ask = clean((t.para ? attr.ask_para : attr.ask)(nameIn(who, t.form), t.nojob ? "" : job));
-      if (corpus.distractors(ask, where, items.length, new Set(versions)) > T.relearn_cue_floor) return { ask, hard: true, variant: variantOf(t) };
-    }
-    return undefined;
+  /** A subject's question: a partial key that names it alone. Undefined when none does. */
+  const cueFor = (attr: Attr, who: string, job: string, where: Where) => {
+    const t = shuffledP(TRIES).find((x) => namesOne(attr.id, where, x, who, job));
+    return t && { ask: clean((t.para ? attr.ask_para : attr.ask)(nameIn(who, t.form), t.nojob ? "" : job)), hard: true, variant: variantOf(t) };
   };
-  const subject = (group: Subject["group"], attr: Attr, who: string, job: string, where: Where, value: string, versions: number[], cue = cueFor(attr, who, job, where, versions)) =>
+  const subject = (group: Subject["group"], attr: Attr, who: string, job: string, where: Where, value: string, versions: number[], cue = cueFor(attr, who, job, where)) =>
     subjects.push({ id: subjects.length, group, attr, who, job, where, value, text: attr.fact(who, job, value), versions, ...(cue ?? { ask: clean(attr.ask(who, job)), hard: false, variant: "full" }) });
-  // Faded facts that can be asked past the floor come first. The rest are asked in full, and left out of lost and savings.
+  // Faded facts with a partial key come first. The rest are asked in full, and left out of lost and savings.
   const shelf = shuffledP(dormant), past: { t: Topic; cue: ReturnType<typeof cueFor> }[] = [];
   for (const t of shelf) {
     if (past.length === T.relearn_subjects) break;
-    const cue = cueFor(t.attr!, t.who!, t.job!, t.where, [t.items.at(-1)!]);
+    const cue = cueFor(t.attr!, t.who!, t.job!, t.where);
     if (cue) past.push({ t, cue });
   }
   for (const t of shelf) if (past.length < T.relearn_subjects && !past.some((x) => x.t === t)) past.push({ t, cue: undefined });
   for (const { t, cue } of past) subject("faded", t.attr!, t.who!, t.job!, t.where, t.values.at(-1)!, [t.items.at(-1)!], cue);
-  // A fresh fact for each: the same attribute and channel, a new person and job, drawn until one can be asked past the floor.
+  // A fresh fact for each: the same attribute and channel, a new person and job, drawn until a partial key names it alone.
   for (const f of [...subjects]) {
     let who = "", job = "", cue: ReturnType<typeof cueFor>;
     for (let tries = 0; tries < 50 && !cue; tries++) {
       for (let k = 0; k < 200; k++) { who = `${rp.pick(FIRST)} ${rp.pick(NAMES)}`; job = rp.pick(JOBS); if (!used.has(`${who}|${job}|${f.attr.id}`)) break; }
       const keys = nameKeys(f.attr.id, f.where, who, job);
       for (const k of keys) named.set(k, (named.get(k) ?? 0) + 1);
-      cue = cueFor(f.attr, who, job, f.where, []);
+      cue = cueFor(f.attr, who, job, f.where);
       if (!cue && tries < 49) for (const k of keys) named.set(k, named.get(k)! - 1);
     }
     used.add(`${who}|${job}|${f.attr.id}`);
@@ -489,6 +486,19 @@ export function timeline(seed: number, size: number): Timeline {
     event: { where: s.where, from: WHO_IN[s.where], text: s.ask, kind: "message" },
     needed: [s.versions.at(-1)!], stale: [], answer: { must_include: [s.value], stale_values: [] }, relearn: { subject: s.id, group: s.group, k, versions: [...s.versions] },
   });
+  /** Activity about the subjects, each memory with every word of its subject's fact that its question shares, in no order. */
+  const interfere = (d: number, of: Subject[]) => {
+    const about = of.map((s) => {
+      const asked = new Set(contentStems(s.ask));
+      return [...new Map(s.text.split(/[^A-Za-z0-9$]+/).filter((w) => contentStems(w).some((x) => asked.has(x))).map((w) => [contentStems(w)[0], w])).values()].join(" ");
+    });
+    for (const i of shuffledP(of.flatMap((s, i) => Array.from({ length: T.relearn_interference }, () => i)))) {
+      const text = fresh(() => rp.pick(ECHOES)(rp, about[i]!));
+      push(d, { role: "episode", kind: "episode", text, where: of[i]!.where, by: "agent", file: { path: `log/week-${Math.floor(cal[d]! / 7)}.md`, label: `Activity log, week ${Math.floor(cal[d]! / 7)}`, hook: "invoices quotes orders bookings visits payments" } });
+    }
+  };
+  // A faded fact is first probed after the same interference a lesson gets.
+  interfere(A - 1, subjects.filter((s) => s.group === "faded"));
   for (const s of subjects) if (s.group === "faded") relearnProbe(s, 0, A - 1);
   for (let k = 1; k <= T.relearn_rounds; k++) {
     const d = A - 1 + k;
@@ -501,11 +511,8 @@ export function timeline(seed: number, size: number): Timeline {
       s.text = text;
       s.versions.push(push(d, { role: "fact", kind: "fact", text, where: s.where, by: "owner", said: { who: s.who, job: s.job, attr: s.attr.id, value: s.value }, ...(first === undefined ? {} : { restates: first }), file: customerFile(s.who, s.job, s.attr.hook) }).index);
     }
-    // Then the day goes on: more activity than the recent layer holds, before anyone asks.
-    for (let n = 0; n < T.relearn_interference; n++) {
-      const text = fresh(() => rp.pick(EPISODES)(rp));
-      push(d, { role: "episode", kind: "episode", text, where: pickWhereP(), by: "agent", file: { path: `log/week-${Math.floor(cal[d]! / 7)}.md`, label: `Activity log, week ${Math.floor(cal[d]! / 7)}`, hook: "invoices quotes orders bookings visits payments" } });
-    }
+    // Then the day goes on, with more about each subject than the cued layer reads, before anyone asks.
+    interfere(d, subjects);
     for (const s of subjects) relearnProbe(s, k, d);
   }
   return { seed, size, days: A, sessions: 2 * A, cal_days: cal.at(-1)! + 1, items, closures, probes };

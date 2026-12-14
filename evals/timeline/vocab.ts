@@ -123,6 +123,14 @@ export const EPISODES: ((r: R) => string)[] = [
   (r) => `Measured the ${r.pick(NAMES)} ${r.pick(JOBS)} and noted it needs ${r.pick(MATERIALS)}.`,
 ];
 
+/** Activity about a subject that states nothing of it: `about` is the words of its fact that its question shares. */
+export const ECHOES: ((r: R, about: string) => string)[] = [
+  (r, a) => `Rang back about ${a} at ${8 + r.int(10)}:${r.pick(["05", "20", "35", "50"])} and left a message.`,
+  (r, a) => `Pulled the notes on ${a}, page ${1 + r.int(90)} of the binder.`,
+  (r, a) => `Someone asked after ${a}; said we would ring them back, call ${1 + r.int(90)}.`,
+  (r, a) => `Filed the email thread on ${a} under ticket T-${10 + r.int(90)}.`,
+];
+
 export const INTENT_VERBS = ["Call", "Email", "Send the quote to", "Chase", "Confirm the booking with", "Post the invoice to"];
 export const NOTHING = [
   "Thanks, have a good weekend!", "Great, see you then.", "Brilliant, talk soon.", "Cheers, bye for now.", "No problem at all, thanks.", "Lovely, speak later.",

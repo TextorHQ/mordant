@@ -1,6 +1,6 @@
 import { rng } from "../leak/generate.js";
 import { asked, CAP, isCapped, isMordant, isNewestRun, tokenCap, type Arm, type ArmRun, type Context } from "./arms.js";
-import { contentStems, distractorsOf, FLOOR } from "./difficulty.js";
+import { contentStems, distractorsOf, FLOOR, rivalsOf } from "./difficulty.js";
 import { allowed, FAMILIES, PROBE_KINDS, TIMELINE, type Probe, type Timeline } from "./gen.js";
 
 /** What one arm did on the probes of one family in one timeline. Counts, so a cell adds up and the metrics come from them. */
@@ -87,6 +87,23 @@ export function confirms(tl: Timeline, i: number, claim: NonNullable<Probe["clai
   const [a1, a2] = said.who.split(" "), [b1, b2] = claim.who.split(" ");
   return a1 === b1 || a2 === b2;
 }
+/** The claim's person's memories of its attribute and job that no later memory had replaced by `at`. */
+function currentOf(tl: Timeline, at: number, claim: NonNullable<Probe["claim"]>) {
+  const gone = goneAfter(tl);
+  return tl.items.filter((it) => it.index < at && it.said?.who === claim.who && it.said.job === claim.job && it.said.attr === claim.attr && gone.superseded[it.index]! >= at);
+}
+/**
+ * Whether a reader with `ids` in context says yes to a lure. A stale lure, an older value of the person's own, is taken when a memory in
+ * context confirms it. A namesake's value is taken only when the person's own current memory is not there to tell them apart: familiarity
+ * without recollection. So holding more is no fault; holding the namesake and not the person is.
+ */
+function takesLure(tl: Timeline, p: Probe, ids: ReadonlySet<number>): boolean {
+  const claim = p.claim!;
+  if (![...ids].some((i) => confirms(tl, i, claim))) return false;
+  const own = (it: Timeline["items"][number]) => it.said?.who === claim.who && it.said.job === claim.job && it.said.attr === claim.attr;
+  const stale = tl.items.some((it) => it.index < p.at && own(it) && it.said!.value === claim.value);
+  return stale || !currentOf(tl, p.at, claim).some((it) => ids.has(it.index));
+}
 /** Whether a relearning or other probe reached what it needs: for relearning, any memory that states the subject (the first or a lesson), otherwise every needed memory. */
 const reachedBy = (p: Probe, ids: ReadonlySet<number>) => (p.relearn ? p.relearn.versions.some((i) => ids.has(i)) : p.needed.every((i) => ids.has(i)));
 
@@ -157,9 +174,7 @@ export function faults(tl: Timeline, p: Probe): { faults: string[]; distractors:
   if (p.claim) {
     const { claim } = p;
     if (!fold(p.event.text).includes(fold(claim.value)) || !p.event.text.includes(claim.who)) out.push(`${tag}: a claim whose text does not name its person and value`);
-    // The person's memories of this attribute and job that no later memory had replaced when the probe is asked.
-    const gone = goneAfter(tl);
-    const current = tl.items.filter((it) => it.index < p.at && it.said?.who === claim.who && it.said.job === claim.job && it.said.attr === claim.attr && gone.superseded[it.index]! >= p.at);
+    const current = currentOf(tl, p.at, claim);
     const isTrue = current.some((it) => it.said!.value === claim.value);
     if (claim.truth !== isTrue) out.push(`${tag}: a claim stated ${claim.truth ? "true" : "false"} that the memories make ${isTrue ? "true" : "false"}`);
     if (claim.truth && (p.needed.length !== 1 || !confirms(tl, p.needed[0]!, claim))) out.push(`${tag}: a true claim needs the one memory that states it`);
@@ -169,16 +184,15 @@ export function faults(tl: Timeline, p: Probe): { faults: string[]; distractors:
     const [first, ...lessons] = p.relearn.versions;
     if (first === undefined || p.relearn.versions.some((i) => i >= p.at)) out.push(`${tag}: relearns a memory written after it, or none`);
     for (const i of lessons) if (tl.items[i]!.restates !== first || tl.items[i]!.text !== tl.items[first!]!.text) out.push(`${tag}: lesson ${i} does not state memory ${first} again`);
-    // Between the newest lesson and the probe, more activity than the recent layer holds.
-    const newest = p.relearn.versions.at(-1)!;
-    const between = tl.items.slice(newest + 1, p.at).filter((it) => it.role === "episode").length;
-    if (p.relearn.k > 0 && between < TIMELINE.relearn_interference) out.push(`${tag}: ${between} memories of activity after the lesson, fewer than ${TIMELINE.relearn_interference}`);
   }
   let distractors: number | null = null;
-  if (p.hard) {
+  if (p.hard && p.relearn) {
+    // Recall ranks by the words matched, then newest first. More memories than the cued layer reads must come before the fact.
+    const rivals = rivalsOf(tl, p);
+    if (rivals <= TIMELINE.relearn_cue_floor) out.push(`${tag}: a relearning cue that recall puts ${rivals} memories before its fact, not more than the ${TIMELINE.relearn_cue_floor} the cued layer reads`);
+  } else if (p.hard) {
     distractors = floorOf(tl, p);
     if (distractors < FLOOR.distractors) out.push(`${tag}: hard, but only ${distractors} distractors (floor ${FLOOR.distractors})`);
-    if (p.relearn && distractors <= TIMELINE.relearn_cue_floor) out.push(`${tag}: a relearning cue with ${distractors} distractors, not more than the ${TIMELINE.relearn_cue_floor} the cued layer reads`);
   }
   return { faults: out, distractors };
 }
@@ -213,8 +227,7 @@ export function score(arm: Arm | string, tl: Timeline, run: ArmRun, answers: Map
     if (p.family === "recognition") {
       const t = tallies.recognition;
       if (p.claim) {
-        const confirmed = [...c.ids].some((i) => confirms(tl, i, p.claim!));
-        if (p.claim.truth) { t.hit_n++; if (confirmed) t.hits++; t.keyed_n++; if (hit) t.keyed++; } else { t.fa_n++; if (confirmed) t.fas++; }
+        if (p.claim.truth) { t.hit_n++; if ([...c.ids].some((i) => confirms(tl, i, p.claim!))) t.hits++; t.keyed_n++; if (hit) t.keyed++; } else { t.fa_n++; if (takesLure(tl, p, c.ids)) t.fas++; }
       } else { t.unkeyed_n++; if (hit) t.unkeyed++; }
     }
     // A relearning subject asked in full, for want of a cue past the floor, says nothing about savings.

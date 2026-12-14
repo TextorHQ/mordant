@@ -330,7 +330,7 @@ They are built in `evals/timeline/` (`evals/README.md`, "Three more kinds of pro
 
 ### The headline chart
 
-There is one crossover chart, extending `docs/evals/memory-file-growth-reach.svg`: reach and tokens against store size (100 to 50k) for full Mordant, Mordant without weights, and the three file variants. The honest claim is a crossover point, not "always better". The file wins or ties up to its cap, and Mordant pulls ahead once the cap forces rewrites, or once a second reader joins (the leak result already shows this: 12,018 against 0).
+There is one crossover chart, extending `docs/evals/memory-file-growth-reach.svg`: reach and tokens against store size (100 to 50k) for full Mordant, Mordant without weights, and the three file variants. The honest claim is a crossover point, not "always better". The file wins or ties up to its cap, and Mordant pulls ahead once the cap forces rewrites, or once a second reader joins (the leak result already shows this: 11,927 against 0).
 
 ## 4. Build order
 

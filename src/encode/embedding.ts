@@ -16,6 +16,9 @@ export const RETRY_AFTER_MS = 60_000;
  * by any path is covered, a store from before this change fills in as the first pass, and changing the model re-embeds
  * everything, with no list kept anywhere that could fall out of step. A pass runs after the write commits, never
  * inside its transaction, so the write does not wait for the model.
+ *
+ * The first pass reads the whole store. After it, a pass reads only memories past a high-water mark on
+ * `memory_record.seq`, the commit order, so the cost of a write does not grow with the store.
  */
 export class Embedding {
   private pass: Promise<number> | undefined;
@@ -29,6 +32,11 @@ export class Embedding {
   private failing = false;
   /** The runtime is missing: embeddings stay off for this run, as if the embedder were off. */
   private unavailable = false;
+  /**
+   * Every memory with a `seq` up to this one has a vector of the embedder's model or is erased, and erased is final.
+   * It starts at 0, so the first pass of each run, and of each model, reads the whole store.
+   */
+  private through = "0";
 
   constructor(private db: Db, readonly embedder: Embedder | null, private report: (message: string) => void = (m) => console.error(m)) {}
 
@@ -72,7 +80,12 @@ export class Embedding {
       try {
         do {
           this.again = false;
-          for (let n = await this.embedBatch(this.embedder!); n && !this.closed; n = await this.embedBatch(this.embedder!)) done += n;
+          // A short batch reached the end of the store. A memory committed since then has set `again`.
+          let n: number;
+          do {
+            n = await this.embedBatch(this.embedder!);
+            done += n;
+          } while (n === BATCH && !this.closed);
         } while (this.again && !this.closed);
         this.failing = false;
         this.retryAt = 0;
@@ -107,15 +120,23 @@ export class Embedding {
   }
 
   private async embedBatch(embedder: Embedder): Promise<number> {
-    const rows = await this.db.query<{ id: string; tenant_id: string; gist: string; cues: string[] }>(
-      `select m.id, m.tenant_id, m.content_text as gist,
+    // Read before the batch. Queries run one at a time and a transaction never interleaves, so every memory up to
+    // `top` is visible to the batch query. A memory committed between the two has a larger seq and stays past the mark.
+    const top = (await this.db.query<{ top: string }>("select coalesce(max(seq), 0)::text as top from memory_record"))[0]!.top;
+    const rows = await this.db.query<{ id: string; seq: string; tenant_id: string; gist: string; cues: string[] }>(
+      `select m.id, m.seq::text as seq, m.tenant_id, m.content_text as gist,
               coalesce((select array_agg(c.value order by c.value) from memory_cue c where c.memory_id = m.id and c.origin <> 'observed'), '{}') as cues
        from memory_record m
-       where m.status <> 'erased' and not exists (select 1 from memory_embedding e where e.memory_id = m.id and e.model = $1)
-       order by m.recorded_at, m.id limit $2`,
-      [embedder.model, BATCH],
+       where m.seq > $3 and m.status <> 'erased' and not exists (select 1 from memory_embedding e where e.memory_id = m.id and e.model = $1)
+       order by m.seq limit $2`,
+      [embedder.model, BATCH, this.through],
     );
-    if (!rows.length) return 0;
+    // A short batch holds every stale memory up to `top`, so once it is written nothing at or below `top` is stale.
+    const through = rows.length < BATCH ? top : rows.at(-1)!.seq;
+    if (!rows.length) {
+      this.through = through;
+      return 0;
+    }
     const texts = rows.map((r) => embeddingText(r.gist, r.cues));
     const vectors = await embedder.embed(texts);
     if (this.abandoned) return 0;
@@ -131,6 +152,7 @@ export class Embedding {
         [rows.map((r) => r.id), embedder.model, texts.map((t) => contentHash(embedder.model, t)), vectors.map(literal)],
       ),
     );
+    this.through = through;
     return rows.length;
   }
 }

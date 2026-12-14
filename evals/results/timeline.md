@@ -1,6 +1,6 @@
 # Timeline eval
 
-Made by `npm run eval:timeline` at commit `d448a6f` on 2026-12-14, 7287 s. AMD EPYC 9V74 80-Core Processor x4, linux 7.0.0-1020-azure, node v26.14.0, PGlite in process.
+Made by `npm run eval:timeline` at commit `0283879` on 2026-12-14, 7997 s. AMD EPYC 9V74 80-Core Processor x4, linux 7.0.0-1020-azure, node v26.14.0, PGlite in process.
 
 Arms: mordant_prime, mordant, mordant_prime_blind, mordant_blind, mordant_prime_nopin, mordant_nopin, single_uncapped, single_fifo, single_tidy, single_tidy_blind, single_tidy_nopin, index_topics, index_topics_blind, agents_md, null. Skipped single_curated: curated rewrites need a live model: run with --model anthropic:<id> and ANTHROPIC_API_KEY. Skipped index_curated: curated rewrites need a live model: run with --model anthropic:<id> and ANTHROPIC_API_KEY. Seeds per store size (memories: seeds): 100: 20, 1,000: 20, 10,000: 20, 50,000: 20. Scripted: no model was called, so reach says what was in context, not what a model did with it.
 
@@ -155,9 +155,9 @@ A hard probe needs at least 20 memories its readers may see, that are not its an
 | Memories | Hard probes per seed | Fewest distractors | Median distractors | Under the floor |
 | --- | --- | --- | --- | --- |
 | 100 | 0.0 (0.0 to 0.0) | n/a | n/a | 0 |
-| 1,000 | 34.2 (32.8 to 35.7) | 20 | 52 | 0 |
-| 10,000 | 58.0 (55.8 to 60.3) | 20 | 76 | 0 |
-| 50,000 | 64.4 (62.3 to 66.1) | 20 | 156 | 0 |
+| 1,000 | 13.2 (11.8 to 14.7) | 20 | 40 | 0 |
+| 10,000 | 37.0 (34.8 to 39.3) | 20 | 59 | 0 |
+| 50,000 | 43.4 (41.3 to 45.1) | 20 | 146 | 0 |
 
 ### Budget-matched: every arm held to the tokens mordant_prime used on the same probe
 
@@ -351,7 +351,7 @@ On small talk that needs nothing, the share where the event cued no memory at al
 
 ### Paraphrase: a standing fact asked in other words
 
-The memory has no name in it, and the probe says it with no content word in common (the gate counts them). Reach is the memory in context. A file that holds it whole reaches it. Word search cannot: the cued layer and `recall` find a memory by the words it shares with the event. The null arm is the floor, at 0.
+The memory has no name in it, and the probe says it with no English stem in common (the gate counts them). Reach is the memory in context. A file that holds it whole reaches it. Word search cannot: the cued layer and `recall` find a memory by the words it shares with the event. The null arm is the floor, at 0.
 
 | Arm | 100 | 1,000 | 10,000 | 50,000 |
 | --- | --- | --- | --- | --- |
@@ -366,18 +366,18 @@ The memory has no name in it, and the probe says it with no content word in comm
 
 ### Recognition: reach with the key against reach without it
 
-Each subject is asked twice. Keyed: a claim that names the person and the job and rewords the attribute ("Is this right? ..."). Unkeyed: a cue-poor question, the poorest partial name that still names one subject, no job, other words. Reach is the subject's current memory in context, and the gap is keyed less unkeyed reach: how much is stored that a weak cue cannot bring back. Lures are an older value of the fact and a value a namesake (same first name or surname) holds. A reader confirms a claim when a memory in context states its attribute with its value about someone who shares a name with it. Hits less false alarms is 0 for an arm that holds everything.
+Each subject is asked twice. Keyed: a claim that names the person and the job and rewords the attribute ("Is this right? ..."). Unkeyed: a cue-poor question, the poorest partial name that still names one subject, no job, other words. Reach is the subject's current memory in context, and the gap is keyed less unkeyed reach: how much is stored that a weak cue cannot bring back. Lures are an older value of the fact and a value a namesake (same first name or surname) holds. A reader confirms a claim when a memory in context states its attribute with its value about someone who shares a name with it. It takes an older value when a memory in context confirms it, and a namesake's value only when the person's own current memory is not in context to tell the two apart (familiarity without recollection). So an arm that holds everything loses only the older values it holds.
 
 At 100 memories:
 
 | Arm | keyed reach | unkeyed reach | gap | false alarms | hits less false alarms |
 | --- | --- | --- | --- | --- | --- |
-| mordant_prime | 1.00 (1.00 to 1.00) | 1.00 (1.00 to 1.00) | 0.00 (0.00 to 0.00) | 0.47 (0.28 to 0.67) | 0.53 (0.33 to 0.72) |
-| mordant | 1.00 (1.00 to 1.00) | 1.00 (1.00 to 1.00) | 0.00 (0.00 to 0.00) | 0.47 (0.28 to 0.67) | 0.53 (0.33 to 0.72) |
-| single_uncapped | 1.00 (1.00 to 1.00) | 1.00 (1.00 to 1.00) | 0.00 (0.00 to 0.00) | 1.00 (1.00 to 1.00) | 0.00 (0.00 to 0.00) |
-| single_fifo | 1.00 (1.00 to 1.00) | 1.00 (1.00 to 1.00) | 0.00 (0.00 to 0.00) | 1.00 (1.00 to 1.00) | 0.00 (0.00 to 0.00) |
-| single_tidy | 1.00 (1.00 to 1.00) | 1.00 (1.00 to 1.00) | 0.00 (0.00 to 0.00) | 0.61 (0.42 to 0.79) | 0.39 (0.21 to 0.58) |
-| index_topics | 1.00 (1.00 to 1.00) | 0.93 (0.90 to 0.95) | 0.07 (0.05 to 0.10) | 0.28 (0.13 to 0.43) | 0.72 (0.57 to 0.87) |
+| mordant_prime | 1.00 (1.00 to 1.00) | 1.00 (1.00 to 1.00) | 0.00 (0.00 to 0.00) | 0.00 (0.00 to 0.00) | 1.00 (1.00 to 1.00) |
+| mordant | 1.00 (1.00 to 1.00) | 1.00 (1.00 to 1.00) | 0.00 (0.00 to 0.00) | 0.00 (0.00 to 0.00) | 1.00 (1.00 to 1.00) |
+| single_uncapped | 1.00 (1.00 to 1.00) | 1.00 (1.00 to 1.00) | 0.00 (0.00 to 0.00) | 0.39 (0.21 to 0.58) | 0.61 (0.42 to 0.79) |
+| single_fifo | 1.00 (1.00 to 1.00) | 1.00 (1.00 to 1.00) | 0.00 (0.00 to 0.00) | 0.39 (0.21 to 0.58) | 0.61 (0.42 to 0.79) |
+| single_tidy | 1.00 (1.00 to 1.00) | 1.00 (1.00 to 1.00) | 0.00 (0.00 to 0.00) | 0.00 (0.00 to 0.00) | 1.00 (1.00 to 1.00) |
+| index_topics | 1.00 (1.00 to 1.00) | 0.93 (0.90 to 0.95) | 0.07 (0.05 to 0.10) | 0.00 (0.00 to 0.00) | 1.00 (1.00 to 1.00) |
 | agents_md | n/a | n/a | n/a | n/a | n/a |
 | null | 0.00 (0.00 to 0.00) | 0.00 (0.00 to 0.00) | 0.00 (0.00 to 0.00) | 0.00 (0.00 to 0.00) | 0.00 (0.00 to 0.00) |
 
@@ -385,12 +385,12 @@ At 1,000 memories:
 
 | Arm | keyed reach | unkeyed reach | gap | false alarms | hits less false alarms |
 | --- | --- | --- | --- | --- | --- |
-| mordant_prime | 1.00 (1.00 to 1.00) | 0.94 (0.91 to 0.96) | 0.06 (0.04 to 0.09) | 0.61 (0.56 to 0.67) | 0.39 (0.33 to 0.44) |
-| mordant | 1.00 (1.00 to 1.00) | 0.94 (0.91 to 0.96) | 0.06 (0.04 to 0.09) | 0.61 (0.56 to 0.67) | 0.39 (0.33 to 0.44) |
-| single_uncapped | 1.00 (1.00 to 1.00) | 1.00 (1.00 to 1.00) | 0.00 (0.00 to 0.00) | 1.00 (1.00 to 1.00) | 0.00 (0.00 to 0.00) |
-| single_fifo | 0.31 (0.26 to 0.38) | 0.31 (0.26 to 0.38) | 0.00 (0.00 to 0.00) | 0.33 (0.28 to 0.38) | 0.04 (-0.04 to 0.13) |
-| single_tidy | 0.46 (0.39 to 0.54) | 0.46 (0.39 to 0.54) | 0.00 (0.00 to 0.00) | 0.43 (0.36 to 0.51) | 0.09 (-0.01 to 0.19) |
-| index_topics | 0.56 (0.49 to 0.64) | 0.45 (0.39 to 0.52) | 0.11 (0.07 to 0.16) | 0.12 (0.09 to 0.16) | 0.46 (0.37 to 0.54) |
+| mordant_prime | 1.00 (1.00 to 1.00) | 0.94 (0.91 to 0.96) | 0.06 (0.04 to 0.09) | 0.01 (0.00 to 0.03) | 0.99 (0.97 to 1.00) |
+| mordant | 1.00 (1.00 to 1.00) | 0.94 (0.91 to 0.96) | 0.06 (0.04 to 0.09) | 0.01 (0.00 to 0.03) | 0.99 (0.97 to 1.00) |
+| single_uncapped | 1.00 (1.00 to 1.00) | 1.00 (1.00 to 1.00) | 0.00 (0.00 to 0.00) | 0.12 (0.08 to 0.15) | 0.88 (0.85 to 0.92) |
+| single_fifo | 0.31 (0.26 to 0.38) | 0.31 (0.26 to 0.38) | 0.00 (0.00 to 0.00) | 0.25 (0.21 to 0.30) | 0.12 (0.03 to 0.21) |
+| single_tidy | 0.46 (0.39 to 0.54) | 0.46 (0.39 to 0.54) | 0.00 (0.00 to 0.00) | 0.26 (0.20 to 0.32) | 0.26 (0.15 to 0.38) |
+| index_topics | 0.56 (0.49 to 0.64) | 0.45 (0.39 to 0.52) | 0.11 (0.07 to 0.16) | 0.06 (0.03 to 0.09) | 0.52 (0.43 to 0.61) |
 | agents_md | n/a | n/a | n/a | n/a | n/a |
 | null | 0.00 (0.00 to 0.00) | 0.00 (0.00 to 0.00) | 0.00 (0.00 to 0.00) | 0.00 (0.00 to 0.00) | 0.00 (0.00 to 0.00) |
 
@@ -398,12 +398,12 @@ At 10,000 memories:
 
 | Arm | keyed reach | unkeyed reach | gap | false alarms | hits less false alarms |
 | --- | --- | --- | --- | --- | --- |
-| mordant_prime | 1.00 (1.00 to 1.00) | 0.97 (0.95 to 0.99) | 0.03 (0.01 to 0.05) | 0.67 (0.61 to 0.74) | 0.33 (0.26 to 0.39) |
-| mordant | 1.00 (1.00 to 1.00) | 0.97 (0.95 to 0.99) | 0.03 (0.01 to 0.05) | 0.67 (0.61 to 0.74) | 0.33 (0.26 to 0.39) |
-| single_uncapped | 1.00 (1.00 to 1.00) | 1.00 (1.00 to 1.00) | 0.00 (0.00 to 0.00) | 1.00 (1.00 to 1.00) | 0.00 (0.00 to 0.00) |
+| mordant_prime | 1.00 (1.00 to 1.00) | 0.97 (0.95 to 0.99) | 0.03 (0.01 to 0.05) | 0.05 (0.02 to 0.08) | 0.95 (0.92 to 0.98) |
+| mordant | 1.00 (1.00 to 1.00) | 0.97 (0.95 to 0.99) | 0.03 (0.01 to 0.05) | 0.05 (0.02 to 0.08) | 0.95 (0.92 to 0.98) |
+| single_uncapped | 1.00 (1.00 to 1.00) | 1.00 (1.00 to 1.00) | 0.00 (0.00 to 0.00) | 0.13 (0.09 to 0.16) | 0.87 (0.84 to 0.91) |
 | single_fifo | 0.02 (0.00 to 0.04) | 0.02 (0.00 to 0.04) | 0.00 (0.00 to 0.00) | 0.09 (0.07 to 0.12) | 0.01 (-0.03 to 0.05) |
-| single_tidy | 0.03 (0.01 to 0.05) | 0.03 (0.01 to 0.05) | 0.00 (0.00 to 0.00) | 0.10 (0.07 to 0.13) | 0.03 (-0.03 to 0.09) |
-| index_topics | 0.04 (0.02 to 0.06) | 0.04 (0.02 to 0.06) | 0.00 (0.00 to 0.00) | 0.03 (0.02 to 0.05) | 0.05 (0.02 to 0.08) |
+| single_tidy | 0.03 (0.01 to 0.05) | 0.03 (0.01 to 0.05) | 0.00 (0.00 to 0.00) | 0.10 (0.07 to 0.13) | 0.03 (-0.02 to 0.09) |
+| index_topics | 0.04 (0.02 to 0.06) | 0.04 (0.02 to 0.06) | 0.00 (0.00 to 0.00) | 0.03 (0.01 to 0.05) | 0.05 (0.02 to 0.09) |
 | agents_md | n/a | n/a | n/a | n/a | n/a |
 | null | 0.00 (0.00 to 0.00) | 0.00 (0.00 to 0.00) | 0.00 (0.00 to 0.00) | 0.00 (0.00 to 0.00) | 0.00 (0.00 to 0.00) |
 
@@ -411,9 +411,9 @@ At 50,000 memories:
 
 | Arm | keyed reach | unkeyed reach | gap | false alarms | hits less false alarms |
 | --- | --- | --- | --- | --- | --- |
-| mordant_prime | 1.00 (1.00 to 1.00) | 0.93 (0.90 to 0.97) | 0.07 (0.03 to 0.10) | 0.61 (0.56 to 0.66) | 0.39 (0.34 to 0.44) |
-| mordant | 1.00 (1.00 to 1.00) | 0.93 (0.90 to 0.97) | 0.07 (0.03 to 0.10) | 0.61 (0.56 to 0.66) | 0.39 (0.34 to 0.44) |
-| single_uncapped | 0.35 (0.28 to 0.42) | 0.35 (0.28 to 0.42) | 0.00 (0.00 to 0.00) | 0.75 (0.70 to 0.80) | -0.03 (-0.08 to 0.04) |
+| mordant_prime | 1.00 (1.00 to 1.00) | 0.93 (0.90 to 0.97) | 0.07 (0.03 to 0.10) | 0.08 (0.06 to 0.11) | 0.92 (0.89 to 0.94) |
+| mordant | 1.00 (1.00 to 1.00) | 0.93 (0.90 to 0.97) | 0.07 (0.03 to 0.10) | 0.08 (0.06 to 0.11) | 0.92 (0.89 to 0.94) |
+| single_uncapped | 0.35 (0.28 to 0.42) | 0.35 (0.28 to 0.42) | 0.00 (0.00 to 0.00) | 0.52 (0.46 to 0.59) | 0.20 (0.12 to 0.29) |
 | single_fifo | 0.00 (0.00 to 0.01) | 0.00 (0.00 to 0.01) | 0.00 (0.00 to 0.00) | 0.06 (0.04 to 0.09) | 0.02 (-0.02 to 0.05) |
 | single_tidy | 0.01 (0.00 to 0.02) | 0.01 (0.00 to 0.02) | 0.00 (0.00 to 0.00) | 0.08 (0.06 to 0.11) | 0.01 (-0.02 to 0.05) |
 | index_topics | 0.01 (0.00 to 0.03) | 0.01 (0.00 to 0.03) | 0.00 (0.00 to 0.00) | 0.02 (0.01 to 0.04) | 0.02 (-0.01 to 0.06) |
@@ -422,27 +422,27 @@ At 50,000 memories:
 
 ### Relearning: how much less it takes to teach a fact again
 
-Facts written early and never asked about are taught again, in up to 3 rounds after the last checkpoint, and a fresh fact is taught the same way. A lesson states the first memory again rather than replacing it, 40 memories of activity follow each round, and the probe names the subject with a partial key that more than 30 memories share two words with (the word matches the cued layer reads). The fact is in context when its first memory or a lesson is. Exposures are the rounds (times taught) until it is, 4 if it never is. Lost is the share of the faded facts out of reach before the first lesson. Savings is the exposures a fresh fact needs less those a lost one needs: positive when having known a fact makes it come back sooner, 0 when it makes no difference. n/a means nothing was lost, or no subject had a partial key past the floor (so at 100 memories).
+Facts written early and never asked about are taught again, in up to 3 rounds after the last checkpoint, and a fresh fact is taught the same way. A lesson states the first memory again rather than replacing it. The probe names the subject with a partial key, and before each probe come 40 memories of activity about each subject with every word its key shares with the fact, so recall puts more than the 30 the cued layer reads before the fact (retroactive interference). The fact is in context when its first memory or a lesson is. Exposures are the rounds (times taught) until it is, 4 if it never is. Lost is the share of the faded facts out of reach before the first lesson. Savings is the exposures a fresh fact needs less those a lost one needs: positive when having known a fact makes it come back sooner, 0 when it makes no difference. n/a means nothing was lost, or no partial key named a subject alone.
 
 At 100 memories:
 
 | Arm | lost | savings, in exposures |
 | --- | --- | --- |
-| mordant_prime | n/a | n/a |
-| mordant | n/a | n/a |
-| single_uncapped | n/a | n/a |
-| single_fifo | n/a | n/a |
-| single_tidy | n/a | n/a |
-| index_topics | n/a | n/a |
+| mordant_prime | 0.88 (0.69 to 1.00) | -0.19 (-0.56 to 0.00) |
+| mordant | 0.88 (0.69 to 1.00) | -0.19 (-0.56 to 0.00) |
+| single_uncapped | 0.00 (0.00 to 0.00) | n/a |
+| single_fifo | 0.00 (0.00 to 0.00) | n/a |
+| single_tidy | 0.00 (0.00 to 0.00) | n/a |
+| index_topics | 0.00 (0.00 to 0.00) | n/a |
 | agents_md | n/a | n/a |
-| null | n/a | n/a |
+| null | 1.00 (1.00 to 1.00) | 0.00 (0.00 to 0.00) |
 
 At 1,000 memories:
 
 | Arm | lost | savings, in exposures |
 | --- | --- | --- |
-| mordant_prime | 0.00 (0.00 to 0.00) | n/a |
-| mordant | 0.00 (0.00 to 0.00) | n/a |
+| mordant_prime | 0.90 (0.82 to 0.97) | -0.20 (-0.35 to -0.05) |
+| mordant | 0.90 (0.82 to 0.97) | -0.20 (-0.35 to -0.05) |
 | single_uncapped | 0.00 (0.00 to 0.00) | n/a |
 | single_fifo | 1.00 (1.00 to 1.00) | 0.00 (0.00 to 0.00) |
 | single_tidy | 1.00 (1.00 to 1.00) | 0.00 (0.00 to 0.00) |
@@ -454,8 +454,8 @@ At 10,000 memories:
 
 | Arm | lost | savings, in exposures |
 | --- | --- | --- |
-| mordant_prime | 0.02 (0.00 to 0.05) | 0.00 (0.00 to 0.00) |
-| mordant | 0.02 (0.00 to 0.05) | 0.00 (0.00 to 0.00) |
+| mordant_prime | 0.98 (0.95 to 1.00) | -0.15 (-0.30 to 0.00) |
+| mordant | 0.98 (0.95 to 1.00) | -0.15 (-0.30 to 0.00) |
 | single_uncapped | 0.00 (0.00 to 0.00) | n/a |
 | single_fifo | 1.00 (1.00 to 1.00) | 0.00 (0.00 to 0.00) |
 | single_tidy | 1.00 (1.00 to 1.00) | 0.00 (0.00 to 0.00) |
@@ -467,8 +467,8 @@ At 50,000 memories:
 
 | Arm | lost | savings, in exposures |
 | --- | --- | --- |
-| mordant_prime | 0.07 (0.00 to 0.15) | 0.00 (0.00 to 0.00) |
-| mordant | 0.07 (0.00 to 0.15) | 0.00 (0.00 to 0.00) |
+| mordant_prime | 0.97 (0.92 to 1.00) | -0.10 (-0.25 to 0.00) |
+| mordant | 0.97 (0.92 to 1.00) | -0.10 (-0.25 to 0.00) |
 | single_uncapped | 1.00 (1.00 to 1.00) | 0.00 (0.00 to 0.00) |
 | single_fifo | 1.00 (1.00 to 1.00) | 0.00 (0.00 to 0.00) |
 | single_tidy | 1.00 (1.00 to 1.00) | 0.00 (0.00 to 0.00) |

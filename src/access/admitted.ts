@@ -122,28 +122,14 @@ async function channelAdmitted(q: Queryable, reader: ChannelReader, opts: Select
   const search = opts.query.trim() !== "";
   return q.query<Admitted>(
     `with viewers as (select unnest($3::uuid[]) as pid),
-          tsq as (${anyWord(4)})${search ? `,
-          -- What the words match, found from the search indexes: each memory once, with the best rank of its gist, traces and cues.
-          found as (
-            select id, max(rank)::float8 as score from (
-              select m.id, ts_rank(m.search, tsq.q) as rank from tsq join memory_record m on m.search @@ tsq.q where m.tenant_id = $1
-              union all
-              select t.memory_id, ts_rank(t.search, tsq.q) from tsq join memory_trace t on t.search @@ tsq.q where t.tenant_id = $1
-              union all
-              select c.memory_id, ts_rank(c.search, tsq.q) from tsq join memory_cue c on c.search @@ tsq.q where c.tenant_id = $1 and c.origin <> 'observed'
-              union all
-              -- Text with no words worth searching for matches every memory, ranked by nothing.
-              select m.id, 0 from tsq join memory_record m on m.tenant_id = $1 where tsq.q is null
-            ) r group by id)` : ""}
-     select m.id, m.kind, m.content_text as content, m.classification, m.source_type, m.source_trust,
-            case when m.writer_id <> m.owner_id then m.writer_id end as author_id,
-            case when sm.id is not null then jsonb_build_object('kind', sm.kind, 'id', sm.id, 'name', sm.name)
-                 when m.agent_id is not null then jsonb_build_object('kind', 'agent', 'id', m.agent_id)
-                 else '{"kind": "person"}'::jsonb end as mind,
-            m.recorded_at, m.valid_from, m.valid_to, m.confidence, m.payload, ${search ? "found.score" : "0::float8 as score"}
-     from ${search ? "found join memory_record m on m.id = found.id" : "memory_record m"}
+          tsq as (${anyWord(4)}),
+     -- 1. visible: every memory the reader may see, narrowed by the select. Not materialized, so a step that reads it
+     --    for the words' matches checks only those.
+     visible as not materialized (
+     select m.id, m.kind, m.content_text, m.classification, m.source_type, m.source_trust, m.writer_id, m.owner_id, m.agent_id,
+            m.mind_id, m.recorded_at, m.valid_from, m.valid_to, m.confidence, m.payload
+     from memory_record m
      join audience a on a.id = m.audience_id
-     left join shared_mind sm on sm.id = m.mind_id
      where m.tenant_id = $1
        and m.status = 'active'
        and m.kind = any($2::text[])
@@ -158,7 +144,6 @@ async function channelAdmitted(q: Queryable, reader: ChannelReader, opts: Select
        and (not $11 or m.consolidated_at is null)
        and ($12::uuid is null or m.audience_id = $12)
        and ($15::text is null or m.skill_name = $15)
-       and (not $16 or (select q from tsq) is not null)
        and ($17::uuid[] is null or m.subject_ids && $17::uuid[])
        and ($18::timestamptz is null or m.recorded_at > $18)
        and ($19::timestamptz is null or m.valid_to <= $19)
@@ -186,8 +171,30 @@ async function channelAdmitted(q: Queryable, reader: ChannelReader, opts: Select
            select 1 from viewers v where not exists (
              select 1 from resource_access ra
              where ra.tenant_id = m.tenant_id and ra.principal_id = v.pid
-               and ra.resource_server = s->>'resource_server' and ra.resource_id = s->>'resource_id')))
-     order by score desc, m.recorded_at desc, m.id
+               and ra.resource_server = s->>'resource_server' and ra.resource_id = s->>'resource_id')))),
+     -- 2. found: the visible memories the words match, each once, with the best rank of its gist, traces and cues.
+     found as (
+       select v.*, ${search ? "w.rel" : "0::float8 as rel"} from visible v${search ? ` join (
+         select id, max(rank)::float8 as rel from (
+           select m.id, ts_rank(m.search, tsq.q) as rank from tsq join memory_record m on m.search @@ tsq.q where m.tenant_id = $1
+           union all
+           select t.memory_id, ts_rank(t.search, tsq.q) from tsq join memory_trace t on t.search @@ tsq.q where t.tenant_id = $1
+           union all
+           select c.memory_id, ts_rank(c.search, tsq.q) from tsq join memory_cue c on c.search @@ tsq.q where c.tenant_id = $1 and c.origin <> 'observed'
+           union all
+           -- Text with no words worth searching for matches every memory, ranked by nothing.
+           select m.id, 0 from tsq join memory_record m on m.tenant_id = $1 where tsq.q is null
+         ) r group by id) w on w.id = v.id` : ""}
+       where not $16 or (select q from tsq) is not null)
+     -- 3. ranked: the order recall returns, best first.
+     select f.id, f.kind, f.content_text as content, f.classification, f.source_type, f.source_trust,
+            case when f.writer_id <> f.owner_id then f.writer_id end as author_id,
+            case when sm.id is not null then jsonb_build_object('kind', sm.kind, 'id', sm.id, 'name', sm.name)
+                 when f.agent_id is not null then jsonb_build_object('kind', 'agent', 'id', f.agent_id)
+                 else '{"kind": "person"}'::jsonb end as mind,
+            f.recorded_at, f.valid_from, f.valid_to, f.confidence, f.payload, f.rel as score
+     from found f left join shared_mind sm on sm.id = f.mind_id
+     order by score desc, f.recorded_at desc, f.id
      limit $8`,
     [caller.tenant, kinds, channel.viewerIds, opts.query.trim(), maxRank, publicOnly, opts.ids ?? null, opts.limit, opts.agentId ?? null,
       opts.ownerId ?? null, opts.unconsolidated ?? false, opts.audienceId ?? null, opts.cue?.dimension ?? null, opts.cue?.value ?? null,

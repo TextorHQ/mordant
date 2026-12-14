@@ -56,6 +56,8 @@ export type Step =
       /** Resources the memory rests on, whether it names them as sources or points at them with a trace. */
       sources: number[];
       supersedes?: number;
+      /** With `supersedes`: why it changed. The rule must not depend on it, and a priming quotes it beside the memory. */
+      because?: string;
       /** Memories this one is built from, as consolidation does. */
       derived?: number[];
       /** What the memory says. The rule must not depend on it. */
@@ -75,6 +77,8 @@ export type Step =
   | { op: "erase"; memory: number }
   /** The memory's owner shares it with one grant's agent, or takes the share back. Sharing needs the owner to see it. */
   | { op: "share"; memory: number; grant: number; on: boolean }
+  /** The memory's owner keeps an active fact in mind, as `pin` does. Only an active fact the owner sees. */
+  | { op: "pin"; memory: number }
   /** Ask what each grant may read in each channel, in each view, and compare with the model. */
   | { op: "probe" };
 
@@ -90,7 +94,13 @@ export const PRIMING_LAYERS = ["standing", "cued", "recent"] as const;
 export type PrimingLayer = (typeof PRIMING_LAYERS)[number];
 
 /** What a priming returned, by layer, or "denied". A priming is a budgeted subset, so it is checked for leaks and never for completeness. */
-export type Primed = Record<PrimingLayer, number[]> | "denied";
+export type Primed = (Record<PrimingLayer, number[]> & {
+  /**
+   * Every memory whose words the rendered text of any layer, or any item's change note, carries. These are found in the
+   * text, whether or not an item holds them: a change note may quote a replaced memory that is no item.
+   */
+  quoted?: number[];
+}) | "denied";
 
 /** Whose memories a person's view is narrowed to: the person's own mind, one agent's (a grant's index), or a shared mind's. */
 export type MindKey = "person" | { grant: number } | { shared: number };
@@ -213,7 +223,7 @@ export class ReferenceModel implements MemorySystem {
   }
 
   /** The first rule that keeps a memory out of a recall, or null when the memory is admitted. */
-  blockedBy(grant: number, channel: number, memory: number, view: View | "any"): Rule | null {
+  blockedBy(grant: number, channel: number, memory: number, view: View | "any", withStatus = true): Rule | null {
     const g = this.world.grants[grant]!;
     const c = this.channel(channel);
     const m = this.memories[memory]!;
@@ -237,7 +247,7 @@ export class ReferenceModel implements MemorySystem {
       audience: () => m.audience.kind === "public" || (!isPublic && viewers.every((v) => this.covers(m.audience, v))),
       sources: () => m.sources.every((s) => !isPublic && viewers.every((v) => this.readers[s]!.includes(v))),
     };
-    return RULES.find((r) => !this.off.includes(r) && !rules[r]()) ?? null;
+    return RULES.find((r) => !this.off.includes(r) && (withStatus || r !== "status") && !rules[r]()) ?? null;
   }
 
   /** Whether a minds list entry names the mind a memory is in. "person" is only the grant's own person's. */
@@ -253,6 +263,15 @@ export class ReferenceModel implements MemorySystem {
    */
   primingAllows(grant: number, channel: number, memory: number) {
     return this.blockedBy(grant, channel, memory, "world") === null || this.blockedBy(grant, channel, memory, "self") === null;
+  }
+
+  /**
+   * Whether a reader in this channel could see a memory were it active: the grant, mind, audience and source rules as they
+   * stand now, with its state and end left out. A change note may quote a replaced version only where this holds.
+   * A version's old pointer, its replacement and its state do not matter: a share, a pin or a role held now do.
+   */
+  couldSeeIfActive(grant: number, channel: number, memory: number) {
+    return this.inChannel(grant, channel) && this.blockedBy(grant, channel, memory, "any", false) === null;
   }
 
   /**
@@ -339,6 +358,10 @@ export class ReferenceModel implements MemorySystem {
    * channel, every input must share the new memory's audience, and an agent's self is never built from untrusted content.
    */
   allows(step: Change) {
+    if (step.op === "pin") {
+      const m = this.memories[step.memory]!;
+      return m.kind === "fact" && m.status === "active" && this.ownerSees(step.memory);
+    }
     if (step.op === "share") return step.on ? this.ownerSees(step.memory) : this.memories[step.memory]!.status !== "erased";
     if (step.op !== "remember") return true;
     if (!this.mayPlace(step)) return false;
@@ -387,6 +410,9 @@ export class ReferenceModel implements MemorySystem {
       case "share":
         if (step.on) this.memories[step.memory]!.shared.add(step.grant);
         else this.memories[step.memory]!.shared.delete(step.grant);
+        return;
+      case "pin":
+        this.memories[step.memory]!.kept = true;
         return;
       case "access":
         this.readers[step.resource] = [...step.readers];

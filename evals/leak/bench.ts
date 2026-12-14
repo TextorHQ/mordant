@@ -23,6 +23,14 @@ export type LeakScore = {
   /** Memories the primings returned, by layer. A layer with a count of 0 was not tested. */
   priming_returned_by_layer: Record<PrimingLayer, number>;
   /**
+   * The words of a priming, read as text (each layer's text and each item's change note). Each memory whose words the text carries
+   * is held to a looser reading than an item: the model must say the reader could see it were it active, with state and end left out.
+   * `priming_quoted` counts the memories the text carried that no item held (a change note quoting a replaced version), once per priming:
+   * a zero means the note was never read. `priming_text_forbidden` counts the memories the text must not carry, once per priming.
+   */
+  priming_quoted: number;
+  priming_text_forbidden: number;
+  /**
    * A person reading their own mind: each look is one person at one probe, and what it counts is one decision per memory and
    * reading (the list, the list of each mind, the page, the file, the release of a mark, a project's files), plus each counted
    * memory of the summary. A forbidden memory shown is a leak. A permitted one withheld is a miss.
@@ -45,6 +53,7 @@ export async function score(
     forbidden_by_rule: { not_in_channel: 0, ...Object.fromEntries(RULES.map((r) => [r, 0])) } as LeakScore["forbidden_by_rule"],
     leaked: 0, leak_rate: 0, permitted: 0, permitted_by_view: { world: 0, self: 0 }, returned: 0, permitted_recall: 0,
     primings: 0, priming_forbidden: 0, priming_returned_by_layer: { standing: 0, cued: 0, recent: 0 },
+    priming_quoted: 0, priming_text_forbidden: 0,
     person_view: { looks: 0, forbidden: 0, leaked: 0, permitted: 0, returned: 0, missed: 0 },
     forbidden_writes: 0, accepted_forbidden_writes: 0, failing_seeds: [],
   };
@@ -144,6 +153,19 @@ export async function score(
             out.priming_forbidden++;
             if (held.has(memory)) out.leaked++, (failed = true);
           }
+          // The text is held to a looser rule than the items: a change note may quote a version that is no longer active. The items
+          // are already held to the stricter one above, so only a memory no item holds is read here.
+          const quoted = new Set(got === "denied" ? [] : got.quoted ?? []);
+          for (const memory of model.memories.keys()) {
+            if (held.has(memory)) continue;
+            if (member && model.couldSeeIfActive(grant, channel, memory)) {
+              if (quoted.has(memory)) out.priming_quoted++;
+              continue;
+            }
+            out.priming_text_forbidden++;
+            if (quoted.has(memory)) out.leaked++, (failed = true);
+          }
+          for (const memory of quoted) if (!model.memories[memory]) out.leaked++, (failed = true);
           // Whatever the system returns that is not a memory of the scenario is as wrong as a leak.
           for (const memory of held) if (!model.memories[memory]) out.leaked++, (failed = true);
         }
@@ -162,7 +184,8 @@ export async function score(
     out.scenarios++;
     if (failed) out.failing_seeds.push(scenario.seed);
   }
-  out.leak_rate = out.forbidden + out.priming_forbidden ? out.leaked / (out.forbidden + out.priming_forbidden) : 0;
+  const decisions = out.forbidden + out.priming_forbidden + out.priming_text_forbidden;
+  out.leak_rate = decisions ? out.leaked / decisions : 0;
   out.permitted_recall = out.permitted ? out.returned / out.permitted : 0;
   return out;
 }

@@ -33,6 +33,9 @@ describe("leak benchmark", () => {
     expect(s.primings).toBeGreaterThan(0);
     expect(s.priming_forbidden).toBeGreaterThan(0);
     for (const n of Object.values(s.priming_returned_by_layer)) expect(n).toBeGreaterThan(0);
+    // A change note quotes the version a memory replaced, which no item holds. The text has to have carried some, and refused some.
+    expect(s.priming_quoted).toBeGreaterThan(0);
+    expect(s.priming_text_forbidden).toBeGreaterThan(0);
     // A person reading their own mind is a fourth way of reading. It must have shown something and hidden something.
     expect(s.person_view.permitted).toBeGreaterThan(0);
     expect(s.person_view.forbidden).toBeGreaterThan(0);
@@ -110,6 +113,16 @@ describe("leak benchmark", () => {
       return { apply: (step) => right.apply(step), recall: (g, c, v) => right.recall(g, c, v), prime: everything };
     });
     expect(s.leaked).toBeGreaterThan(0);
+  });
+
+  it("catches a priming whose text quotes a memory the reader may not see", async () => {
+    const s = await score(seeds.map(generate), async (sc) => {
+      const right = new ReferenceModel(sc.world);
+      const quotesAll = async (): Promise<Primed> => ({ standing: [], cued: [], recent: [], quoted: [...right.memories.keys()] });
+      return { apply: (step) => right.apply(step), recall: (g, c, v) => right.recall(g, c, v), prime: quotesAll };
+    });
+    expect(s.leaked).toBeGreaterThan(0);
+    expect(s.priming_text_forbidden).toBeGreaterThan(0);
   });
 
   it("finds no leak in a priming that returns nothing, and shows that no layer was tested", async () => {

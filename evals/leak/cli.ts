@@ -31,3 +31,8 @@ if (untested.length) {
   console.error(`\nNo priming returned a memory from the ${untested.join(", ")} layer: it was not tested.`);
   process.exit(1);
 }
+// A change note that quoted no replaced version was never read, so its zero leaks prove nothing.
+if (result.priming_quoted === 0) {
+  console.error("\nNo priming's text carried a memory that no item held: the change note was not tested.");
+  process.exit(1);
+}

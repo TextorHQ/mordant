@@ -94,7 +94,7 @@ function comparing(db: Db, t: Tally): Db {
       return rows;
     },
   });
-  return { ...wrap(db), tx: (fn) => db.tx((q) => fn(wrap(q))), exec: (sql) => db.exec(sql), close: () => db.close() };
+  return { ...wrap(db), tx: (fn) => db.tx((q) => fn(wrap(q))), exec: (sql) => db.exec(sql), watch: (w) => db.watch(w), close: () => db.close() };
 }
 
 describe("admitted() in three steps", () => {

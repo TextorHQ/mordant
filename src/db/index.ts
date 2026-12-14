@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PGlite, parse, protocol } from "@electric-sql/pglite";
+import { vector } from "@electric-sql/pglite-pgvector";
 
 /** The few database operations the app needs. Embedded PGlite implements them. */
 export interface Queryable {
@@ -13,6 +14,12 @@ export interface Db extends Queryable {
   tx<T>(fn: (q: Queryable) => Promise<T>): Promise<T>;
   /** Runs a script with many statements and no parameters. */
   exec(sql: string): Promise<void>;
+  /**
+   * Lets work that follows writes run without polling. `committed` is called after each transaction commits, and
+   * `wroteMemory` says whether it inserted a memory or a cue, so a read-only transaction can be told apart.
+   * `closing` is awaited when the database closes, before it does, so that work can stop cleanly.
+   */
+  watch(w: { committed(wroteMemory: boolean): void; closing(): Promise<void> }): void;
   close(): Promise<void>;
 }
 
@@ -123,29 +130,42 @@ class EmbeddedDb implements Db {
       }
     });
   }
-  tx<T>(fn: (q: Queryable) => Promise<T>) {
-    return this.serial(() =>
+  private watchers: { committed(wroteMemory: boolean): void; closing(): Promise<void> }[] = [];
+  watch(w: { committed(wroteMemory: boolean): void; closing(): Promise<void> }) {
+    this.watchers.push(w);
+  }
+  async tx<T>(fn: (q: Queryable) => Promise<T>) {
+    let wroteMemory = false;
+    const result = await this.serial(() =>
       this.lite.transaction(async (t) =>
         fn({
-          query: async <R>(sql: string, params: unknown[] = []) =>
-            params.length ? this.prepared<R>(sql, params, true) : (await t.query<R>(sql)).rows,
+          query: async <R>(sql: string, params: unknown[] = []) => {
+            wroteMemory ||= WRITES_MEMORY.test(sql);
+            return params.length ? this.prepared<R>(sql, params, true) : (await t.query<R>(sql)).rows;
+          },
         }),
       ),
     );
+    for (const w of this.watchers) w.committed(wroteMemory);
+    return result;
   }
-  close() {
+  async close() {
+    await Promise.all(this.watchers.map((w) => w.closing()));
     return this.lite.close();
   }
 }
 
+/** A statement that adds a memory or a cue: the only writes that give the embedder something to do. */
+const WRITES_MEMORY = /\binsert\s+into\s+memory_(?:record|cue)\b/i;
+
 export async function openDb(opts: { dataDir?: string; inMemory?: boolean }): Promise<Db> {
   let db: Db;
   if (opts.inMemory) {
-    db = new EmbeddedDb(await PGlite.create());
+    db = new EmbeddedDb(await PGlite.create({ extensions: { vector } }));
   } else {
     const dir = join(opts.dataDir ?? "./data", "pg");
     mkdirSync(dir, { recursive: true });
-    db = new EmbeddedDb(await PGlite.create(dir));
+    db = new EmbeddedDb(await PGlite.create(dir, { extensions: { vector } }));
   }
   // A generic plan cannot fold away the "$n is null or ..." filters admitted() is built from, and ran its calls about
   // 15 times slower. So every statement keeps a custom plan, and the cache saves only parsing and analysis.

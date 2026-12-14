@@ -36,6 +36,8 @@ export async function erase(ctx: Pick<Ctx, "media">, q: Queryable, tenantId: str
       // The bytes go before the change is final. If it then fails, the trace says it held a file that is gone, which is true.
       for (const t of gone) if (t.held) await ctx.media.remove(tenantId, t.id);
     }
+    // The vector is a function of the memory's words, so it goes with them.
+    if (frontier.length) await q.query("delete from memory_embedding where tenant_id = $1 and memory_id = any($2::uuid[])", [tenantId, frontier]);
     if (frontier.length) await q.query("delete from memory_cue where tenant_id = $1 and memory_id = any($2::uuid[])", [tenantId, frontier]);
     if (frontier.length) await q.query("delete from memory_association where tenant_id = $1 and (from_id = any($2::uuid[]) or to_id = any($2::uuid[]))", [tenantId, frontier]);
     for (const r of frontier) {

@@ -123,9 +123,17 @@ The setting tells the app to run `mordant mcp <name>`. That small program speaks
 | `MORDANT_PORT` | `4673`, then one more for each memory | Port on `127.0.0.1`, for this run only. |
 | `MORDANT_IDLE_MINUTES` | `30` | Quiet minutes before it stops. `0` keeps it running. |
 | `MORDANT_BOOTSTRAP_SECRET` | unset | For an app that starts Mordant as its child. See [child process](child-process.md). |
+| `MORDANT_EMBEDDER` | `local` | How a memory's meaning becomes a vector. `local` runs `Xenova/bge-small-en-v1.5` on this machine and downloads its 34 MB once, with a notice on the daemon's log. `off` makes no vectors. |
+| `MORDANT_EMBEDDING_MODEL`, `MORDANT_EMBEDDING_REVISION` | the pinned model and commit | Another Hugging Face model that makes 384 numbers per text. Changing it re-embeds every memory. |
+| `MORDANT_MODELS_DIR` | `<data folder>/models` | Where the weights are kept. |
+| `MORDANT_EMBEDDING_CACHE_DIR` | unset | For evals. It keeps each vector by the hash of its text, and the cached vectors outlive `erase`. Leave it unset for real memories. |
 | `MORDANT_CONSOLIDATOR_MODEL` | unset | The Claude model that pulls ideas out of an episode right away. The key is read from `ANTHROPIC_API_KEY`. Unset, a connected agent consolidates. |
 
 An app can also start Mordant as its own child process, with no account step. See [run Mordant as a child process](child-process.md).
+
+### If embeddings are off
+
+The embedding runtime, `@huggingface/transformers` and its `onnxruntime`, is an optional dependency. If npm could not install it (an unsupported platform, or an install with `--omit=optional`), Mordant works as before and logs once, "embeddings are off: the embedding runtime is not installed". To turn them on, run `npm install @huggingface/transformers@4.3.2` in the Mordant folder and restart. A failed model download is retried at most once a minute and is logged once.
 
 ## Limits
 

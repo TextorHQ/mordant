@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PGlite } from "@electric-sql/pglite";
+import { PGlite, parse, protocol } from "@electric-sql/pglite";
 
 /** The few database operations the app needs. Embedded PGlite implements them. */
 export interface Queryable {
@@ -15,6 +15,9 @@ export interface Db extends Queryable {
   exec(sql: string): Promise<void>;
   close(): Promise<void>;
 }
+
+/** Enough for every query the app writes; dynamic SQL past this evicts the least recently used. */
+const MAX_STATEMENTS = 256;
 
 class EmbeddedDb implements Db {
   /** PGlite runs one query at a time; a queue keeps transactions from interleaving. */
@@ -41,18 +44,92 @@ class EmbeddedDb implements Db {
          and pg_relation_size(oid) / current_setting('block_size')::int > relpages * 1.1 + 8`);
     for (const r of rows) await this.lite.exec(`analyze ${r.name}`);
   }
-  query<T>(sql: string, params: unknown[] = []) {
-    return this.serial(async () => (await this.lite.query<T>(sql, params)).rows);
+  /**
+   * Named prepared statements by SQL text, least recently used first. PGlite's own query() parses, analyzes and
+   * describes every call from scratch; a named statement does that once, and only the plan is made per call.
+   */
+  private statements = new Map<string, { name: string; types: number[] }>();
+  private named = 0;
+  /**
+   * Runs a query with parameters through a named statement. Postgres re-analyzes it itself when a table it reads
+   * changes; when a change alters what the statement returns, Postgres refuses it (0A000), so it is dropped and,
+   * outside a transaction that the refusal has aborted, prepared again once.
+   */
+  private async prepared<T>(sql: string, params: unknown[], inTx: boolean): Promise<T[]> {
+    try {
+      return await this.preparedOnce<T>(sql, params, inTx);
+    } catch (e) {
+      if ((e as { code?: string }).code !== "0A000" || !this.statements.has(sql)) throw e;
+      await this.forget(sql);
+      if (inTx) throw e;
+      return this.preparedOnce<T>(sql, params, inTx);
+    }
   }
+  private async forget(sql: string) {
+    const s = this.statements.get(sql);
+    if (!s) return;
+    this.statements.delete(sql);
+    const { serialize } = protocol;
+    await this.lite.runExclusive(async () => {
+      await this.lite.execProtocolStream(serialize.close({ type: "S", name: s.name }), { syncToFs: false });
+      await this.lite.execProtocolStream(serialize.sync(), { syncToFs: false });
+    });
+  }
+  private async preparedOnce<T>(sql: string, params: unknown[], inTx: boolean): Promise<T[]> {
+    if (this.lite.closed) throw new Error("PGlite is closed");
+    const { serialize } = protocol;
+    const send = (m: Uint8Array) => this.lite.execProtocolStream(m, { syncToFs: false });
+    const out = await this.lite.runExclusive(async () => {
+      const out = [];
+      try {
+        let s = this.statements.get(sql);
+        if (s) this.statements.delete(sql);
+        else {
+          const name = `s${++this.named}`;
+          await send(serialize.parse({ name, text: sql }));
+          const described = await send(serialize.describe({ type: "S", name }));
+          s = { name, types: parse.parseDescribeStatementResults(described) };
+          if (this.statements.size >= MAX_STATEMENTS) {
+            const [oldest, { name: gone }] = this.statements.entries().next().value!;
+            this.statements.delete(oldest);
+            await send(serialize.close({ type: "S", name: gone }));
+          }
+        }
+        this.statements.set(sql, s);
+        const values = params.map((v, i) => (v == null ? null : (this.lite.serializers[s.types[i]!] ?? String)(v)));
+        out.push(...(await send(serialize.bind({ statement: s.name, values }))));
+        out.push(...(await send(serialize.describe({ type: "P" }))));
+        out.push(...(await send(serialize.execute({}))));
+      } finally {
+        out.push(...(await send(serialize.sync())));
+      }
+      return out;
+    });
+    if (!inTx) await this.lite.syncToFs();
+    return parse.parseResults(out, this.lite.parsers)[0]!.rows as T[];
+  }
+  query<T>(sql: string, params: unknown[] = []) {
+    return this.serial(async () =>
+      params.length ? this.prepared<T>(sql, params, false) : (await this.lite.query<T>(sql)).rows,
+    );
+  }
+  /** A script may change the schema, so the statements prepared before it are dropped rather than trusted after it. */
   exec(sql: string) {
     return this.serial(async () => {
       await this.lite.exec(sql);
+      if (this.statements.size) {
+        this.statements.clear();
+        await this.lite.exec("deallocate all");
+      }
     });
   }
   tx<T>(fn: (q: Queryable) => Promise<T>) {
     return this.serial(() =>
       this.lite.transaction(async (t) =>
-        fn({ query: async <R>(sql: string, params: unknown[] = []) => (await t.query<R>(sql, params)).rows }),
+        fn({
+          query: async <R>(sql: string, params: unknown[] = []) =>
+            params.length ? this.prepared<R>(sql, params, true) : (await t.query<R>(sql)).rows,
+        }),
       ),
     );
   }
@@ -70,6 +147,9 @@ export async function openDb(opts: { dataDir?: string; inMemory?: boolean }): Pr
     mkdirSync(dir, { recursive: true });
     db = new EmbeddedDb(await PGlite.create(dir));
   }
+  // A generic plan cannot fold away the "$n is null or ..." filters admitted() is built from, and ran its calls about
+  // 15 times slower. So every statement keeps a custom plan, and the cache saves only parsing and analysis.
+  await db.exec("set plan_cache_mode = force_custom_plan");
   await migrate(db);
   return db;
 }

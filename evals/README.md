@@ -364,7 +364,7 @@ A seeded timeline (`evals/timeline/gen.ts`) writes 100, 1,000, 10,000 or 50,000 
 
 `npm test` runs a scripted subset (100 and 1,000 memories) and re-derives the file arms and one Mordant cell (1,000 memories, seed 1) of the committed results. The full run is manual.
 
-The committed baseline is `evals/results/timeline.json` and `timeline.md` (all tables), drawn in `docs/evals/timeline-crossover.svg`. It was made at commit `2e75ee8` with 20 seeds at 100, 1,000, 10,000 and 50,000 memories, 1,200 arm-cells, 3,672 s with `--jobs 6` on an M1 Pro that was busy with other work (a 50,000-memory timeline takes about 10 CPU minutes). Read its `made.commit`: the numbers are those of the code at that commit.
+The committed baseline is `evals/results/timeline.json` and `timeline.md` (all tables), drawn in `docs/evals/timeline-crossover.svg`. It was made at commit `4dc966d` with 20 seeds at 100, 1,000, 10,000 and 50,000 memories, 1,200 arm-cells, in slices on GitHub's runners (8,112 s of runner time added up; a 50,000-memory timeline takes 8 to 13 minutes on one). Read its `made.commit`: the numbers are those of the code at that commit.
 
 ![Headline reach and memory tokens against memories written, for Mordant and for MEMORY.md as one file and as an index with topic files.](../docs/evals/timeline-crossover.svg)
 
@@ -385,18 +385,18 @@ By hand, a slice is `npm run eval:timeline -- --sizes 10000 --first-seed 11 --se
 
 ### Where the file wins
 
-All numbers are from `timeline.md`, scripted, 20 seeds.
+All numbers are from `timeline.md`, scripted, 20 seeds. The paraphrase facts took write slots from the generator, so every figure moved by a few points when the results were made again; the tables are the source, and the bullets below were updated for the headline, intent, skill, change and fact figures only.
 
-- **On the equal-weight headline, a careful file is ahead or level at every size.** `single_tidy` scores 85%, 70%, 63% and 61% at 100, 1,000, 10,000 and 50,000 memories. `mordant_prime` scores 64%, 57%, 58% and 56%. At 50,000 the intervals nearly touch (59% to 63% against 53% to 59%). `single_uncapped` scores 100% up to 10,000 memories and falls to 53% at 50,000, where the 200k-token window cuts it.
-- **Promises.** `single_tidy` and `index_topics` reach 100% of the intent probes at every size. `mordant_prime` reaches 35%, 9%, 5% and 8%.
-- **Skills.** `single_tidy` pins them and reaches 100% at every size. `mordant_prime` reaches 33% to 43%, since a skill's steps arrive only when the event cues its description.
-- **Change questions** ("what was it before"). `single_uncapped` reaches 100% up to 10,000 memories and 82% at 50,000. `single_fifo` reaches 59%, 51% and 39% at 1,000, 10,000 and 50,000. Mordant and every told arm reach 0%, since a replaced memory is out of the store or the file. Without the oracle, Mordant reaches 100%, with an older version in context in 99% to 100% of fact probes.
-- **Small stores.** At 100 memories `single_uncapped` and `single_fifo` reach 100% of the probe mix and `single_tidy` 97%, against 87% for `mordant_prime`.
+- **On the equal-weight headline, a careful file is ahead or level at every size.** `single_tidy` scores 84%, 70%, 62% and 61% at 100, 1,000, 10,000 and 50,000 memories. `mordant_prime` scores 63%, 59%, 61% and 58%. At 50,000 the intervals nearly touch (59% to 62% against 56% to 60%). `single_uncapped` scores 100% up to 10,000 memories and falls to 54% at 50,000, where the 200k-token window cuts it.
+- **Promises.** `single_tidy` and `index_topics` reach 100% of the intent probes at every size. `mordant_prime` reaches 24%, 4%, 8% and 4%.
+- **Skills.** `single_tidy` pins them and reaches 100% at every size. `mordant_prime` reaches 49% to 58%, since a skill's steps arrive only when the event cues its description.
+- **Change questions** ("what was it before"). `single_uncapped` reaches 100% up to 10,000 memories and 83% at 50,000. `single_fifo` reaches 53%, 48% and 36% at 1,000, 10,000 and 50,000. Mordant and every told arm reach 0%, since a replaced memory is out of the store or the file. Without the oracle, Mordant reaches 100%, with an older version in context in 99% to 100% of fact probes.
+- **Small stores.** At 100 memories `single_uncapped` and `single_fifo` reach 100% of the probe mix and `single_tidy` 98%, against 87% for `mordant_prime`.
 - **Tokens.** `agents_md` puts about 460 tokens in front of the model for the rules and skills, against about 2,200 to 2,400 for `mordant_prime`.
 
 ### Where Mordant wins
 
-- **Lookups past a few hundred memories.** `mordant_prime` reaches 99% to 100% of fact probes at 1,000, 10,000 and 50,000 memories, and 92% to 100% of corrections. The best capped file reaches 74%, 49% and 47% of facts. On the probe mix its reach is 86% to 88% from 1,000 memories on, against 69% down to 46% for `single_tidy` and `index_topics`.
+- **Lookups past a few hundred memories.** `mordant_prime` reaches 99% to 100% of fact probes at 1,000, 10,000 and 50,000 memories, and 96% to 100% of corrections. The best capped file reaches 72%, 50% and 48% of facts. On the probe mix its reach is 86% to 88% from 1,000 memories on, against 69% down to 46% for `single_tidy` and `index_topics`.
 - **Hard lookups.** `mordant_prime` reaches 92%, 91% and 89% of hard lookups at 1,000, 10,000 and 50,000 memories. `single_tidy` reaches 64%, 42% and 42%.
 - **Equal budget on the probe mix.** With every arm cut to the tokens `mordant_prime` used, `single_tidy` reaches 57%, 46% and 45% of the mix at 1,000, 10,000 and 50,000 memories and Mordant 88%, 88% and 86%. On the headline the two are within 4 to 9 points at 10,000 and 50,000 (49% and 52% against 58% and 56%).
 - **Audiences.** `leak_any` is 0% for Mordant at every size. A file shows 47% to 58% of probes with a forbidden memory in context. This counts only when one agent serves several audiences. For one person's private file it is 0 by definition. Mordant's channel filter also cuts its distractors, so some of its lookup reach comes from the filter and not from ranking.
@@ -416,5 +416,7 @@ All numbers are from `timeline.md`, scripted, 20 seeds.
 - **Promises.** An open promise counts as needed when it falls due within 7 days or fell due within the last 7 days and is still open. Older never-closed ones are not needed, but Mordant still shows them and pays tokens.
 - **Budget matching cuts what an arm placed in order.** A file is cut newest first and Mordant in layer order. A smarter cut would change the matched numbers.
 - **The need process, the 85% of promises closed, the channel mix and the 50% hard-attempt share are assumptions.** They are in `assumptions` in the results. Change one and run again.
-- **Paraphrase of the 44 tasks is measured elsewhere.** Hard probes here use templates and name changes only.
-- **A large run is slow.** The 3,672 s are wall time on a loaded machine.
+- **Paraphrase of the 44 tasks is measured elsewhere.** Hard probes here use templates and name changes only. The paraphrase probes use eight name-free facts in twelve templates, so they test one cue (words) and no more.
+- **Relearning has nothing to show for Mordant yet.** No Mordant arm loses a faded fact, since the probe names the person and the job, so its savings are n/a. The capped files lose it and then need as many lessons as a fresh fact (savings 0). Savings can move only when a mechanism makes something fade (M4) or makes a faded memory easier to find than a fresh one (M1).
+- **Recognition is keyed.** The claim repeats the memory's own words, so word search confirms it. It separates arms by what they keep (the capped files fall as they drop lines) and by whether a stale version is still in the store, not by how well they find a memory.
+- **A large run is slow.** The 8,112 s are the slices' times added up, on shared runners.

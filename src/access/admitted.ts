@@ -100,7 +100,7 @@ async function ownerAdmitted(q: Queryable, { person }: OwnerReader, opts: OwnerS
   const change = (m: string) => `case when exists (select 1 from memory_record o where o.superseded_by = ${m}.id or o.id = ${m}.supersedes)
      then jsonb_build_object('because', ${m}.because, 'was', (
        select jsonb_build_object('id', o.id, 'content', o.content_text) from memory_record o join audience oa on oa.id = o.audience_id
-       where (o.superseded_by = ${m}.id or o.id = ${m}.supersedes) and o.content_text <> '' and ${sees("o", "oa")}
+       where (o.superseded_by = ${m}.id or o.id = ${m}.supersedes) and o.content_text <> '' and o.source_trust <> 't4_untrusted' and ${sees("o", "oa")}
        order by o.recorded_at desc limit 1)) end`;
   return q.query<OwnerAdmitted>(
     `with tsq as (${anyWord(3)})
@@ -175,7 +175,7 @@ async function channelAdmitted(q: Queryable, reader: ChannelReader, opts: Select
   const change = (m: string) => `case when exists (select 1 from memory_record o where o.superseded_by = ${m}.id or o.id = ${m}.supersedes)
      then jsonb_build_object('because', ${m}.because, 'was', (
        select jsonb_build_object('id', o.id, 'content', o.content_text) from memory_record o join audience oa on oa.id = o.audience_id
-       where (o.superseded_by = ${m}.id or o.id = ${m}.supersedes) and o.content_text <> '' and ${sees("o", "oa")}
+       where (o.superseded_by = ${m}.id or o.id = ${m}.supersedes) and o.content_text <> '' and o.source_trust <> 't4_untrusted' and ${sees("o", "oa")}
        order by o.recorded_at desc limit 1)) end`;
   return q.query<Admitted>(
     `with viewers as (select unnest($3::uuid[]) as pid),

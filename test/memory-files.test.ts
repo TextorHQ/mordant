@@ -176,9 +176,9 @@ describe("mordant project, end to end, between two Mordants", () => {
     expect((await mordant("ben", "project", "read")).out).toContain("1 new, 1 replaced older ones, 1 already read");
     const after = await prime("Who lifts the quillcider press?");
     expect(after.cued.text).toContain("hoist");
-    // The old version is no longer a memory of the layer. It is read only as what the new one replaced (M5).
+    // The old version is no longer a memory of the layer. The note says it replaced one, without the words, because an imported memory is untrusted (M5).
     expect(after.cued.items.map((i) => i.content).join("\n")).not.toContain("needs two people");
-    expect(after.cued.items.find((i) => i.content.includes("hoist"))!.change).toBe('was "The quillcider press needs two people to lift."');
+    expect(after.cued.items.find((i) => i.content.includes("hoist"))!.change).toBe("replaces an earlier memory");
   }, 120_000);
 
   it("fails the check on a broken file, and warns without failing on a contested memory", async () => {

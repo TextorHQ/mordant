@@ -9,9 +9,11 @@ import { ARMS, CAP, isLive, probesFor, type Arm } from "./timeline/arms.js";
 import { chart, CHART_FILE } from "./timeline/chart.js";
 import { distractorsOf, FLOOR } from "./timeline/difficulty.js";
 import { READ, runAgentsMd, runIndex, runNull, runSingle } from "./timeline/files.js";
-import { allowed, FAMILIES, SIZES, timeline } from "./timeline/gen.js";
+import { allowed, FAMILIES, PROBE_KINDS, SIZES, TIMELINE, timeline } from "./timeline/gen.js";
+import { contentTokens } from "./timeline/difficulty.js";
+import { POLICIES } from "./timeline/vocab.js";
 import { runMordant } from "./timeline/mordant.js";
-import { score } from "./timeline/metrics.js";
+import { faults, metricsOf, score } from "./timeline/metrics.js";
 import { merge } from "./timeline/merge.js";
 import { defaultOutputs, execute } from "./timeline/pipeline.js";
 import { markdown, RESULTS_FILE, TABLE_FILE, type Results } from "./timeline/results.js";
@@ -31,11 +33,12 @@ describe("the timeline", () => {
   it("writes exactly the size asked, supersedes some facts one to five times, and asks every family", () => {
     for (const size of [100, 1000, 10_000]) {
       const tl = timeline(1, size);
-      expect(tl.items).toHaveLength(size);
+      // `size` memories, then the lessons of the relearning probes.
+      expect(tl.items.length).toBeGreaterThanOrEqual(size);
       expect(tl.items.every((it, i) => it.index === i)).toBe(true);
-      expect(new Set(tl.items.map((x) => x.text)).size).toBe(size);
+      expect(new Set(tl.items.slice(0, size).map((x) => x.text)).size).toBe(size);
       const chain = new Map<number, number>();
-      for (const it of tl.items) if (it.supersedes !== undefined) chain.set(it.topic!, (chain.get(it.topic!) ?? 0) + 1);
+      for (const it of tl.items) if (it.supersedes !== undefined && it.topic !== undefined) chain.set(it.topic!, (chain.get(it.topic!) ?? 0) + 1);
       expect(chain.size).toBeGreaterThan(0);
       expect(Math.max(...chain.values())).toBeLessThanOrEqual(5);
       for (const p of tl.probes) {
@@ -64,6 +67,77 @@ describe("the timeline", () => {
     expect(tl.sessions).toBe(2 * tl.days);
     expect(tl.closures.length).toBeGreaterThan(0);
     expect(tl.closures.every((c) => tl.items[c.item]!.role === "intent" && c.at > c.item)).toBe(true);
+  });
+});
+
+describe("the paraphrase, recognition and relearning probes", () => {
+  const tl = timeline(1, 1000);
+  const of = (kind: string) => tl.probes.filter((p) => p.family === kind);
+
+  it("are asked in every timeline and are the same for the same seed", () => {
+    for (const kind of PROBE_KINDS) expect(of(kind).length).toBeGreaterThan(0);
+    expect(timeline(1, 1000)).toEqual(tl);
+  });
+
+  it("word every standing fact and its question with no content word in common, whichever wording and value a seed draws", () => {
+    for (const spec of POLICIES) {
+      for (const said of spec.said) for (const value of spec.values) {
+        const memory = new Set(contentTokens(said.replace("{v}", value.value)));
+        for (const asked of spec.asked) expect(contentTokens(asked).filter((w) => memory.has(w)), `${spec.id}: ${asked}`).toEqual([]);
+        expect(said.replace("{v}", value.value).toLowerCase()).toContain(value.key);
+      }
+    }
+    for (const p of of("paraphrase")) expect(faults(tl, p).faults).toEqual([]);
+  });
+
+  it("state a claim that its memories say, and a false one that no needed memory supports", () => {
+    const claims = of("recognition");
+    expect(claims.some((p) => p.claim!.truth)).toBe(true);
+    expect(claims.some((p) => !p.claim!.truth && p.claim!.support.length)).toBe(true);
+    for (const p of claims) expect(faults(tl, p).faults).toEqual([]);
+  });
+
+  it("teach faded facts and fresh ones again, probe after each lesson, and write the lessons after the last checkpoint", () => {
+    const probes = of("relearning");
+    expect(new Set(probes.map((p) => p.relearn!.group))).toEqual(new Set(["faded", "fresh"]));
+    expect(Math.max(...probes.map((p) => p.relearn!.k))).toBe(TIMELINE.relearn_rounds);
+    expect(probes.filter((p) => p.relearn!.k === 0).every((p) => p.relearn!.group === "faded" && p.at === 1000)).toBe(true);
+    expect(tl.items.length).toBeGreaterThan(1000);
+    for (const p of probes) expect(faults(tl, p).faults).toEqual([]);
+  });
+
+  it("score the null arm at zero, and an arm that confirms everything no better than one that confirms nothing", async () => {
+    const zero = score("null", tl, runNull(tl));
+    for (const kind of PROBE_KINDS) expect(zero.tallies[kind].reached).toBe(0);
+    expect(zero.tallies.recognition.hits + zero.tallies.recognition.fas).toBe(0);
+    const everything = await runSingle("single_uncapped", tl);
+    const yes = score("single_uncapped", tl, everything).tallies.recognition;
+    expect(yes.hits).toBe(yes.hit_n);
+    // It holds the old version of a changed fact too, so it confirms the stale claim.
+    expect(yes.fas).toBeGreaterThan(0);
+    const t = metricsOf(yes, "recognition");
+    expect(t.recognition).toBeLessThan(1);
+    expect(metricsOf(zero.tallies.recognition, "recognition").recognition).toBe(0);
+  });
+
+  it("count what a faded fact saves: nothing for an arm that never lost it, and nothing when a lost one needs as many lessons as a fresh one", async () => {
+    const fifo = score("single_fifo", tl, await runSingle("single_fifo", tl)).tallies.relearning;
+    expect(fifo.faded_n).toBeGreaterThan(0);
+    expect(fifo.lost_n).toBeGreaterThan(0);
+    const m = metricsOf(fifo, "relearning");
+    expect(m.lost).toBeGreaterThan(0);
+    expect(m.savings).toBe(0);
+    const whole = score("single_uncapped", tl, await runSingle("single_uncapped", tl)).tallies.relearning;
+    expect(whole.lost_n).toBe(0);
+    expect(metricsOf(whole, "relearning").savings).toBeNull();
+  }, 60_000);
+
+  it("keep the probes out of the totals of every other family", async () => {
+    const run = runNull(tl);
+    const s = score("null", tl, run);
+    const olds = tl.probes.filter((p) => !(PROBE_KINDS as readonly string[]).includes(p.family)).length;
+    expect(s.tallies.all.n).toBe(olds);
+    expect(s.expected).toBe(tl.probes.length);
   });
 });
 
@@ -235,6 +309,17 @@ describe("the gate", () => {
       for (const q of tl.probes) run.contexts.get(q.id)!.cued_empty = false;
     });
     expect(check(talks.checks, "null arm scores zero").ok).toBe(false);
+  }, 120_000);
+
+  it("turns red when the null arm confirms a claim or reaches a paraphrase, and when a paraphrase shares a word with its memory", async () => {
+    const hit = await execute(plan(100, [1], ["null"]), null, quiet, (_arm, tl, run) => {
+      for (const q of tl.probes) if (q.claim) run.contexts.get(q.id)!.ids = new Set(q.claim.support);
+    });
+    expect(check(hit.checks, "null arm scores zero").ok).toBe(false);
+    const para = await execute(plan(100, [1], ["null"]), null, quiet, (_arm, tl) => {
+      for (const q of tl.probes) if (q.family === "paraphrase") q.event.text = tl.items[q.needed[0]!]!.text;
+    });
+    expect(check(para.checks, "probes are answerable").ok).toBe(false);
   }, 120_000);
 
   it("turns red when a capped file is given the answer", async () => {

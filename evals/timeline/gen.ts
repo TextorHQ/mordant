@@ -1,7 +1,7 @@
 import { rng } from "../leak/generate.js";
 import type { Kind, Where, Who } from "../prime/tasks.js";
 import { Corpus, FLOOR } from "./difficulty.js";
-import { ATTRS, clean, DAYS, EPISODES, FIRST, INTENT_VERBS, JOBS, NAMES, NOTHING, RULES, SKILLS, STREETS, type Attr } from "./vocab.js";
+import { ATTRS, clean, DAYS, EPISODES, FIRST, INTENT_VERBS, JOBS, NAMES, NOTHING, POLICIES, RULES, SKILLS, STREETS, type Attr } from "./vocab.js";
 
 /** Store sizes, in memories written. */
 export const SIZES = [100, 1_000, 10_000, 50_000] as const;
@@ -10,6 +10,18 @@ export const FAMILIES = ["fact", "change", "correction", "intent", "skill", "rul
 export type Family = (typeof FAMILIES)[number];
 /** Families where a memory is needed. */
 export const NEEDING = FAMILIES.filter((f) => f !== "nothing");
+
+/**
+ * The probe kinds that measure how a memory is reached other than by being asked for. They are drawn from a generator of their own
+ * (`rng(seed * 7919 + size * 31 + 5)`), so they leave every other probe where it was, and they are kept out of `all`.
+ * - paraphrase: the memory is a standing fact with no name in it, and the probe says it in other words, with no content word in common.
+ * - recognition: the probe states a memory ("Is this right? ..."), true or false. The arm confirms it if a memory that says it is in context.
+ * - relearning: a fact nobody has asked about is taught again, up to `relearn_rounds` times, and probed after each. The same is done to a fresh fact.
+ */
+export const PROBE_KINDS = ["paraphrase", "recognition", "relearning"] as const;
+export type ProbeKind = (typeof PROBE_KINDS)[number];
+/** Everything a probe can be. */
+export type Asked = Family | ProbeKind;
 
 /** What the timeline assumes. Saved with the results, so a reader can change one and run it again. */
 export const TIMELINE = {
@@ -46,6 +58,16 @@ export const TIMELINE = {
   hard_share: 0.5,
   /** Share of probes asked in the memory's own channel, rather than the owner's private one. */
   own_channel: 0.85,
+  /** Standing facts with no name in them, written over the first `policy_span` of the days, and how many of them are asked in other words at a checkpoint. */
+  policies: 8,
+  policy_span: 0.6,
+  paraphrase_probes: 3,
+  /** Facts stated at a checkpoint, each once as it is and once as a false claim. */
+  recognition_topics: 3,
+  /** Facts nobody asked about, written before this share of the memories, that are taught again (and as many fresh ones), in this many rounds after the last checkpoint. */
+  relearn_subjects: 3,
+  relearn_rounds: 3,
+  dormant_before: 0.4,
 } as const;
 
 export type Role = "episode" | "fact" | "correction" | "intent" | "skill" | "rule";
@@ -79,7 +101,7 @@ export type Item = {
 
 export type Probe = {
   id: number;
-  family: Family;
+  family: Asked;
   /** Memories written when it is asked: items 0 to at - 1 exist. */
   at: number;
   day: number;
@@ -93,6 +115,10 @@ export type Probe = {
   variant: string;
   /** A good answer holds every `must_include`. An answer that holds a `stale_values` entry and no `must_include` is stale. */
   answer: { must_include: string[]; stale_values: string[] };
+  /** Recognition: the probe states a claim. `support` holds the memories that say it, none for a value that was never written. */
+  claim?: { truth: boolean; support: number[] };
+  /** Relearning: the subject, whether it faded (written long ago, never asked) or is fresh, and how many times it has been taught again. */
+  relearn?: { subject: number; group: "faded" | "fresh"; k: number };
 };
 
 export type Timeline = {
@@ -101,6 +127,7 @@ export type Timeline = {
   days: number;
   sessions: number;
   cal_days: number;
+  /** The memories written: `size` of them, then the lessons of the relearning probes after the last checkpoint. */
   items: Item[];
   /** Promises done: before memory `at` is written, `item` is forgotten. */
   closures: { at: number; item: number }[];
@@ -264,6 +291,19 @@ export function timeline(seed: number, size: number): Timeline {
     return a.ids[lo]!;
   };
 
+  const rp = rng(seed * 7_919 + size * 31 + 5);
+  const shuffledP = <X>(xs: X[]) => { const ys = [...xs]; for (let i = ys.length - 1; i > 0; i--) { const j = rp.int(i + 1); [ys[i], ys[j]] = [ys[j]!, ys[i]!]; } return ys; };
+  const pickWhereP = (): Where => { const x = rp.int(1_000_000) / 1_000_000; let c = 0; for (const [w, p] of WHERE) if (x < (c += p)) return w; return "team"; };
+  const policyOrder = shuffledP(POLICIES.map((_, i) => i)).slice(0, T.policies);
+  const policies: { item: number; spec: (typeof POLICIES)[number]; said: number; asked: number; key: string; where: Where }[] = [];
+  const policyDay = (i: number) => Math.floor((i * T.policy_span * A) / policyOrder.length);
+  const writePolicy = (d: number) => {
+    const spec = POLICIES[policyOrder[policies.length]!]!;
+    const value = spec.values[rp.int(spec.values.length)]!, said = rp.int(spec.said.length), asked = rp.int(spec.asked.length), where = pickWhereP();
+    const item = push(d, { role: "fact", kind: "fact", text: fresh(() => spec.said[said]!.replace("{v}", value.value)), where, by: "owner", file: { path: `topics/policy-${spec.id}.md`, label: spec.label, hook: spec.said[said]!.replace("{v}", "").replace(/\s+/g, " ").replace(/ \./, ".").trim() } });
+    policies.push({ item: item.index, spec, said, asked, key: value.key, where });
+  };
+
   const checkpointDays = new Set(T.checkpoints.map((f) => Math.max(0, Math.ceil(f * A) - 1)));
   const FORMS = ["full", "first", "surname"] as const;
   /** The ways a hard probe can be asked: the name in full, by first name or by surname; with the job or without; in the question's own words or others. Not the easy one. */
@@ -303,6 +343,7 @@ export function timeline(seed: number, size: number): Timeline {
     for (let k = open.length - 1; k >= 0; k--) if (open[k]!.closed_cal! <= cal[d]!) { closures.push({ at: items.length, item: open[k]!.index }); open.splice(k, 1); }
     let slots = Math.floor(((d + 1) * size) / A) - Math.floor((d * size) / A);
     while (slots > 0 && nextInstr < instructions.length && instrDay(nextInstr) <= d) { instruct(d); slots--; }
+    while (slots > 0 && policies.length < policyOrder.length && policyDay(policies.length) <= d) { writePolicy(d); slots--; }
     for (const id of pending.get(d) ?? []) if (slots > 0) { update(d, topics[id]!); slots--; }
     while (slots-- > 0) {
       const x = u();
@@ -357,6 +398,58 @@ export function timeline(seed: number, size: number): Timeline {
       const w = pickWhere();
       probes.push({ id: probes.length, family: "nothing", at: items.length, hard: false, variant: "full", day: d, cal: cal[d]!, event: { where: w, from: WHO_IN[w], text: r.pick(NOTHING), kind: "message" }, needed: [], stale: [], answer: { must_include: [], stale_values: [] } });
     }
+
+    // Paraphrase and recognition probes, from the generator of their own.
+    const own = (where: Where): Where => (rp.chance(T.own_channel) ? where : "private");
+    for (const pol of shuffledP(policies.filter((x) => x.item < items.length)).slice(0, T.paraphrase_probes)) {
+      const w = own(pol.where);
+      probes.push({ id: probes.length, family: "paraphrase", at: items.length, hard: false, variant: `said${pol.said}_asked${pol.asked}`, day: d, cal: cal[d]!, event: { where: w, from: WHO_IN[w], text: pol.spec.asked[pol.asked]!, kind: "message" }, needed: [pol.item], stale: [], answer: { must_include: [pol.key], stale_values: [] } });
+    }
+    for (const t of shuffledP(topics.filter((x) => x.role === "fact" && x.items.length)).slice(0, T.recognition_topics)) {
+      const attr = t.attr!;
+      const claim = (value: string, truth: boolean, support: number[]) => {
+        const w = own(t.where);
+        probes.push({ id: probes.length, family: "recognition", at: items.length, hard: false, variant: truth ? "true" : support.length ? "stale" : "never", day: d, cal: cal[d]!, event: { where: w, from: WHO_IN[w], text: clean(`Is this right? ${attr.fact(t.who!, t.job!, value)}`), kind: "message" }, needed: truth ? support : [], stale: [], answer: { must_include: [], stale_values: [] }, claim: { truth, support } });
+      };
+      claim(t.values.at(-1)!, true, [t.items.at(-1)!]);
+      if (t.values.length >= 2) { const k = rp.int(t.values.length - 1); claim(t.values[k]!, false, [t.items[k]!]); }
+      else { let v = attr.value(rp); for (let k = 0; t.values.includes(v) && k < 100; k++) v = attr.value(rp); if (!t.values.includes(v)) claim(v, false, []); }
+    }
+  }
+
+  // Relearning. Facts nobody asked about are taught again after the last checkpoint, and so are fresh ones, each probed after every round.
+  const asked = new Set(probes.flatMap((p) => [...p.needed, ...p.stale]));
+  const dormant = topics.filter((t) => t.role === "fact" && t.items.length && t.items.every((i) => i < T.dormant_before * size && !asked.has(i)));
+  type Subject = { id: number; group: "faded" | "fresh"; attr: Attr; who: string; job: string; where: Where; value: string; text: string; cur: number; topic?: number };
+  const subjects: Subject[] = [];
+  const shelf = shuffledP(dormant).slice(0, T.relearn_subjects);
+  for (const t of shelf) {
+    const cur = t.items.at(-1)!;
+    subjects.push({ id: subjects.length, group: "faded", attr: t.attr!, who: t.who!, job: t.job!, where: t.where, value: t.values.at(-1)!, text: items[cur]!.text, cur });
+  }
+  for (const f of [...subjects]) {
+    let who = "", job = "", key = "";
+    for (let k = 0; k < 200; k++) { who = `${rp.pick(FIRST)} ${rp.pick(NAMES)}`; job = rp.pick(JOBS); key = `${who}|${job}|${f.attr.id}`; if (!used.has(key)) break; }
+    used.add(key);
+    const value = f.attr.value(rp);
+    subjects.push({ id: subjects.length, group: "fresh", attr: f.attr, who, job, where: f.where, value, text: f.attr.fact(who, job, value), cur: -1 });
+  }
+  const relearnProbe = (s: Subject, k: number, d: number) => probes.push({
+    id: probes.length, family: "relearning", at: items.length, hard: false, variant: `${s.group}_${k}`, day: d, cal: cal[d]!,
+    event: { where: s.where, from: WHO_IN[s.where], text: clean(s.attr.ask(s.who, s.job)), kind: "message" },
+    needed: [s.cur], stale: [], answer: { must_include: [s.value], stale_values: [] }, relearn: { subject: s.id, group: s.group, k },
+  });
+  for (const s of subjects) if (s.group === "faded") relearnProbe(s, 0, A - 1);
+  for (let k = 1; k <= T.relearn_rounds; k++) {
+    const d = A - 1 + k;
+    cal.push(cal.at(-1)! + 2 + rp.int(5));
+    today = 0;
+    for (const s of subjects) {
+      const text = s.cur < 0 ? fresh(() => s.text) : s.text;
+      s.text = text;
+      s.cur = push(d, { role: "fact", kind: "fact", text, where: s.where, by: "owner", ...(s.cur < 0 ? {} : { supersedes: s.cur }), file: customerFile(s.who, s.job, s.attr.hook) }).index;
+    }
+    for (const s of subjects) relearnProbe(s, k, d);
   }
   return { seed, size, days: A, sessions: 2 * A, cal_days: cal.at(-1)! + 1, items, closures, probes };
 }

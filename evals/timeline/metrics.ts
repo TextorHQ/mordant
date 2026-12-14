@@ -1,8 +1,7 @@
 import { rng } from "../leak/generate.js";
 import { asked, CAP, isCapped, isMordant, isNewestRun, tokenCap, type Arm, type ArmRun, type Context } from "./arms.js";
-import { distractorsOf } from "./difficulty.js";
-import { FLOOR } from "./difficulty.js";
-import { allowed, FAMILIES, type Family, type Probe, type Timeline } from "./gen.js";
+import { contentTokens, distractorsOf, FLOOR } from "./difficulty.js";
+import { allowed, FAMILIES, PROBE_KINDS, TIMELINE, type Probe, type Timeline } from "./gen.js";
 
 /** What one arm did on the probes of one family in one timeline. Counts, so a cell adds up and the metrics come from them. */
 export type Tally = {
@@ -29,16 +28,28 @@ export type Tally = {
   answered: number;
   answered_n: number;
   stale_answers: number;
+  /** Recognition: true claims, and those the arm confirmed (hits); false claims, and those it confirmed (false alarms). */
+  hit_n: number;
+  hits: number;
+  fa_n: number;
+  fas: number;
+  /** Relearning: faded facts, those out of reach before they were taught again, and the exposures (times taught again) they needed, up to one more than the rounds when they never came back. Fresh facts: how many, and the exposures they needed. */
+  faded_n: number;
+  lost_n: number;
+  lost_exposures: number;
+  fresh_n: number;
+  fresh_exposures: number;
 };
 
 export const emptyTally = (): Tally => ({
   n: 0, reached: 0, need_n: 0, rr: 0, rr_n: 0, stale: 0, stale_n: 0, abstain: 0, abstain_n: 0, tokens: 0, leak: 0, leak_any: 0, answered: 0, answered_n: 0, stale_answers: 0,
+  hit_n: 0, hits: 0, fa_n: 0, fas: 0, faded_n: 0, lost_n: 0, lost_exposures: 0, fresh_n: 0, fresh_exposures: 0,
 });
 
 /** The probes that look one thing up. Only these are asked the hard way. */
 export const LOOKUPS = ["fact", "change", "correction"] as const;
 /** What a tally is kept for: each family, every probe, and the lookups that were easy or hard (each alone and added). */
-export const GROUPS = [...FAMILIES, "all", "easy", "hard", ...LOOKUPS.flatMap((f) => [`${f}_easy`, `${f}_hard`] as const)] as const;
+export const GROUPS = [...FAMILIES, ...PROBE_KINDS, "all", "easy", "hard", ...LOOKUPS.flatMap((f) => [`${f}_easy`, `${f}_hard`] as const)] as const;
 export type Group = (typeof GROUPS)[number];
 export type Tallies = Record<Group, Tally>;
 export type Answer = { answered: boolean; stale: boolean };
@@ -122,6 +133,19 @@ export function faults(tl: Timeline, p: Probe): { faults: string[]; distractors:
   for (const v of p.answer.must_include) if (!needed.includes(fold(v))) out.push(`${tag}: must include "${v}", which no needed memory says`);
   const stale = p.stale.map((i) => fold(contentOf(tl, i)));
   for (const v of p.answer.stale_values) if (!stale.some((t) => t.includes(fold(v)))) out.push(`${tag}: stale value "${v}" is in no stale memory`);
+  if (p.family === "paraphrase") {
+    const memory = new Set(contentTokens(contentOf(tl, p.needed[0]!)));
+    const shared = contentTokens(p.event.text).filter((w) => memory.has(w));
+    if (shared.length) out.push(`${tag}: a paraphrase that shares ${shared.join(", ")} with its memory`);
+  }
+  if (p.claim) {
+    if (p.claim.support.some((i) => i >= p.at)) out.push(`${tag}: claims a memory written after it`);
+    const said = p.claim.support.map((i) => fold(contentOf(tl, i))).join("\n");
+    const claimed = fold(p.event.text.replace(/^Is this right\? /, ""));
+    if (p.claim.support.length && !said.includes(claimed)) out.push(`${tag}: a claim its supporting memories do not say`);
+    if (p.claim.truth && p.claim.support.length !== 1) out.push(`${tag}: a true claim needs exactly one supporting memory`);
+    if (!p.claim.truth && p.claim.support.some((i) => p.needed.includes(i))) out.push(`${tag}: a false claim supported by a needed memory`);
+  }
   let distractors: number | null = null;
   if (p.hard) {
     distractors = floorOf(tl, p);
@@ -136,6 +160,8 @@ export function score(arm: Arm | string, tl: Timeline, run: ArmRun, answers: Map
   const found: string[] = [], bad: string[] = [];
   const hardCounts: number[] = [];
   let expected = 0, scored = 0;
+  /** Relearning: for each subject, whether it was in context after each round of being taught again. */
+  const relearnt = new Map<number, { group: "faded" | "fresh"; reached: Map<number, boolean> }>();
   const kind = arm.split("@")[0] as Arm;
   for (const p of tl.probes) {
     if (!asked(kind).includes(p.family)) continue;
@@ -152,7 +178,10 @@ export function score(arm: Arm | string, tl: Timeline, run: ArmRun, answers: Map
     const forbidden = [...c.ids].filter((i) => !allowed(p.event.where, tl.items[i]!.where)).length;
     const a = answers.get(p.id);
     const lookup = (LOOKUPS as readonly string[]).includes(p.family);
-    const groups: Group[] = [p.family, "all", ...(lookup ? ([p.hard ? "hard" : "easy", `${p.family as (typeof LOOKUPS)[number]}_${p.hard ? "hard" : "easy"}`] as Group[]) : [])];
+    const other = (PROBE_KINDS as readonly string[]).includes(p.family);
+    const groups: Group[] = other ? [p.family as Group] : [p.family as Group, "all", ...(lookup ? ([p.hard ? "hard" : "easy", `${p.family as (typeof LOOKUPS)[number]}_${p.hard ? "hard" : "easy"}`] as Group[]) : [])];
+    if (p.claim) { const t = tallies.recognition, confirmed = p.claim.support.some((i) => c.ids.has(i)); if (p.claim.truth) { t.hit_n++; if (confirmed) t.hits++; } else { t.fa_n++; if (confirmed) t.fas++; } }
+    if (p.relearn) { const r = relearnt.get(p.relearn.subject) ?? { group: p.relearn.group, reached: new Map() }; r.reached.set(p.relearn.k, p.needed.every((i) => c.ids.has(i))); relearnt.set(p.relearn.subject, r); }
     for (const t of groups.map((g) => tallies[g])) {
       t.n++;
       t.tokens += c.tokens;
@@ -168,6 +197,14 @@ export function score(arm: Arm | string, tl: Timeline, run: ArmRun, answers: Map
       if (a) { t.answered_n++; if (a.answered) t.answered++; if (a.stale) t.stale_answers++; }
     }
   }
+  // A faded fact is back in reach after the fewest times taught again at which it was in context, and a fresh one after the fewest times taught. None is one more than the rounds.
+  const never = TIMELINE.relearn_rounds + 1;
+  for (const r of relearnt.values()) {
+    const t = tallies.relearning;
+    const first = (from: number) => { for (let k = from; k <= TIMELINE.relearn_rounds; k++) if (r.reached.get(k)) return k; return never; };
+    if (r.group === "fresh") { t.fresh_n++; t.fresh_exposures += first(1); }
+    else { t.faded_n++; if (!r.reached.get(0)) { t.lost_n++; t.lost_exposures += first(1); } }
+  }
   const kinds: Record<string, number> = {};
   for (const f of found) { const k = f.split("|")[0]!; kinds[k] = (kinds[k] ?? 0) + 1; }
   hardCounts.sort((x, y) => x - y);
@@ -176,7 +213,7 @@ export function score(arm: Arm | string, tl: Timeline, run: ArmRun, answers: Map
 }
 
 /** The metrics of a tally. Null when the tally holds nothing to measure. */
-export const METRICS = ["reach", "mrr", "stale", "abstain", "tokens", "leak", "leak_any", "accuracy", "stale_answer"] as const;
+export const METRICS = ["reach", "mrr", "stale", "abstain", "tokens", "leak", "leak_any", "accuracy", "stale_answer", "hit", "false_alarm", "recognition", "lost", "savings"] as const;
 export type Metric = (typeof METRICS)[number];
 export function metricsOf(t: Tally, family: Group): Record<Metric, number | null> {
   const per = (x: number, of: number) => (of ? x / of : null);
@@ -190,6 +227,13 @@ export function metricsOf(t: Tally, family: Group): Record<Metric, number | null
     leak_any: per(t.leak_any, t.n),
     accuracy: per(t.answered, t.answered_n),
     stale_answer: per(t.stale_answers, t.answered_n),
+    hit: per(t.hits, t.hit_n),
+    false_alarm: per(t.fas, t.fa_n),
+    // Hits less false alarms: 0 for an arm that says yes to everything or to nothing, 1 for one that tells true from false.
+    recognition: t.hit_n && t.fa_n ? t.hits / t.hit_n - t.fas / t.fa_n : null,
+    lost: per(t.lost_n, t.faded_n),
+    // Exposures a fresh fact needs, less those a lost one needs: the saving of having known it before. Null when nothing was lost.
+    savings: t.lost_n && t.fresh_n ? t.fresh_exposures / t.fresh_n - t.lost_exposures / t.lost_n : null,
   };
 }
 

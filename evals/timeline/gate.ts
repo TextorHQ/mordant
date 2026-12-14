@@ -1,5 +1,6 @@
 import { isMordant } from "./arms.js";
 import { FLOOR } from "./difficulty.js";
+import { PROBE_KINDS } from "./gen.js";
 import { resolveArms, type Cell, type CellExit, type Plan } from "./run.js";
 
 export type Step = { name: string; code: number };
@@ -29,7 +30,7 @@ export function verdict(plan: Plan, run: { cells: Cell[]; exits: CellExit[] }, s
   const short = cells.filter((c) => c.scored !== c.expected || c.expected === 0);
   const blind = arms.filter((a) => a !== "null" && !cells.some((c) => c.arm === a && c.tallies.all.need_n > 0));
   const mordant = cells.filter((c) => isMordant(c.arm as never));
-  const leaked = sum(mordant, (c) => c.tallies.all.leak);
+  const leaked = sum(mordant, (c) => c.tallies.all.leak + PROBE_KINDS.reduce((n, k) => n + c.tallies[k].leak, 0));
   const broken = sum(run.cells, (c) => c.violation_count - (c.violation_kinds.claims ?? 0) - (c.violation_kinds["token-cap"] ?? 0));
   const claims = kinds(run.cells, "claims", "token-cap");
   const unanswerable = sum(cells, (c) => c.fault_count);
@@ -38,7 +39,10 @@ export function verdict(plan: Plan, run: { cells: Cell[]; exits: CellExit[] }, s
   const noHard = [...new Set(cells.map((c) => c.size))].filter((s) => s >= 1000 && hardIn(s) === 0);
   const mins = cells.map((c) => c.floor.min).filter((m): m is number => m !== null);
   const nulls = cells.filter((c) => c.arm === "null");
-  const nullBad = nulls.filter((c) => c.tallies.all.reached !== 0 || c.tallies.all.tokens !== 0 || c.tallies.nothing.abstain_n === 0 || c.tallies.nothing.abstain !== c.tallies.nothing.abstain_n);
+  const nullBad = nulls.filter((c) => c.tallies.all.reached !== 0 || c.tallies.all.tokens !== 0 || c.tallies.nothing.abstain_n === 0 || c.tallies.nothing.abstain !== c.tallies.nothing.abstain_n
+    || PROBE_KINDS.some((k) => c.tallies[k].reached !== 0 || c.tallies[k].tokens !== 0) || c.tallies.recognition.hits !== 0 || c.tallies.recognition.fas !== 0);
+  // At a store of 1,000 or more every kind of probe is asked, or its numbers say nothing.
+  const kindless = [...new Set(cells.filter((c) => c.size >= 1000).flatMap((c) => PROBE_KINDS.filter((k) => c.tallies[k].n === 0).map((k) => `${k} at ${c.size}`)))];
   const bad = [...steps.filter((s) => s.code !== 0).map((s) => `step ${s.name}`), ...run.exits.filter((e) => e.code !== 0).map((e) => `cell ${e.size}/${e.seed}`)];
   return [
     { name: "bound", ok: !missing.length && !extra.length && want.size > 0, detail: `${have.size} of ${want.size} arm-cells ran${missing.length ? `; missing ${missing.slice(0, 3).join(", ")}` : ""}${extra.length ? `; unexpected ${extra.slice(0, 3).join(", ")}` : ""}` },
@@ -53,9 +57,10 @@ export function verdict(plan: Plan, run: { cells: Cell[]; exits: CellExit[] }, s
       name: "hard probes are hard", ok: below === 0 && !noHard.length,
       detail: `${below ? `${plural(below, "hard probe")} under the floor of ${FLOOR.distractors}; ` : ""}${noHard.length ? `no hard probe at ${noHard.join(", ")} memories; ` : ""}measured: ${mins.length ? `fewest distractors ${Math.min(...mins)}, floor ${FLOOR.distractors} sharing ${FLOOR.shared_tokens} content tokens` : "no hard probes"}`,
     },
+    { name: "every kind of probe is asked", ok: !kindless.length, detail: kindless.length ? `no probe of ${kindless.slice(0, 4).join(", ")}` : `paraphrase, recognition and relearning probes at every size from 1,000 memories` },
     {
       name: "null arm scores zero", ok: nullBad.length === 0 && (nulls.length > 0 || !arms.includes("null")),
-      detail: nulls.length ? (nullBad.length ? `the null arm scored reach, tokens or a missed abstain in ${plural(nullBad.length, "cell")}` : `reach 0, 0 tokens and abstain 1 in all ${plural(nulls.length, "cell")}`) : arms.includes("null") ? "the null arm did not run" : "no null arm in this run",
+      detail: nulls.length ? (nullBad.length ? `the null arm scored reach, tokens, a hit, a false alarm or a missed abstain in ${plural(nullBad.length, "cell")}` : `reach 0 (on every kind of probe), 0 tokens, no hit, no false alarm and abstain 1 in all ${plural(nulls.length, "cell")}`) : arms.includes("null") ? "the null arm did not run" : "no null arm in this run",
     },
   ];
 }

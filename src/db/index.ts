@@ -50,8 +50,33 @@ class EmbeddedDb implements Db {
    */
   private statements = new Map<string, { name: string; types: number[] }>();
   private named = 0;
-  /** Runs a query with parameters through a named statement. Postgres re-analyzes it itself when a table it reads changes. */
+  /**
+   * Runs a query with parameters through a named statement. Postgres re-analyzes it itself when a table it reads
+   * changes; when a change alters what the statement returns, Postgres refuses it (0A000), so it is dropped and,
+   * outside a transaction that the refusal has aborted, prepared again once.
+   */
   private async prepared<T>(sql: string, params: unknown[], inTx: boolean): Promise<T[]> {
+    try {
+      return await this.preparedOnce<T>(sql, params, inTx);
+    } catch (e) {
+      if ((e as { code?: string }).code !== "0A000" || !this.statements.has(sql)) throw e;
+      await this.forget(sql);
+      if (inTx) throw e;
+      return this.preparedOnce<T>(sql, params, inTx);
+    }
+  }
+  private async forget(sql: string) {
+    const s = this.statements.get(sql);
+    if (!s) return;
+    this.statements.delete(sql);
+    const { serialize } = protocol;
+    await this.lite.runExclusive(async () => {
+      await this.lite.execProtocolStream(serialize.close({ type: "S", name: s.name }), { syncToFs: false });
+      await this.lite.execProtocolStream(serialize.sync(), { syncToFs: false });
+    });
+  }
+  private async preparedOnce<T>(sql: string, params: unknown[], inTx: boolean): Promise<T[]> {
+    if (this.lite.closed) throw new Error("PGlite is closed");
     const { serialize } = protocol;
     const send = (m: Uint8Array) => this.lite.execProtocolStream(m, { syncToFs: false });
     const out = await this.lite.runExclusive(async () => {

@@ -514,6 +514,19 @@ describe("a sharded run", () => {
     }
   }, 300_000);
 
+  it("writes the same files when each Mordant variant runs in a process of its own", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "timeline-parts-"));
+    try {
+      const out = (name: string) => defaultOutputs(join(dir, name));
+      const variants: Plan = { ...whole, arms: [...arms, "mordant", "mordant_prime_blind", "mordant_blind", "mordant_prime_nopin", "mordant_nopin"], sizes: [{ size: 100, seeds: [1] }] };
+      expect((await execute(variants, out("one"), quiet)).ok).toBe(true);
+      expect((await execute({ ...variants, jobs: 3 }, out("parts"), quiet)).ok).toBe(true);
+      for (const key of ["json", "table", "chart"] as const) expect(untimed(out("parts")[key]), key).toBe(untimed(out("one")[key]));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 300_000);
+
   it("is red when a shard is missing, and refuses shards that share a seed", async () => {
     const dir = mkdtempSync(join(tmpdir(), "timeline-shards-"));
     try {

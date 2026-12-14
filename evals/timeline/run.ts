@@ -98,6 +98,19 @@ export type CellOptions = {
   tamper?: (arm: Arm, tl: Timeline, run: ArmRun) => void;
 };
 
+/** Each Mordant variant plays the timeline into a store of its own, as its priming arm and its recall arm. */
+const SIMS: [Variant, Arm, Arm][] = [["base", "mordant_prime", "mordant"], ["blind", "mordant_prime_blind", "mordant_blind"], ["nopin", "mordant_prime_nopin", "mordant_nopin"]];
+
+/**
+ * A cell's arms, cut into parts that run in processes of their own and give the cells the whole would. The blind and
+ * nopin variants each build their own store and no other arm is held to their budget. The file arms stay with the base
+ * variant, because the budget-matched views cut each to `mordant_prime` or `single_tidy` (MATCH_REFS).
+ */
+export function partsOf(arms: Arm[]): Arm[][] {
+  const apart = SIMS.slice(1).map(([, prime, full]) => arms.filter((a) => a === prime || a === full));
+  return [arms.filter((a) => !apart.flat().includes(a)), ...apart].filter((p) => p.length);
+}
+
 /** Plays one timeline in every arm and scores each. Mordant runs in its own fresh database. */
 export async function runCell(size: number, seed: number, o: CellOptions): Promise<Cell[]> {
   const tl = timeline(seed, size);
@@ -109,8 +122,7 @@ export async function runCell(size: number, seed: number, o: CellOptions): Promi
     runs.push(await f());
     times.set(arm, performance.now() - t0);
   };
-  const sims: [Variant, Arm, Arm][] = [["base", "mordant_prime", "mordant"], ["blind", "mordant_prime_blind", "mordant_blind"], ["nopin", "mordant_prime_nopin", "mordant_nopin"]];
-  for (const [variant, prime, full] of sims) {
+  for (const [variant, prime, full] of SIMS) {
     if (!o.arms.includes(prime) && !o.arms.includes(full)) continue;
     const ctx = await createContext({ config: loadConfig({}), inMemory: true });
     try {
@@ -162,12 +174,18 @@ const argsOf = (plan: Plan) => [
 
 export type CellExit = { size: number; seed: number; code: number; seconds: number; error?: string };
 
-/** Runs every (size, seed) of the plan, `jobs` at a time, each in a process of its own when jobs > 1. The biggest go first. */
+/**
+ * Runs every (size, seed) of the plan, `jobs` processes at a time when jobs > 1, each process one part of a cell (see
+ * `partsOf`), so a cell's Mordant variants run side by side. The biggest go first. A cell's exit joins its parts': the
+ * first failure, and the longest part's seconds.
+ */
 export async function runCells(plan: Plan, log: (line: string) => void, tamper?: CellOptions["tamper"]): Promise<{ cells: Cell[]; exits: CellExit[] }> {
   const { run } = resolveArms(plan);
-  const todo = plan.sizes.flatMap((s) => s.seeds.map((seed) => ({ size: s.size, seed }))).sort((a, b) => b.size - a.size || a.seed - b.seed);
+  const parts = plan.jobs <= 1 ? [run] : partsOf(run);
+  const todo = plan.sizes.flatMap((s) => s.seeds.map((seed) => ({ size: s.size, seed }))).sort((a, b) => b.size - a.size || a.seed - b.seed)
+    .flatMap((t) => parts.map((arms) => ({ ...t, arms })));
   const cells: Cell[] = [];
-  const exits: CellExit[] = [];
+  const exits = new Map<string, CellExit & { left: number }>();
   const model = plan.model ? modelFor(plan.model) : undefined;
   let next = 0;
   const worker = async () => {
@@ -175,9 +193,9 @@ export async function runCells(plan: Plan, log: (line: string) => void, tamper?:
       const t0 = performance.now();
       let code = 0, error: string | undefined;
       try {
-        if (plan.jobs <= 1) cells.push(...(await runCell(t.size, t.seed, { arms: run, model, liveProbes: plan.liveProbes, curatedMax: plan.curatedMax, tamper })));
+        if (plan.jobs <= 1) cells.push(...(await runCell(t.size, t.seed, { arms: t.arms, model, liveProbes: plan.liveProbes, curatedMax: plan.curatedMax, tamper })));
         else {
-          const { stdout } = await execFileAsync(process.execPath, ["--import", "tsx", CLI, "--cell", `${t.size}:${t.seed}`, ...argsOf({ ...plan, arms: run })], { cwd: root, maxBuffer: 256 * 1024 * 1024 });
+          const { stdout } = await execFileAsync(process.execPath, ["--import", "tsx", CLI, "--cell", `${t.size}:${t.seed}`, ...argsOf({ ...plan, arms: t.arms })], { cwd: root, maxBuffer: 256 * 1024 * 1024 });
           const line = stdout.split("\n").reverse().find((l) => l.startsWith("CELLS "));
           if (!line) throw new Error("the cell printed no result");
           cells.push(...(JSON.parse(line.slice(6)) as Cell[]));
@@ -187,12 +205,16 @@ export async function runCells(plan: Plan, log: (line: string) => void, tamper?:
         error = e instanceof Error ? e.message.split("\n").slice(0, 3).join(" | ") : String(e);
       }
       const seconds = Math.round((performance.now() - t0) / 100) / 10;
-      exits.push({ size: t.size, seed: t.seed, code, seconds, ...(error ? { error } : {}) });
-      log(`cell ${t.size} memories, seed ${t.seed}: exit ${code} in ${seconds} s${error ? ` (${error})` : ""}`);
+      const key = `${t.size}:${t.seed}`;
+      const exit = exits.get(key) ?? { size: t.size, seed: t.seed, code: 0, seconds: 0, left: parts.length };
+      exits.set(key, exit);
+      exit.seconds = Math.max(exit.seconds, seconds);
+      if (code && !exit.code) Object.assign(exit, { code, ...(error ? { error } : {}) });
+      if (--exit.left === 0) log(`cell ${t.size} memories, seed ${t.seed}: exit ${exit.code} in ${exit.seconds} s${exit.error ? ` (${exit.error})` : ""}`);
     }
   };
   await Promise.all(Array.from({ length: Math.max(1, plan.jobs) }, worker));
-  return { cells, exits };
+  return { cells, exits: [...exits.values()].map(({ left: _, ...e }) => e) };
 }
 
 export const allArms = (): Arm[] => [...ARMS];

@@ -1,10 +1,11 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { dirname } from "node:path";
 import { flags } from "../scorecard.js";
 import { CHARTS_DIR, writeCharts } from "./charts.js";
-import { FULL, makeResults, RESULTS_FILE, type Options, type Results } from "./results.js";
+import { FULL, makePart, makeResults, RESULTS_FILE, type Options, type Part, type Results } from "./results.js";
 
-const USAGE = "usage: npm run eval:memory-file [-- --charts-only] [-- --sizes 10,100 --repeats 2 --leak-seeds 5]";
+const USAGE = "usage: npm run eval:memory-file [-- --charts-only] [-- --sizes 10,100 --repeats 2 --leak-seeds 5 --jobs N]\n  --jobs: processes side by side, one for the tasks, one for the growth, and the rest for runs of the leak seeds.";
 const f = flags();
 if (f.help) {
   console.error(USAGE);
@@ -25,7 +26,16 @@ if (f["charts-only"]) {
     process.exit(2);
   }
   const t0 = performance.now();
-  results = await makeResults(o, (msg) => console.error(`${msg} (${Math.round((performance.now() - t0) / 1000)} s)`));
+  const progress = (msg: string) => console.error(`${msg} (${Math.round((performance.now() - t0) / 1000)} s)`);
+  if (f.part) {
+    // One part, for a parent run: print it on one line.
+    const [section, first, last] = f.part.split(/[:-]/);
+    const part = (section === "leak" ? { section, first: Number(first), last: Number(last) } : { section }) as Part;
+    console.log(`PART ${JSON.stringify(await makePart(part, o, progress))}`);
+    process.exit(0);
+  }
+  const jobs = f.jobs ? Number(f.jobs) : Math.max(1, Math.min(4, availableParallelism() - 2));
+  results = await makeResults(o, progress, jobs);
   mkdirSync(dirname(RESULTS_FILE), { recursive: true });
   writeFileSync(RESULTS_FILE, JSON.stringify(results, null, 2) + "\n");
   console.log(`Saved to ${RESULTS_FILE}`);

@@ -1,7 +1,8 @@
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { cpus, platform, release } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { loadConfig } from "../../src/config.js";
 import { createContext, type Ctx } from "../../src/context.js";
 import { ARMS, type ArmName } from "../prime/arms.js";
@@ -11,7 +12,7 @@ import { scoreRuns } from "../prime/score.js";
 import { CATEGORIES, type Category } from "../prime/tasks.js";
 import { STORE } from "./background.js";
 import { LIMITS, measureGrowth, SIZES, type GrowthPoint } from "./growth.js";
-import { compareLeaks, type LeakComparison } from "./leak.js";
+import { compareLeaks, joinLeaks, type LeakComparison } from "./leak.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const RESULTS_FILE = join(here, "..", "results", "memory-file.json");
@@ -69,32 +70,62 @@ export async function taskSection(ctx: Ctx): Promise<Results["tasks"]> {
   };
 }
 
-/** Makes every number. Each part runs in its own fresh database, so no part sees another's memories. */
-export async function makeResults(o: Options = FULL, progress: (msg: string) => void = () => {}): Promise<Results> {
-  const fresh = () => createContext({ config: loadConfig(), inMemory: true });
+/** A part of the results that one process makes: the task eval, the growth (one store, grown size by size), or the leak replay of a run of seeds. */
+export type Part = { section: "tasks" } | { section: "growth" } | { section: "leak"; first: number; last: number };
+export type PartResult = Partial<Pick<Results, "tasks" | "growth" | "leak">>;
 
-  let ctx = await fresh();
-  const tasks = await taskSection(ctx);
-  await ctx.db.close();
-  progress("tasks: done");
+/** Makes one part, in its own fresh database, so no part sees another's memories. */
+export async function makePart(part: Part, o: Options, progress: (msg: string) => void = () => {}): Promise<PartResult> {
+  const ctx = await createContext({ config: loadConfig(), inMemory: true });
+  try {
+    if (part.section === "tasks") return { tasks: await taskSection(ctx) };
+    if (part.section === "growth") return { growth: await measureGrowth(ctx, { sizes: o.sizes, repeats: o.repeats, progress }) };
+    return { leak: await compareLeaks(Array.from({ length: part.last - part.first + 1 }, (_, i) => part.first + i), ctx) };
+  } finally {
+    await ctx.db.close();
+  }
+}
 
-  ctx = await fresh();
-  const growth = await measureGrowth(ctx, { sizes: o.sizes, repeats: o.repeats, progress });
-  await ctx.db.close();
+/** The parts `jobs` processes make: the tasks, the growth, and the leak seeds cut into `jobs - 2` runs. */
+export function partsOf(o: Options, jobs: number): Part[] {
+  const runs = Math.min(o.leakSeeds, Math.max(1, jobs - 2));
+  const leak = Array.from({ length: runs }, (_, i): Part => ({ section: "leak", first: Math.floor((i * o.leakSeeds) / runs) + 1, last: Math.floor(((i + 1) * o.leakSeeds) / runs) }));
+  return [{ section: "tasks" }, { section: "growth" }, ...leak];
+}
 
-  ctx = await fresh();
-  const leak = await compareLeaks(Array.from({ length: o.leakSeeds }, (_, i) => i + 1), ctx);
-  await ctx.db.close();
-  progress("leak: done");
+const execFileAsync = promisify(execFile);
+const CLI = join(here, "cli.ts");
+export const partFlag = (p: Part) => (p.section === "leak" ? `leak:${p.first}-${p.last}` : p.section);
 
+/**
+ * Makes every number. With jobs > 1 each part runs in a process of its own, side by side; the leak runs are joined in
+ * seed order, so the results are the ones one process makes.
+ */
+export async function makeResults(o: Options = FULL, progress: (msg: string) => void = () => {}, jobs = 1): Promise<Results> {
+  const made: PartResult[] = [];
+  if (jobs <= 1) {
+    for (const part of [{ section: "tasks" }, { section: "growth" }, { section: "leak", first: 1, last: o.leakSeeds }] as Part[]) {
+      made.push(await makePart(part, o, progress));
+      if (part.section !== "growth") progress(`${part.section}: done`);
+    }
+  } else {
+    made.push(...(await Promise.all(partsOf(o, jobs).map(async (part) => {
+      const args = ["--import", "tsx", CLI, "--part", partFlag(part), "--sizes", o.sizes.join(","), "--repeats", String(o.repeats), "--leak-seeds", String(o.leakSeeds)];
+      const { stdout } = await execFileAsync(process.execPath, args, { cwd: join(here, "..", ".."), maxBuffer: 64 * 1024 * 1024 });
+      const line = stdout.split("\n").reverse().find((l) => l.startsWith("PART "));
+      if (!line) throw new Error(`the ${partFlag(part)} part printed no result`);
+      progress(`${partFlag(part)}: done`);
+      return JSON.parse(line.slice(5)) as PartResult;
+    }))));
+  }
   return {
     suite: "memory-file",
     made: { command: COMMAND, commit: commit(), date: new Date().toISOString(), machine: machine(), options: o },
     baseline: BASELINE,
     store: STORE,
     limits: LIMITS,
-    tasks,
-    growth,
-    leak,
+    tasks: made.find((m) => m.tasks)!.tasks!,
+    growth: made.find((m) => m.growth)!.growth!,
+    leak: joinLeaks(made.flatMap((m) => (m.leak ? [m.leak] : []))),
   };
 }

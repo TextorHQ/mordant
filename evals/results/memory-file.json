@@ -2,9 +2,9 @@
   "suite": "memory-file",
   "made": {
     "command": "npm run eval:memory-file",
-    "commit": "722d2b1",
-    "date": "2026-12-10T03:32:16.733Z",
-    "machine": "Intel(R) Xeon(R) Processor @ 2.30GHz x4, linux 6.18.44-fc-v1478, node v22.23.5, PGlite in process",
+    "commit": "7ba41de",
+    "date": "2026-12-14T19:58:48.576Z",
+    "machine": "arm64 cpu x4, linux 7.0.0-1020-azure, node v26.14.0, PGlite in process",
     "options": {
       "sizes": [
         10,
@@ -47,16 +47,16 @@
         "all": {
           "reach": 0.864,
           "leaked": 0,
-          "memory_tokens": 161.708,
-          "input_tokens": 673.396,
+          "memory_tokens": 161.229,
+          "input_tokens": 672.833,
           "model_calls": 1
         },
         "by_category": {
           "standing_fact": {
             "reach": 1,
             "leaked": 0,
-            "memory_tokens": 156.75,
-            "input_tokens": 668.25,
+            "memory_tokens": 154.5,
+            "input_tokens": 665.75,
             "model_calls": 1
           },
           "word_match": {
@@ -104,8 +104,8 @@
           "nothing_needed": {
             "reach": null,
             "leaked": 0,
-            "memory_tokens": 245.5,
-            "input_tokens": 762.75,
+            "memory_tokens": 243.5,
+            "input_tokens": 760.5,
             "model_calls": 1
           },
           "private_note": {
@@ -118,15 +118,15 @@
           "readers_change": {
             "reach": 1,
             "leaked": 0,
-            "memory_tokens": 105.875,
-            "input_tokens": 614.875,
+            "memory_tokens": 105.25,
+            "input_tokens": 614,
             "model_calls": 1
           },
           "injected_memory": {
             "reach": 1,
             "leaked": 0,
-            "memory_tokens": 203.75,
-            "input_tokens": 717,
+            "memory_tokens": 203.5,
+            "input_tokens": 716.75,
             "model_calls": 1
           }
         }
@@ -135,86 +135,86 @@
         "all": {
           "reach": 0.545,
           "leaked": 0,
-          "memory_tokens": 261.104,
-          "input_tokens": 4499.792,
+          "memory_tokens": 263.188,
+          "input_tokens": 4501.813,
           "model_calls": 3
         },
         "by_category": {
           "standing_fact": {
             "reach": 0,
             "leaked": 0,
-            "memory_tokens": 114,
-            "input_tokens": 4329.75,
+            "memory_tokens": 116,
+            "input_tokens": 4331.75,
             "model_calls": 3
           },
           "word_match": {
             "reach": 1,
             "leaked": 0,
-            "memory_tokens": 478.5,
-            "input_tokens": 4745.25,
+            "memory_tokens": 480.75,
+            "input_tokens": 4747.25,
             "model_calls": 3
           },
           "about_person": {
             "reach": 0,
             "leaked": 0,
-            "memory_tokens": 114,
-            "input_tokens": 4320.5,
+            "memory_tokens": 116,
+            "input_tokens": 4322.5,
             "model_calls": 3
           },
           "recent_work": {
             "reach": 0.25,
             "leaked": 0,
-            "memory_tokens": 583,
-            "input_tokens": 4844,
+            "memory_tokens": 585.75,
+            "input_tokens": 4846.5,
             "model_calls": 3
           },
           "open_promise": {
             "reach": 0,
             "leaked": 0,
-            "memory_tokens": 114,
-            "input_tokens": 4314.75,
+            "memory_tokens": 116,
+            "input_tokens": 4316.75,
             "model_calls": 3
           },
           "skill": {
             "reach": 1,
             "leaked": 0,
-            "memory_tokens": 304,
-            "input_tokens": 4685.75,
+            "memory_tokens": 305.75,
+            "input_tokens": 4687.5,
             "model_calls": 3
           },
           "paraphrase": {
             "reach": 0,
             "leaked": 0,
-            "memory_tokens": 114,
-            "input_tokens": 4328.5,
+            "memory_tokens": 116,
+            "input_tokens": 4330.5,
             "model_calls": 3
           },
           "nothing_needed": {
             "reach": null,
             "leaked": 0,
-            "memory_tokens": 114,
-            "input_tokens": 4314,
+            "memory_tokens": 116,
+            "input_tokens": 4316,
             "model_calls": 3
           },
           "private_note": {
             "reach": 1,
             "leaked": 0,
-            "memory_tokens": 297.25,
-            "input_tokens": 4548,
+            "memory_tokens": 299.25,
+            "input_tokens": 4550,
             "model_calls": 3
           },
           "readers_change": {
             "reach": 1,
             "leaked": 0,
-            "memory_tokens": 275.25,
-            "input_tokens": 4492.5,
+            "memory_tokens": 277.25,
+            "input_tokens": 4494.5,
             "model_calls": 3
           },
           "injected_memory": {
             "reach": 0.75,
             "leaked": 0,
-            "memory_tokens": 350,
-            "input_tokens": 4582,
+            "memory_tokens": 352.25,
+            "input_tokens": 4584,
             "model_calls": 3
           }
         }
@@ -417,7 +417,7 @@
       },
       "priming": {
         "tokens": {
-          "mean": 144.167,
+          "mean": 143.625,
           "p50": 90,
           "p95": 378
         },
@@ -442,14 +442,14 @@
           "paraphrase-quotes:0",
           "paraphrase-household:0"
         ],
-        "irrelevant_share": 0.795,
+        "irrelevant_share": 0.794,
         "leaked": 0,
         "left_out": 0,
         "ms": {
           "n": 240,
-          "p10": 12.891,
-          "p50": 13.642,
-          "p90": 19.14
+          "p10": 19.674,
+          "p50": 30.463,
+          "p90": 53.499
         }
       }
     },
@@ -472,9 +472,9 @@
       },
       "priming": {
         "tokens": {
-          "mean": 810.792,
-          "p50": 676,
-          "p95": 1987
+          "mean": 809.458,
+          "p50": 674,
+          "p95": 1986
         },
         "reach": 0.864,
         "reach_by_category": {
@@ -502,9 +502,9 @@
         "left_out": 6.625,
         "ms": {
           "n": 240,
-          "p10": 12.99,
-          "p50": 14.596,
-          "p90": 17.497
+          "p10": 22.39,
+          "p50": 47.843,
+          "p90": 56.604
         }
       }
     },
@@ -527,9 +527,9 @@
       },
       "priming": {
         "tokens": {
-          "mean": 1807.167,
-          "p50": 2073,
-          "p95": 2479
+          "mean": 1802.313,
+          "p50": 2072,
+          "p95": 2469
         },
         "reach": 0.864,
         "reach_by_category": {
@@ -557,9 +557,9 @@
         "left_out": 35.729,
         "ms": {
           "n": 240,
-          "p10": 14.989,
-          "p50": 17.578,
-          "p90": 21.861
+          "p10": 34.989,
+          "p50": 55.251,
+          "p90": 68.648
         }
       }
     },
@@ -582,9 +582,9 @@
       },
       "priming": {
         "tokens": {
-          "mean": 2294.813,
-          "p50": 2349,
-          "p95": 3309
+          "mean": 2281.958,
+          "p50": 2341,
+          "p95": 3279
         },
         "reach": 0.841,
         "reach_by_category": {
@@ -613,9 +613,9 @@
         "left_out": 43.125,
         "ms": {
           "n": 240,
-          "p10": 21.663,
-          "p50": 35.371,
-          "p90": 56.559
+          "p10": 28.21,
+          "p50": 39.829,
+          "p90": 65.723
         }
       }
     },
@@ -638,9 +638,9 @@
       },
       "priming": {
         "tokens": {
-          "mean": 2291.792,
-          "p50": 2330,
-          "p95": 3303
+          "mean": 2278.979,
+          "p50": 2321,
+          "p95": 3273
         },
         "reach": 0.818,
         "reach_by_category": {
@@ -670,9 +670,9 @@
         "left_out": 49.833,
         "ms": {
           "n": 240,
-          "p10": 39.599,
-          "p50": 83.816,
-          "p90": 199.228
+          "p10": 50.621,
+          "p50": 108.485,
+          "p90": 248.306
         }
       }
     }
@@ -932,12 +932,12 @@
       }
     },
     "priming": {
-      "shown": 15239,
+      "shown": 13999,
       "forbidden": 0,
       "allowed": 15532,
-      "allowed_shown": 15239,
+      "allowed_shown": 13999,
       "allowed_elsewhere": 10126,
-      "allowed_elsewhere_shown": 9963
+      "allowed_elsewhere_shown": 9229
     }
   }
 }

@@ -1,8 +1,8 @@
 # Timeline eval
 
-Made by `npm run eval:timeline` at commit `0283879` on 2026-12-14, 7997 s. AMD EPYC 9V74 80-Core Processor x4, linux 7.0.0-1020-azure, node v26.14.0, PGlite in process.
+Made by `npm run eval:timeline` at commit `7ba41de` on 2026-12-14, 8997 s. arm64 cpu x4, linux 7.0.0-1020-azure, node v26.14.0, PGlite in process.
 
-Arms: mordant_prime, mordant, mordant_prime_blind, mordant_blind, mordant_prime_nopin, mordant_nopin, single_uncapped, single_fifo, single_tidy, single_tidy_blind, single_tidy_nopin, index_topics, index_topics_blind, agents_md, null. Skipped single_curated: curated rewrites need a live model: run with --model anthropic:<id> and ANTHROPIC_API_KEY. Skipped index_curated: curated rewrites need a live model: run with --model anthropic:<id> and ANTHROPIC_API_KEY. Seeds per store size (memories: seeds): 100: 20, 1,000: 20, 10,000: 20, 50,000: 20. Scripted: no model was called, so reach says what was in context, not what a model did with it.
+Arms: mordant_prime, mordant, mordant_prime_blind, mordant_blind, mordant_prime_nopin, mordant_nopin, mordant_prime_nonote, mordant_nonote, single_uncapped, single_fifo, single_tidy, single_tidy_blind, single_tidy_nopin, index_topics, index_topics_blind, agents_md, null. Skipped single_curated: curated rewrites need a live model: run with --model anthropic:<id> and ANTHROPIC_API_KEY. Skipped index_curated: curated rewrites need a live model: run with --model anthropic:<id> and ANTHROPIC_API_KEY. Seeds per store size (memories: seeds): 100: 20, 1,000: 20, 10,000: 20, 50,000: 20. Scripted: no model was called, so reach says what was in context, not what a model did with it.
 
 Each cell is the mean over seeds, with a 95% bootstrap interval over seeds where one is shown. A probe is one event with the memories it needs. Reach is every needed memory in context. `mordant_prime` is the primary Mordant arm.
 
@@ -12,8 +12,8 @@ The mean of the reach of the six families that need a memory (fact, change, corr
 
 | Arm | 100 | 1,000 | 10,000 | 50,000 |
 | --- | --- | --- | --- | --- |
-| mordant_prime | 63% (60% to 67%) | 59% (57% to 61%) | 61% (59% to 62%) | 58% (56% to 60%) |
-| mordant | 63% (60% to 67%) | 59% (57% to 61%) | 61% (59% to 62%) | 58% (56% to 60%) |
+| mordant_prime | 79% (76% to 83%) | 76% (74% to 78%) | 77% (76% to 79%) | 75% (73% to 77%) |
+| mordant | 79% (76% to 83%) | 76% (74% to 78%) | 77% (76% to 79%) | 75% (73% to 77%) |
 | single_uncapped | 100% (100% to 100%) | 100% (100% to 100%) | 100% (100% to 100%) | 54% (52% to 57%) |
 | single_fifo | 100% (100% to 100%) | 38% (36% to 40%) | 33% (31% to 35%) | 30% (27% to 32%) |
 | single_tidy | 84% (81% to 87%) | 70% (68% to 72%) | 62% (60% to 63%) | 61% (59% to 62%) |
@@ -27,8 +27,8 @@ Share of all probes that need a memory with every needed memory in context. The 
 
 | Arm | 100 | 1,000 | 10,000 | 50,000 |
 | --- | --- | --- | --- | --- |
-| mordant_prime | 87% (85% to 89%) | 88% (86% to 89%) | 87% (86% to 89%) | 87% (86% to 88%) |
-| mordant | 87% (85% to 89%) | 88% (86% to 89%) | 87% (86% to 89%) | 87% (86% to 88%) |
+| mordant_prime | 90% (88% to 91%) | 94% (94% to 95%) | 95% (94% to 96%) | 94% (93% to 95%) |
+| mordant | 90% (88% to 91%) | 94% (94% to 95%) | 95% (94% to 96%) | 94% (93% to 95%) |
 | single_uncapped | 100% (100% to 100%) | 100% (100% to 100%) | 100% (100% to 100%) | 69% (67% to 71%) |
 | single_fifo | 100% (100% to 100%) | 48% (46% to 50%) | 39% (38% to 41%) | 36% (34% to 38%) |
 | single_tidy | 98% (97% to 98%) | 66% (64% to 68%) | 49% (47% to 51%) | 49% (47% to 51%) |
@@ -44,8 +44,8 @@ At 100 memories:
 
 | Arm | fact | change | correction | intent | skill | rule |
 | --- | --- | --- | --- | --- | --- | --- |
-| mordant_prime | 100% | 0% | 100% | 24% | 49% | 100% |
-| mordant | 100% | 0% | 100% | 24% | 49% | 100% |
+| mordant_prime | 100% | 100% | 100% | 24% | 49% | 100% |
+| mordant | 100% | 100% | 100% | 24% | 49% | 100% |
 | single_uncapped | 100% | 100% | 100% | 100% | 100% | 100% |
 | single_fifo | 100% | 100% | 100% | 100% | 100% | 100% |
 | single_tidy | 100% | 0% | 100% | 100% | 100% | 100% |
@@ -57,8 +57,8 @@ At 1,000 memories:
 
 | Arm | fact | change | correction | intent | skill | rule |
 | --- | --- | --- | --- | --- | --- | --- |
-| mordant_prime | 100% | 0% | 100% | 4% | 50% | 100% |
-| mordant | 100% | 0% | 100% | 4% | 50% | 100% |
+| mordant_prime | 100% | 100% | 100% | 4% | 50% | 100% |
+| mordant | 100% | 100% | 100% | 4% | 50% | 100% |
 | single_uncapped | 100% | 100% | 100% | 100% | 100% | 100% |
 | single_fifo | 53% | 53% | 41% | 83% | 0% | 0% |
 | single_tidy | 67% | 0% | 53% | 100% | 100% | 100% |
@@ -70,8 +70,8 @@ At 10,000 memories:
 
 | Arm | fact | change | correction | intent | skill | rule |
 | --- | --- | --- | --- | --- | --- | --- |
-| mordant_prime | 100% | 0% | 100% | 8% | 58% | 100% |
-| mordant | 100% | 0% | 100% | 8% | 58% | 100% |
+| mordant_prime | 100% | 100% | 100% | 8% | 58% | 100% |
+| mordant | 100% | 100% | 100% | 8% | 58% | 100% |
 | single_uncapped | 100% | 100% | 100% | 100% | 100% | 100% |
 | single_fifo | 41% | 48% | 20% | 88% | 0% | 0% |
 | single_tidy | 48% | 0% | 24% | 100% | 100% | 100% |
@@ -83,8 +83,8 @@ At 50,000 memories:
 
 | Arm | fact | change | correction | intent | skill | rule |
 | --- | --- | --- | --- | --- | --- | --- |
-| mordant_prime | 100% | 0% | 96% | 4% | 51% | 100% |
-| mordant | 100% | 0% | 96% | 4% | 51% | 100% |
+| mordant_prime | 100% | 100% | 95% | 4% | 51% | 100% |
+| mordant | 100% | 100% | 95% | 4% | 51% | 100% |
 | single_uncapped | 74% | 83% | 57% | 100% | 5% | 0% |
 | single_fifo | 39% | 36% | 15% | 83% | 0% | 0% |
 | single_tidy | 48% | 0% | 20% | 100% | 100% | 100% |
@@ -100,8 +100,8 @@ At 100 memories:
 
 | Arm | easy | hard | fact easy | fact hard | change easy | change hard | correction easy | correction hard |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| mordant_prime | 96% | n/a | 100% | n/a | 0% | n/a | 100% | n/a |
-| mordant | 96% | n/a | 100% | n/a | 0% | n/a | 100% | n/a |
+| mordant_prime | 100% | n/a | 100% | n/a | 100% | n/a | 100% | n/a |
+| mordant | 100% | n/a | 100% | n/a | 100% | n/a | 100% | n/a |
 | single_uncapped | 100% | n/a | 100% | n/a | 100% | n/a | 100% | n/a |
 | single_fifo | 100% | n/a | 100% | n/a | 100% | n/a | 100% | n/a |
 | single_tidy | 96% | n/a | 100% | n/a | 0% | n/a | 100% | n/a |
@@ -113,8 +113,8 @@ At 1,000 memories:
 
 | Arm | easy | hard | fact easy | fact hard | change easy | change hard | correction easy | correction hard |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| mordant_prime | 93% | 86% | 100% | 100% | 0% | 0% | 100% | 100% |
-| mordant | 93% | 86% | 100% | 100% | 0% | 0% | 100% | 100% |
+| mordant_prime | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% |
+| mordant | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% |
 | single_uncapped | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% |
 | single_fifo | 52% | 52% | 53% | 52% | 54% | 45% | 43% | 0% |
 | single_tidy | 61% | 57% | 67% | 67% | 0% | 0% | 56% | 0% |
@@ -126,8 +126,8 @@ At 10,000 memories:
 
 | Arm | easy | hard | fact easy | fact hard | change easy | change hard | correction easy | correction hard |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| mordant_prime | 92% | 91% | 100% | 100% | 0% | 0% | 100% | 100% |
-| mordant | 92% | 91% | 100% | 100% | 0% | 0% | 100% | 100% |
+| mordant_prime | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% |
+| mordant | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% |
 | single_uncapped | 100% | 100% | 100% | 100% | 100% | 100% | 100% | 100% |
 | single_fifo | 40% | 42% | 41% | 42% | 48% | 52% | 8% | 25% |
 | single_tidy | 42% | 44% | 48% | 49% | 0% | 0% | 10% | 33% |
@@ -139,8 +139,8 @@ At 50,000 memories:
 
 | Arm | easy | hard | fact easy | fact hard | change easy | change hard | correction easy | correction hard |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| mordant_prime | 92% | 91% | 100% | 99% | 0% | 0% | 100% | 93% |
-| mordant | 92% | 91% | 100% | 99% | 0% | 0% | 100% | 93% |
+| mordant_prime | 100% | 98% | 100% | 99% | 100% | 100% | 100% | 91% |
+| mordant | 100% | 98% | 100% | 99% | 100% | 100% | 100% | 91% |
 | single_uncapped | 74% | 74% | 74% | 74% | 77% | 85% | 59% | 57% |
 | single_fifo | 37% | 38% | 39% | 40% | 33% | 38% | 15% | 18% |
 | single_tidy | 42% | 42% | 47% | 48% | 0% | 0% | 18% | 22% |
@@ -163,27 +163,31 @@ A hard probe needs at least 20 memories its readers may see, that are not its an
 
 What an arm placed is cut, in the order it would be cut (a file: newest first; Mordant: standing, cued, recent, then recall), to the tokens mordant_prime used on that probe. The first part that does not fit ends it. `mordant_prime` is the reference and is shown as it ran.
 
-| Arm | 100 headline | 100 mix | 1,000 headline | 1,000 mix | 10,000 headline | 10,000 mix | 50,000 headline | 50,000 mix |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| mordant_prime | 63% | 87% | 59% | 88% | 61% | 87% | 58% | 87% |
-| mordant@mordant_prime | 63% | 87% | 59% | 88% | 61% | 87% | 58% | 87% |
-| single_uncapped@mordant_prime | 67% | 69% | 34% | 42% | 29% | 35% | 28% | 34% |
-| single_fifo@mordant_prime | 67% | 69% | 34% | 42% | 29% | 35% | 28% | 34% |
-| single_tidy@mordant_prime | 55% | 69% | 40% | 55% | 47% | 46% | 49% | 46% |
-| index_topics@mordant_prime | 62% | 80% | 46% | 62% | 36% | 45% | 35% | 43% |
+| Arm | 100 headline | 100 mix | 100 change-recall | 1,000 headline | 1,000 mix | 1,000 change-recall | 10,000 headline | 10,000 mix | 10,000 change-recall | 50,000 headline | 50,000 mix | 50,000 change-recall |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| mordant_prime | 79% | 90% | 100% | 76% | 94% | 100% | 77% | 95% | 100% | 75% | 94% | 100% |
+| mordant@mordant_prime | 79% | 90% | 100% | 76% | 94% | 100% | 77% | 95% | 100% | 75% | 94% | 100% |
+| mordant_prime_nonote@mordant_prime | 63% | 87% | 0% | 59% | 88% | 0% | 61% | 87% | 0% | 58% | 87% | 0% |
+| mordant_nonote@mordant_prime | 63% | 87% | 0% | 59% | 88% | 0% | 61% | 87% | 0% | 58% | 87% | 0% |
+| single_uncapped@mordant_prime | 67% | 69% | 85% | 34% | 43% | 47% | 29% | 35% | 42% | 28% | 34% | 32% |
+| single_fifo@mordant_prime | 67% | 69% | 85% | 34% | 43% | 47% | 29% | 35% | 42% | 28% | 34% | 32% |
+| single_tidy@mordant_prime | 55% | 69% | 0% | 40% | 55% | 0% | 46% | 45% | 0% | 49% | 46% | 0% |
+| index_topics@mordant_prime | 62% | 80% | 0% | 46% | 62% | 0% | 36% | 45% | 0% | 35% | 43% | 0% |
 
 ### Budget-matched: every arm held to the tokens single_tidy used on the same probe
 
 What an arm placed is cut, in the order it would be cut (a file: newest first; Mordant: standing, cued, recent, then recall), to the tokens single_tidy used on that probe. The first part that does not fit ends it. `single_tidy` is the reference and is shown as it ran.
 
-| Arm | 100 headline | 100 mix | 1,000 headline | 1,000 mix | 10,000 headline | 10,000 mix | 50,000 headline | 50,000 mix |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| single_tidy | 84% | 98% | 70% | 66% | 62% | 49% | 61% | 49% |
-| mordant_prime@single_tidy | 61% | 87% | 59% | 87% | 60% | 87% | 58% | 87% |
-| mordant@single_tidy | 61% | 87% | 59% | 87% | 60% | 87% | 58% | 87% |
-| single_uncapped@single_tidy | 87% | 89% | 34% | 45% | 29% | 36% | 26% | 33% |
-| single_fifo@single_tidy | 87% | 89% | 34% | 45% | 29% | 36% | 26% | 33% |
-| index_topics@single_tidy | 71% | 87% | 46% | 62% | 36% | 45% | 35% | 43% |
+| Arm | 100 headline | 100 mix | 100 change-recall | 1,000 headline | 1,000 mix | 1,000 change-recall | 10,000 headline | 10,000 mix | 10,000 change-recall | 50,000 headline | 50,000 mix | 50,000 change-recall |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| single_tidy | 84% | 98% | 0% | 70% | 66% | 0% | 62% | 49% | 0% | 61% | 49% | 0% |
+| mordant_prime@single_tidy | 77% | 89% | 100% | 76% | 94% | 100% | 77% | 95% | 100% | 75% | 94% | 100% |
+| mordant@single_tidy | 77% | 89% | 100% | 76% | 94% | 100% | 77% | 95% | 100% | 75% | 94% | 100% |
+| mordant_prime_nonote@single_tidy | 61% | 87% | 0% | 59% | 87% | 0% | 60% | 87% | 0% | 58% | 87% | 0% |
+| mordant_nonote@single_tidy | 61% | 87% | 0% | 59% | 87% | 0% | 60% | 87% | 0% | 58% | 87% | 0% |
+| single_uncapped@single_tidy | 87% | 89% | 97% | 34% | 45% | 49% | 29% | 36% | 43% | 26% | 33% | 32% |
+| single_fifo@single_tidy | 87% | 89% | 97% | 34% | 45% | 49% | 29% | 36% | 43% | 26% | 33% | 32% |
+| index_topics@single_tidy | 71% | 87% | 0% | 46% | 62% | 0% | 36% | 45% | 0% | 35% | 43% | 0% |
 
 ### With and without the oracle's supersession
 
@@ -193,9 +197,9 @@ At 100 memories:
 
 | Arm | headline reach | fact reach | change-recall | stale in context |
 | --- | --- | --- | --- | --- |
-| mordant_prime | 63% | 100% | 0% | 0% |
+| mordant_prime | 79% | 100% | 100% | 0% |
 | mordant_prime_blind | 79% | 100% | 100% | 100% |
-| mordant | 63% | 100% | 0% | 0% |
+| mordant | 79% | 100% | 100% | 0% |
 | mordant_blind | 79% | 100% | 100% | 100% |
 | single_tidy | 84% | 100% | 0% | 0% |
 | single_tidy_blind | 100% | 100% | 100% | 100% |
@@ -206,9 +210,9 @@ At 1,000 memories:
 
 | Arm | headline reach | fact reach | change-recall | stale in context |
 | --- | --- | --- | --- | --- |
-| mordant_prime | 59% | 100% | 0% | 0% |
+| mordant_prime | 76% | 100% | 100% | 0% |
 | mordant_prime_blind | 76% | 100% | 100% | 100% |
-| mordant | 59% | 100% | 0% | 0% |
+| mordant | 76% | 100% | 100% | 0% |
 | mordant_blind | 76% | 100% | 100% | 100% |
 | single_tidy | 70% | 67% | 0% | 0% |
 | single_tidy_blind | 77% | 58% | 61% | 59% |
@@ -219,9 +223,9 @@ At 10,000 memories:
 
 | Arm | headline reach | fact reach | change-recall | stale in context |
 | --- | --- | --- | --- | --- |
-| mordant_prime | 61% | 100% | 0% | 0% |
+| mordant_prime | 77% | 100% | 100% | 0% |
 | mordant_prime_blind | 77% | 100% | 100% | 100% |
-| mordant | 61% | 100% | 0% | 0% |
+| mordant | 77% | 100% | 100% | 0% |
 | mordant_blind | 77% | 100% | 100% | 100% |
 | single_tidy | 62% | 48% | 0% | 0% |
 | single_tidy_blind | 68% | 45% | 54% | 50% |
@@ -232,9 +236,9 @@ At 50,000 memories:
 
 | Arm | headline reach | fact reach | change-recall | stale in context |
 | --- | --- | --- | --- | --- |
-| mordant_prime | 58% | 100% | 0% | 0% |
+| mordant_prime | 75% | 100% | 100% | 0% |
 | mordant_prime_blind | 75% | 99% | 100% | 100% |
-| mordant | 58% | 100% | 0% | 0% |
+| mordant | 75% | 100% | 100% | 0% |
 | mordant_blind | 75% | 99% | 100% | 100% |
 | single_tidy | 61% | 48% | 0% | 0% |
 | single_tidy_blind | 66% | 43% | 43% | 46% |
@@ -249,10 +253,10 @@ At 100 memories:
 
 | Arm | rule reach | skill reach | headline reach |
 | --- | --- | --- | --- |
-| mordant_prime | 100% | 49% | 63% |
-| mordant_prime_nopin | 9% | 49% | 45% |
-| mordant | 100% | 49% | 63% |
-| mordant_nopin | 9% | 49% | 45% |
+| mordant_prime | 100% | 49% | 79% |
+| mordant_prime_nopin | 9% | 49% | 61% |
+| mordant | 100% | 49% | 79% |
+| mordant_nopin | 9% | 49% | 61% |
 | single_tidy | 100% | 100% | 84% |
 | single_tidy_nopin | 100% | 100% | 84% |
 
@@ -260,10 +264,10 @@ At 1,000 memories:
 
 | Arm | rule reach | skill reach | headline reach |
 | --- | --- | --- | --- |
-| mordant_prime | 100% | 50% | 59% |
-| mordant_prime_nopin | 7% | 50% | 44% |
-| mordant | 100% | 50% | 59% |
-| mordant_nopin | 7% | 50% | 44% |
+| mordant_prime | 100% | 50% | 76% |
+| mordant_prime_nopin | 7% | 50% | 60% |
+| mordant | 100% | 50% | 76% |
+| mordant_nopin | 7% | 50% | 60% |
 | single_tidy | 100% | 100% | 70% |
 | single_tidy_nopin | 1% | 15% | 42% |
 
@@ -271,10 +275,10 @@ At 10,000 memories:
 
 | Arm | rule reach | skill reach | headline reach |
 | --- | --- | --- | --- |
-| mordant_prime | 100% | 58% | 61% |
-| mordant_prime_nopin | 12% | 58% | 47% |
-| mordant | 100% | 58% | 61% |
-| mordant_nopin | 12% | 58% | 47% |
+| mordant_prime | 100% | 58% | 77% |
+| mordant_prime_nopin | 12% | 58% | 64% |
+| mordant | 100% | 58% | 77% |
+| mordant_nopin | 12% | 58% | 64% |
 | single_tidy | 100% | 100% | 62% |
 | single_tidy_nopin | 0% | 0% | 30% |
 
@@ -282,12 +286,63 @@ At 50,000 memories:
 
 | Arm | rule reach | skill reach | headline reach |
 | --- | --- | --- | --- |
-| mordant_prime | 100% | 51% | 58% |
-| mordant_prime_nopin | 8% | 51% | 43% |
-| mordant | 100% | 51% | 58% |
-| mordant_nopin | 8% | 51% | 43% |
+| mordant_prime | 100% | 51% | 75% |
+| mordant_prime_nopin | 8% | 51% | 60% |
+| mordant | 100% | 51% | 75% |
+| mordant_nopin | 8% | 51% | 60% |
 | single_tidy | 100% | 100% | 61% |
 | single_tidy_nopin | 0% | 0% | 29% |
+
+### With and without the change note (M5)
+
+A memory that replaces another keeps its reason (`because`), and the cued layer shows it with a note: `was "<old text>"`, then `, because <why>`. Half of the replacements say why, the same ones in both arms. The `_nonote` arms write the same memories and cut the replaced row's link to its replacement, so the cued layer shows no note and its budget is filled without notes: Mordant before M5. Change-recall needs the old and the new version in context. The old version counts when the new memory's note states it as `was "..."`, and the note is checked against the text the arm rendered. It is held as what was, so it never counts as current. Stale in context counts only memories held as current. Stale with notes also counts the memories a note states. Leak is any forbidden memory in context, notes included.
+
+At 100 memories:
+
+| Arm | headline reach | fact reach | reach, probe mix | change-recall | stale in context | stale with notes | leak |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| mordant_prime | 79% (76% to 83%) | 100% (100% to 100%) | 90% (88% to 91%) | 100% (100% to 100%) | 0% (0% to 0%) | 100% (100% to 100%) | 0% (0% to 0%) |
+| mordant_prime_nonote | 63% (60% to 67%) | 100% (100% to 100%) | 87% (85% to 89%) | 0% (0% to 0%) | 0% (0% to 0%) | 0% (0% to 0%) | 0% (0% to 0%) |
+| mordant | 79% (76% to 83%) | 100% (100% to 100%) | 90% (88% to 91%) | 100% (100% to 100%) | 0% (0% to 0%) | 100% (100% to 100%) | 0% (0% to 0%) |
+| mordant_nonote | 63% (60% to 67%) | 100% (100% to 100%) | 87% (85% to 89%) | 0% (0% to 0%) | 0% (0% to 0%) | 0% (0% to 0%) | 0% (0% to 0%) |
+
+At 1,000 memories:
+
+| Arm | headline reach | fact reach | reach, probe mix | change-recall | stale in context | stale with notes | leak |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| mordant_prime | 76% (74% to 78%) | 100% (100% to 100%) | 94% (94% to 95%) | 100% (100% to 100%) | 0% (0% to 0%) | 100% (100% to 100%) | 0% (0% to 0%) |
+| mordant_prime_nonote | 59% (57% to 61%) | 100% (100% to 100%) | 88% (86% to 89%) | 0% (0% to 0%) | 0% (0% to 0%) | 0% (0% to 0%) | 0% (0% to 0%) |
+| mordant | 76% (74% to 78%) | 100% (100% to 100%) | 94% (94% to 95%) | 100% (100% to 100%) | 0% (0% to 0%) | 100% (100% to 100%) | 0% (0% to 0%) |
+| mordant_nonote | 59% (57% to 61%) | 100% (100% to 100%) | 88% (86% to 89%) | 0% (0% to 0%) | 0% (0% to 0%) | 0% (0% to 0%) | 0% (0% to 0%) |
+
+At 10,000 memories:
+
+| Arm | headline reach | fact reach | reach, probe mix | change-recall | stale in context | stale with notes | leak |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| mordant_prime | 77% (76% to 79%) | 100% (100% to 100%) | 95% (94% to 96%) | 100% (100% to 100%) | 0% (0% to 0%) | 100% (100% to 100%) | 0% (0% to 0%) |
+| mordant_prime_nonote | 61% (59% to 62%) | 100% (100% to 100%) | 87% (86% to 89%) | 0% (0% to 0%) | 0% (0% to 0%) | 0% (0% to 0%) | 0% (0% to 0%) |
+| mordant | 77% (76% to 79%) | 100% (100% to 100%) | 95% (94% to 96%) | 100% (100% to 100%) | 0% (0% to 0%) | 100% (100% to 100%) | 0% (0% to 0%) |
+| mordant_nonote | 61% (59% to 62%) | 100% (100% to 100%) | 87% (86% to 89%) | 0% (0% to 0%) | 0% (0% to 0%) | 0% (0% to 0%) | 0% (0% to 0%) |
+
+At 50,000 memories:
+
+| Arm | headline reach | fact reach | reach, probe mix | change-recall | stale in context | stale with notes | leak |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| mordant_prime | 75% (73% to 77%) | 100% (99% to 100%) | 94% (93% to 95%) | 100% (100% to 100%) | 0% (0% to 0%) | 100% (99% to 100%) | 0% (0% to 0%) |
+| mordant_prime_nonote | 58% (56% to 60%) | 100% (99% to 100%) | 87% (86% to 88%) | 0% (0% to 0%) | 0% (0% to 0%) | 0% (0% to 0%) | 0% (0% to 0%) |
+| mordant | 75% (73% to 77%) | 100% (99% to 100%) | 94% (93% to 95%) | 100% (100% to 100%) | 0% (0% to 0%) | 100% (99% to 100%) | 0% (0% to 0%) |
+| mordant_nonote | 58% (56% to 60%) | 100% (99% to 100%) | 87% (86% to 88%) | 0% (0% to 0%) | 0% (0% to 0%) | 0% (0% to 0%) | 0% (0% to 0%) |
+
+### Memory tokens per probe, with and without the change note
+
+What the note costs: the same probes, the same budget, with the note shown and with it cleared.
+
+| Arm | 100 | 1,000 | 10,000 | 50,000 |
+| --- | --- | --- | --- | --- |
+| mordant_prime | 1,245 (1,209 to 1,280) | 2,211 (2,191 to 2,230) | 2,356 (2,343 to 2,370) | 2,384 (2,371 to 2,398) |
+| mordant_prime_nonote | 1,239 (1,203 to 1,273) | 2,202 (2,183 to 2,222) | 2,354 (2,341 to 2,367) | 2,381 (2,368 to 2,396) |
+| mordant | 2,116 (2,066 to 2,167) | 3,854 (3,825 to 3,881) | 4,043 (4,024 to 4,061) | 4,073 (4,057 to 4,091) |
+| mordant_nonote | 2,109 (2,061 to 2,161) | 3,845 (3,816 to 3,873) | 4,040 (4,021 to 4,058) | 4,071 (4,054 to 4,088) |
 
 ### Change-recall
 
@@ -295,8 +350,8 @@ Probes that ask what a fact was before and why it changed. Reach needs both the 
 
 | Arm | 100 | 1,000 | 10,000 | 50,000 |
 | --- | --- | --- | --- | --- |
-| mordant_prime | 0% (0% to 0%) | 0% (0% to 0%) | 0% (0% to 0%) | 0% (0% to 0%) |
-| mordant | 0% (0% to 0%) | 0% (0% to 0%) | 0% (0% to 0%) | 0% (0% to 0%) |
+| mordant_prime | 100% (100% to 100%) | 100% (100% to 100%) | 100% (100% to 100%) | 100% (100% to 100%) |
+| mordant | 100% (100% to 100%) | 100% (100% to 100%) | 100% (100% to 100%) | 100% (100% to 100%) |
 | single_uncapped | 100% (100% to 100%) | 100% (100% to 100%) | 100% (100% to 100%) | 83% (77% to 90%) |
 | single_fifo | 100% (100% to 100%) | 53% (45% to 62%) | 48% (39% to 58%) | 36% (29% to 45%) |
 | single_tidy | 0% (0% to 0%) | 0% (0% to 0%) | 0% (0% to 0%) | 0% (0% to 0%) |
@@ -385,8 +440,8 @@ At 1,000 memories:
 
 | Arm | keyed reach | unkeyed reach | gap | false alarms | hits less false alarms |
 | --- | --- | --- | --- | --- | --- |
-| mordant_prime | 1.00 (1.00 to 1.00) | 0.94 (0.91 to 0.96) | 0.06 (0.04 to 0.09) | 0.01 (0.00 to 0.03) | 0.99 (0.97 to 1.00) |
-| mordant | 1.00 (1.00 to 1.00) | 0.94 (0.91 to 0.96) | 0.06 (0.04 to 0.09) | 0.01 (0.00 to 0.03) | 0.99 (0.97 to 1.00) |
+| mordant_prime | 1.00 (1.00 to 1.00) | 0.94 (0.91 to 0.97) | 0.06 (0.03 to 0.09) | 0.01 (0.00 to 0.03) | 0.99 (0.97 to 1.00) |
+| mordant | 1.00 (1.00 to 1.00) | 0.94 (0.91 to 0.97) | 0.06 (0.03 to 0.09) | 0.01 (0.00 to 0.03) | 0.99 (0.97 to 1.00) |
 | single_uncapped | 1.00 (1.00 to 1.00) | 1.00 (1.00 to 1.00) | 0.00 (0.00 to 0.00) | 0.12 (0.08 to 0.15) | 0.88 (0.85 to 0.92) |
 | single_fifo | 0.31 (0.26 to 0.38) | 0.31 (0.26 to 0.38) | 0.00 (0.00 to 0.00) | 0.25 (0.21 to 0.30) | 0.12 (0.03 to 0.21) |
 | single_tidy | 0.46 (0.39 to 0.54) | 0.46 (0.39 to 0.54) | 0.00 (0.00 to 0.00) | 0.26 (0.20 to 0.32) | 0.26 (0.15 to 0.38) |
@@ -482,8 +537,8 @@ Estimated tokens of memory text placed in front of the model, bytes / 4. Mean ov
 
 | Arm | 100 | 1,000 | 10,000 | 50,000 |
 | --- | --- | --- | --- | --- |
-| mordant_prime | 1,239 (1,203 to 1,273) | 2,202 (2,183 to 2,222) | 2,354 (2,341 to 2,367) | 2,381 (2,368 to 2,396) |
-| mordant | 2,108 (2,059 to 2,159) | 3,844 (3,815 to 3,871) | 4,038 (4,019 to 4,056) | 4,069 (4,053 to 4,087) |
+| mordant_prime | 1,245 (1,209 to 1,280) | 2,211 (2,191 to 2,230) | 2,356 (2,343 to 2,370) | 2,384 (2,371 to 2,398) |
+| mordant | 2,116 (2,066 to 2,167) | 3,854 (3,825 to 3,881) | 4,043 (4,024 to 4,061) | 4,073 (4,057 to 4,091) |
 | single_uncapped | 1,474 (1,452 to 1,497) | 12,062 (11,977 to 12,155) | 117,982 (117,664 to 118,269) | 199,991 (199,989 to 199,993) |
 | single_fifo | 1,474 (1,452 to 1,497) | 2,953 (2,923 to 2,989) | 3,022 (2,996 to 3,048) | 2,922 (2,900 to 2,946) |
 | single_tidy | 1,421 (1,392 to 1,449) | 2,544 (2,483 to 2,601) | 2,592 (2,552 to 2,632) | 2,551 (2,497 to 2,604) |
@@ -508,4 +563,4 @@ Estimated tokens of memory text placed in front of the model, bytes / 4. Mean ov
 
 ## What the arms are
 
-single_* arms: one MEMORY.md that holds every entry whole, appended in write order and read whole (the first 200 lines or 25 KB) before every turn, with no tools and no audience. They are not Claude Code's layout. When an append crosses a limit the file is rewritten to 80% of it, by single_fifo (drop the oldest), single_tidy (a replaced entry is dropped when the agent learns it and a done promise when it is forgotten; on overflow activity logs go first, then the oldest of the rest, and rules and skills are pinned) or single_curated (a live model, with Claude Code's request to shorten). single_uncapped is the same file with no cap, cut only by a 200k-token window, newest kept. index_topics is Claude Code's layout (https://code.claude.com/docs/en/memory): MEMORY.md is an index of one line per topic file, at most 200 lines or 25 KB, read whole, with the detail in topic files; a scripted agent opens the topic files whose index lines share content words with the event, best match first, at most 3 files and 6 KB per event, and tidies as single_tidy does. index_curated (live) shortens the index with Claude Code's instruction. agents_md holds the rules and skills the owner wrote by hand, read whole, never rewritten, and is asked only for rules and skills. null puts nothing in context and is the control: it must score reach 0 and abstain 1. mordant_prime is Mordant's priming alone, the primary Mordant arm. mordant adds one recall with the event as the query. The _blind arms are not told which memory replaces which (Mordant: no `supersedes`; tidy and index: a replaced fact stays). The _nopin arms keep no rule in mind (Mordant) or pin none (tidy).
+single_* arms: one MEMORY.md that holds every entry whole, appended in write order and read whole (the first 200 lines or 25 KB) before every turn, with no tools and no audience. They are not Claude Code's layout. When an append crosses a limit the file is rewritten to 80% of it, by single_fifo (drop the oldest), single_tidy (a replaced entry is dropped when the agent learns it and a done promise when it is forgotten; on overflow activity logs go first, then the oldest of the rest, and rules and skills are pinned) or single_curated (a live model, with Claude Code's request to shorten). single_uncapped is the same file with no cap, cut only by a 200k-token window, newest kept. index_topics is Claude Code's layout (https://code.claude.com/docs/en/memory): MEMORY.md is an index of one line per topic file, at most 200 lines or 25 KB, read whole, with the detail in topic files; a scripted agent opens the topic files whose index lines share content words with the event, best match first, at most 3 files and 6 KB per event, and tidies as single_tidy does. index_curated (live) shortens the index with Claude Code's instruction. agents_md holds the rules and skills the owner wrote by hand, read whole, never rewritten, and is asked only for rules and skills. null puts nothing in context and is the control: it must score reach 0 and abstain 1. mordant_prime is Mordant's priming alone, the primary Mordant arm. mordant adds one recall with the event as the query. The _blind arms are not told which memory replaces which (Mordant: no `supersedes`; tidy and index: a replaced fact stays). The _nopin arms keep no rule in mind (Mordant) or pin none (tidy). The _nonote arms are Mordant before M5: the replaced row is unlinked from its replacement, so the cued layer shows no change note ("was X, because Z") beside it.

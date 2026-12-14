@@ -486,6 +486,18 @@ describe("role rule: an audience covers a person who holds a role it names, now"
       await expect(forget(rc, bob, { channel_id: ch, id: kept.id })).rejects.toBeInstanceOf(Forbidden);
       expect(ids(await recall(bob, ch))).toContain(kept.id);
     });
+
+    it("keeps a successor from replacing the former holder's memory from another person's mind", async () => {
+      const owners = await role("Keepers", [r.people.alice]);
+      const ch = await roleChannel(owners);
+      const old = await remember(rc, await agentFor(r.people.alice), { channel_id: ch, kind: "fact", content: "Keys are with Dana", mind: "person" });
+      await rc.accounts.setRoleHolders(r.olivia, owners, [r.people.bob]);
+      const bob = await agentFor(r.people.bob);
+      await expect(
+        remember(rc, bob, { channel_id: ch, kind: "fact", content: "Keys are with Gil", mind: "person", supersedes: old.id }),
+      ).rejects.toBeInstanceOf(NotFound);
+      expect(ids(await recall(bob, ch))).toContain(old.id);
+    });
   });
 });
 
@@ -1269,5 +1281,72 @@ describe("memory files: what leaves for a repository, and what comes back from o
       expect(await readFiles(b.ctx.db, b.w.olivia, repo, { files })).toMatchObject({ added: [], unchanged: 1 });
       expect(await recalled(olive, mine(), "quillforgot")).toEqual([]);
     });
+  });
+});
+
+describe("superseding: a replacement stays in the mind and kind of what it replaces", () => {
+  let b: PrimingKit;
+  /** Ben reads only his own mind. Olive, the kit's agent, reads every mind. */
+  let ben: Caller;
+  let person: Caller;
+  beforeAll(async () => {
+    b = await primingKit();
+    ben = await b.agentFor(await b.ctx.accounts.createPrincipal(b.w.olivia, { kind: "agent", displayName: "Ben" }), { minds: [] });
+    person = b.ctx.accounts.callerForPerson(b.w.olivia);
+  });
+  afterAll(() => b.ctx.db.close());
+
+  const here = () => b.w.ch.private;
+  const statusOf = async (id: string) =>
+    (await b.ctx.db.query<{ status: string }>("select status from memory_record where id = $1", [id]))[0]!.status;
+
+  it("refuses the person's own mind replacing an agent's memory", async () => {
+    const theirs = await b.say("fact", "The quillpa gate code is 1111", here(), {}, ben);
+    await expect(b.say("fact", "The quillpa gate code is 2222", here(), { supersedes: theirs.id }, person)).rejects.toBeInstanceOf(NotFound);
+    expect(await statusOf(theirs.id)).toBe("active");
+  });
+
+  it("refuses one agent's mind replacing another agent's memory", async () => {
+    const theirs = await b.say("fact", "The quillab gate code is 1111", here(), {}, ben);
+    await expect(b.say("fact", "The quillab gate code is 2222", here(), { supersedes: theirs.id })).rejects.toBeInstanceOf(NotFound);
+    expect(await statusOf(theirs.id)).toBe("active");
+  });
+
+  it("refuses a memory of another kind", async () => {
+    const episode = await b.say("episode", "Olivia mentioned the quillkind gate", here());
+    await expect(b.say("fact", "The quillkind gate is red", here(), { supersedes: episode.id })).rejects.toBeInstanceOf(NotFound);
+    expect(await statusOf(episode.id)).toBe("active");
+  });
+
+  it("answers a memory the caller cannot see as it answers one that does not exist", async () => {
+    const theirs = await b.say("fact", "The quillhid gate code is 1111", here(), {}, ben);
+    const annId = await b.ctx.accounts.createPrincipal(b.w.olivia, { kind: "agent", displayName: "Ann" });
+    const ann = await b.agentFor(annId, { minds: [] });
+    await expect(b.say("fact", "x", here(), { supersedes: theirs.id }, ann)).rejects.toBeInstanceOf(NotFound);
+    await expect(b.say("fact", "x", here(), { supersedes: "00000000-0000-4000-8000-000000000000" }, ann)).rejects.toBeInstanceOf(NotFound);
+    expect(await statusOf(theirs.id)).toBe("active");
+  });
+
+  it("keeps an approved skill from retiring a skill of the same name in another mind", async () => {
+    const persons = await remember(b.ctx, person, { channel_id: here(), kind: "skill", content: "Use when planning quillsk work.", skill: { name: "quillsk-plan", instructions: "1. Ask." } });
+    const bens = await b.learn("quillsk-plan", "Use when planning quillsk work.", "1. Ask Ben.", here(), ben);
+    const olives = await b.learn("quillsk-plan", "Use when planning quillsk work.", "1. Ask Olive.", here());
+    expect([await statusOf(persons.id), await statusOf(bens.id), await statusOf(olives.id)]).toEqual(["active", "active", "active"]);
+    // Within one mind, the newer still retires the older.
+    const again = await b.learn("quillsk-plan", "Use when planning quillsk work.", "1. Ask Ben twice.", here(), ben);
+    expect([await statusOf(bens.id), await statusOf(again.id)]).toEqual(["superseded", "active"]);
+  });
+
+  it("approves no proposal that names a memory in another mind or of another kind", async () => {
+    const theirs = await b.say("fact", "The quillap gate code is 1111", here(), {}, ben);
+    const episode = await b.say("episode", "Olivia mentioned the quillap gate", here());
+    for (const old of [theirs, episode]) {
+      const proposed = await b.say("fact", "The quillap gate code is 2222", here(), { source_type: "web" });
+      expect(proposed.status).toBe("proposed");
+      // A proposal stored before the write check refused it.
+      await b.ctx.db.query("update memory_record set supersedes = $1 where id = $2", [old.id, proposed.id]);
+      await expect(b.approve(proposed.id)).rejects.toBeInstanceOf(NotFound);
+      expect([await statusOf(old.id), await statusOf(proposed.id)]).toEqual(["active", "proposed"]);
+    }
   });
 });

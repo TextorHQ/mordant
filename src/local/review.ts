@@ -8,6 +8,7 @@ type Memory = {
 };
 type Story = {
   memory: Memory;
+  change: { was: { id: string; content: string } | null; because: string | null } | null;
   traces: unknown[];
   versions: Memory[];
   events: { seq: string; at: string; actor_id: string | null; op: string; detail: { reason?: string | null } | null }[];
@@ -114,6 +115,10 @@ export async function show(api: OwnerApi, io: Io, ref: string | undefined) {
   if (m.returned_on.length) io.say(`Handed to an agent on ${m.returned_on.length} days, last ${m.returned_on.at(-1)}`);
   io.say("");
   io.say(m.status === "erased" ? "This memory was erased. Its content is gone, and the ledger keeps what happened." : m.content);
+  if (page.change) {
+    const { was, because } = page.change;
+    io.say(`\nReplaced: ${was === null ? "an earlier memory" : `${short(was.id)} "${was.content}"`}${because === null ? "" : `\nBecause:  ${because}`}`);
+  }
   if (page.versions.length > 1) io.say(`\nVersions: ${page.versions.map((v) => `${short(v.id)} ${v.status}`).join(" -> ")}`);
   io.say("\nLedger:");
   for (const e of page.events) io.say(`  ${e.at.slice(0, 19).replace("T", " ")}  ${e.op}${e.detail?.reason ? `  (${e.detail.reason})` : ""}`);

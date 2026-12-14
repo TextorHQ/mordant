@@ -86,7 +86,8 @@ export async function reviewStory(ctx: Pick<Ctx, "db">, person: Pick<Person, "id
   // A version, a parent or a child that was erased is listed too, with its content blank: the person sees that it existed.
   const visible = async (ids: string[]) => reviewRows(ctx.db, person.tenantId, await admitted(ctx.db, reader, { ids, erased: true }).then((r) => r.map((x) => x.id)));
   // Only when asked, an erased memory is still here as a blank page with its events, so the person can see that it was forgotten.
-  const [seen] = await admitted(ctx.db, reader, { ids: [id], erased: opts.erased });
+  // The change comes from the same check: the version it replaced is quoted only if this person may see it.
+  const [seen] = await admitted(ctx.db, reader, { ids: [id], erased: opts.erased, changes: true });
   if (!seen) throw new NotFound();
   const [memory] = await reviewRows(ctx.db, person.tenantId, [seen.id]);
   if (!memory) throw new NotFound();
@@ -124,7 +125,7 @@ export async function reviewStory(ctx: Pick<Ctx, "db">, person: Pick<Person, "id
     ),
   ]);
   return {
-    memory, traces, cues: cues.map(({ dimension, value, origin }) => ({ dimension, value, origin })), versions, derived_from: derivedFrom, derived_into: derivedInto,
+    memory, change: seen.change ?? null, traces, cues: cues.map(({ dimension, value, origin }) => ({ dimension, value, origin })), versions, derived_from: derivedFrom, derived_into: derivedInto,
     associated: associated.filter((a) => a.status !== "erased"), events, shared_with: sharedWith,
   };
 }

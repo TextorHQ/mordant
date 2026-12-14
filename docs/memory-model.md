@@ -336,7 +336,7 @@ There is one crossover chart, extending `docs/evals/memory-file-growth-reach.svg
 
 The order puts the best-evidenced and cheapest items first, so each step ends in an eval.
 
-1. M5 rule-based supersession with a reason. Mostly built; add the change note to the cued layer. Run E5.
+1. M5 rule-based supersession with a reason. Built: `because` keeps the reason, and the cued layer builds the change note when it is read, quoting the old text only for readers `admitted()` would show it to (`0028_change_reason.sql`). The Again review and the starting strength wait for M1. Run E5.
 2. M3 fan-weighted cues, the floor, and the meaning half (pgvector in PGlite, a local embedding model, rank fusion inside `admitted()`). The timeline harness gains paraphrase probes first, so the gain is measured against today's 0 of 4. Run E3.
 3. M1 with `stability` and `reviewed_day`, "used" reporting from the harness, and m inside `admitted()`. Run E1.
 4. M2 σ from outcome signals. Run E2.

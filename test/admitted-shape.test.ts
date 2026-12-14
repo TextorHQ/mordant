@@ -89,7 +89,9 @@ function comparing(db: Db, t: Tally): Db {
         t.compared++;
         t.rows += rows.length;
         if (search) t.searched++;
-        if (JSON.stringify(old) !== JSON.stringify(rows)) t.differ.push(JSON.stringify(params));
+        // A priming's cued reads add each memory's change (M5). It is a column of its own, and every other must be the same.
+        const same = (rows as Record<string, unknown>[]).map(({ change: _, ...r }) => r);
+        if (JSON.stringify(old) !== JSON.stringify(same)) t.differ.push(JSON.stringify(params));
       }
       return rows;
     },

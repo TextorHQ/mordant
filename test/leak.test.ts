@@ -771,6 +771,54 @@ describe("minds: each agent reads its own memories, and what its owner shares", 
     await expect(file(ann, theirs.episode)).rejects.toBeInstanceOf(NotFound);
   });
 
+  // The four probes of the review of the first change note (M5), which copied the replaced text at write time.
+  describe("what a memory replaced (M5)", () => {
+    const status = async (id: string) => (await b.ctx.db.query<{ status: string }>("select status from memory_record where id = $1", [id]))[0]!.status;
+    const changeOf = async (as: Caller, text: string, id: string, budget?: { standing: number }) => {
+      const br = await b.ask(here(), text, { as, subject_ids: [b.w.people.olivia], ...(budget ? { budget } : {}) });
+      return { text: JSON.stringify(br), change: br.cued.items.find((i) => i.id === id)?.change };
+    };
+
+    it("refuses to replace a person's memory with an agent's", async () => {
+      const old = await b.say("fact", "Olivia's quillxperson locker is 31", here(), { mind: "person" });
+      await expect(b.say("fact", "Olivia's quillxperson locker is 32", here(), { supersedes: old.id, because: "she moved" })).rejects.toBeInstanceOf(NotFound);
+      expect(await status(old.id)).toBe("active");
+    });
+
+    it("refuses to replace one agent's memory with another's", async () => {
+      const old = await b.say("fact", "The quillxagent locker is 41", here(), {}, ben);
+      await expect(b.say("fact", "The quillxagent locker is 42", here(), { supersedes: old.id, because: "it moved" })).rejects.toBeInstanceOf(NotFound);
+      expect(await status(old.id)).toBe("active");
+    });
+
+    it("refuses to replace a memory of another kind", async () => {
+      const old = await b.say("episode", "Talked about the quillxkind locker 51", here(), {}, ben);
+      await expect(b.say("fact", "The quillxkind locker is 52", here(), { supersedes: old.id, because: "it moved" }, ben)).rejects.toBeInstanceOf(NotFound);
+      expect(await status(old.id)).toBe("active");
+    });
+
+    it("shows a share of the new memory the reason, and no word of the memory it replaced", async () => {
+      const old = await b.say("fact", "The quillxshare safe code is 4711", here(), {}, ben);
+      const next = await b.say("fact", "The quillxshare safe code is 0815", here(), { supersedes: old.id, because: "the safe was reset" }, ben);
+      await share(b.ctx, owner(), next.id, ann.agent!, true);
+      const toAnn = await changeOf(ann, "quillxshare safe code", next.id);
+      expect(toAnn.change).toBe("replaces an earlier memory, because the safe was reset");
+      expect(toAnn.text).not.toContain("4711");
+      expect((await changeOf(ben, "quillxshare safe code", next.id)).change).toBe('was "The quillxshare safe code is 4711", because the safe was reset');
+      await share(b.ctx, owner(), next.id, ann.agent!, false);
+    });
+
+    it("shows no word of what a kept fact replaced to an agent that reads it only because it is kept", async () => {
+      const old = await b.say("fact", "Olivia's quillxpin bank PIN is 9911", here(), { mind: "person" });
+      await b.keep(old.id);
+      const next = await b.say("fact", "Olivia's quillxpin bank PIN is 2200", here(), { mind: "person", supersedes: old.id, because: "the card was replaced" });
+      // Kept, so it stands for Ann. With no room to stand, the event brings it into the cued layer with its change.
+      for (const budget of [undefined, { standing: 1 }]) expect((await changeOf(ann, "quillxpin bank PIN", next.id, budget)).text).not.toContain("9911");
+      expect((await changeOf(ann, "quillxpin bank PIN", next.id, { standing: 1 })).change).toBe("replaces an earlier memory, because the card was replaced");
+      expect((await changeOf(b.agent, "quillxpin bank PIN", next.id, { standing: 1 })).change).toContain("9911");
+    });
+  });
+
   it("gives a grant that names another mind only the kinds it names", async () => {
     const theirs = await benWrites("quillkinds");
     const factsOnly = await b.agentFor(await b.ctx.accounts.createPrincipal(b.w.olivia, { kind: "agent", displayName: "Dee" }), { minds: [{ mind: benId, kinds: ["fact"] }] });

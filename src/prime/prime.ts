@@ -80,12 +80,13 @@ export async function prime(ctx: Pick<Ctx, "db">, caller: Caller, raw: PrimeInpu
     // memories the best hits are tied to, come with them.
     // Recall caps a query at 1,000 characters. A longer any-word search matches most of the store and flattens the ranking.
     const search = input.event.text.slice(0, PRIMING_SEARCH);
-    const hits = await read({ query: search, kinds: WORLD_KINDS, matchOnly: true, limit: 30 });
-    const about = subjectIds.length ? await read({ query: "", kinds: WORLD_KINDS, subjectIds, limit: 30 }) : [];
+    // Each comes with what it replaced (M5), so the change is read whenever the new memory is.
+    const hits = await read({ query: search, kinds: WORLD_KINDS, matchOnly: true, limit: 30, changes: true });
+    const about = subjectIds.length ? await read({ query: "", kinds: WORLD_KINDS, subjectIds, limit: 30, changes: true }) : [];
     const pairs = await associationsOf(q, caller.tenant, hits.slice(0, 5).map((h) => h.id));
     const others = [...new Set(pairs.map((p) => p.other_id))];
-    const tied = others.length ? await read({ query: "", kinds: WORLD_KINDS, ids: others, limit: others.length }) : [];
-    const [best] = await read({ query: search, kinds: SKILL_KINDS, matchOnly: true, limit: 1 });
+    const tied = others.length ? await read({ query: "", kinds: WORLD_KINDS, ids: others, limit: others.length, changes: true }) : [];
+    const [best] = await read({ query: search, kinds: SKILL_KINDS, matchOnly: true, limit: 1, changes: true });
     const [file] = best ? await skillsOf(q, caller.tenant, [best]) : [];
     const cued = new Map<string, Candidate>();
     const add = (c: Candidate) => { if (!cued.has(c.memory.id) && !standingIds.has(c.memory.id)) cued.set(c.memory.id, c); };
@@ -116,7 +117,9 @@ export async function prime(ctx: Pick<Ctx, "db">, caller: Caller, raw: PrimeInpu
 
     const text = { standing: standingText, cued: renderPrimingLayer("cued", cuedItems), recent: renderPrimingLayer("recent", recentItems) };
     const contextHash = sha256(canonicalJson(text));
-    const ids = [...new Set([...standingItems, ...cuedItems, ...recentItems].map((i) => i.id))];
+    // A memory whose text a change quotes was handed over too, so the log names it.
+    const quoted = cuedCandidates.flatMap((c) => (cuedIds.has(c.memory.id) && c.memory.change?.was ? [c.memory.change.was.id] : []));
+    const ids = [...new Set([...standingItems, ...cuedItems, ...recentItems].map((i) => i.id).concat(quoted))];
     // The event's words are not kept: they are a search, and the person may not have meant them to last.
     const decisionId = await writeDecision(q, reader, `(prime ${input.event.kind})`, ids, contextHash);
     const hash = sha256(standingText);

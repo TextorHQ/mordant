@@ -357,7 +357,7 @@ describe("the gate", () => {
 });
 
 describe("a sharded run", () => {
-  const arms: Arm[] = ["mordant_prime", "single_tidy", "index_topics", "null"];
+  const arms: Arm[] = ["mordant_prime", "single_tidy", "index_topics", "agents_md", "null"];
   const sizes = (seeds: number[]) => [100, 1000].map((size) => ({ size, seeds }));
   const whole: Plan = { arms, sizes: sizes([1, 2]), liveProbes: 24, curatedMax: 1000, jobs: 1 };
   /** What a run times or dates is not a result: the seconds, the cell times and the date. */

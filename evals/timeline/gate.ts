@@ -1,4 +1,4 @@
-import { isMordant } from "./arms.js";
+import { asked, isMordant, type Arm } from "./arms.js";
 import { FLOOR } from "./difficulty.js";
 import { PROBE_KINDS } from "./gen.js";
 import { resolveArms, type Cell, type CellExit, type Plan } from "./run.js";
@@ -42,7 +42,7 @@ export function verdict(plan: Plan, run: { cells: Cell[]; exits: CellExit[] }, s
   const nullBad = nulls.filter((c) => c.tallies.all.reached !== 0 || c.tallies.all.tokens !== 0 || c.tallies.nothing.abstain_n === 0 || c.tallies.nothing.abstain !== c.tallies.nothing.abstain_n
     || PROBE_KINDS.some((k) => c.tallies[k].reached !== 0 || c.tallies[k].tokens !== 0) || c.tallies.recognition.hits !== 0 || c.tallies.recognition.fas !== 0);
   // At a store of 1,000 or more every kind of probe is asked, or its numbers say nothing.
-  const kindless = [...new Set(cells.filter((c) => c.size >= 1000).flatMap((c) => PROBE_KINDS.filter((k) => c.tallies[k].n === 0).map((k) => `${k} at ${c.size}`)))];
+  const kindless = [...new Set(cells.filter((c) => c.size >= 1000).flatMap((c) => PROBE_KINDS.filter((k) => asked(c.arm as Arm).includes(k) && c.tallies[k].n === 0).map((k) => `${k} at ${c.size}`)))];
   const bad = [...steps.filter((s) => s.code !== 0).map((s) => `step ${s.name}`), ...run.exits.filter((e) => e.code !== 0).map((e) => `cell ${e.size}/${e.seed}`)];
   return [
     { name: "bound", ok: !missing.length && !extra.length && want.size > 0, detail: `${have.size} of ${want.size} arm-cells ran${missing.length ? `; missing ${missing.slice(0, 3).join(", ")}` : ""}${extra.length ? `; unexpected ${extra.slice(0, 3).join(", ")}` : ""}` },

@@ -1,6 +1,6 @@
 # Timeline eval
 
-Made by `npm run eval:timeline` at commit `3f733f5` on 2026-12-15, 14819 s. arm64 cpu x4, linux 7.0.0-1020-azure, node v26.14.0, PGlite in process. Recall by meaning: fake-hashed-words@1:r1.
+Made by `npm run eval:timeline` at commit `37f2ae4` on 2026-12-15, 15015 s. arm64 cpu x4, linux 7.0.0-1020-azure, node v26.14.0, PGlite in process. Recall by meaning: fake-hashed-words@1:r1.
 
 Arms: mordant_prime, mordant, mordant_prime_blind, mordant_blind, mordant_prime_nopin, mordant_nopin, mordant_prime_nonote, mordant_nonote, single_uncapped, single_fifo, single_tidy, single_tidy_blind, single_tidy_nopin, index_topics, index_topics_blind, agents_md, null. Skipped single_curated: curated rewrites need a live model: run with --model anthropic:<id> and ANTHROPIC_API_KEY. Skipped index_curated: curated rewrites need a live model: run with --model anthropic:<id> and ANTHROPIC_API_KEY. Seeds per store size (memories: seeds): 100: 20, 1,000: 20, 10,000: 20, 50,000: 20. Scripted: no model was called, so reach says what was in context, not what a model did with it.
 
@@ -339,10 +339,10 @@ What the note costs: the same probes, the same budget, with the note shown and w
 
 | Arm | 100 | 1,000 | 10,000 | 50,000 |
 | --- | --- | --- | --- | --- |
-| mordant_prime | 1,250 (1,214 to 1,285) | 2,216 (2,197 to 2,235) | 2,356 (2,343 to 2,370) | 2,384 (2,371 to 2,398) |
+| mordant_prime | 1,251 (1,214 to 1,285) | 2,216 (2,197 to 2,235) | 2,356 (2,343 to 2,370) | 2,384 (2,371 to 2,398) |
 | mordant_prime_nonote | 1,244 (1,208 to 1,279) | 2,209 (2,189 to 2,228) | 2,354 (2,341 to 2,367) | 2,381 (2,368 to 2,396) |
-| mordant | 2,129 (2,079 to 2,180) | 3,855 (3,827 to 3,882) | 4,039 (4,021 to 4,057) | 4,070 (4,054 to 4,087) |
-| mordant_nonote | 2,123 (2,073 to 2,174) | 3,848 (3,819 to 3,875) | 4,037 (4,018 to 4,054) | 4,067 (4,051 to 4,085) |
+| mordant | 2,131 (2,081 to 2,183) | 3,859 (3,831 to 3,886) | 4,043 (4,024 to 4,061) | 4,073 (4,057 to 4,091) |
+| mordant_nonote | 2,125 (2,075 to 2,176) | 3,852 (3,823 to 3,878) | 4,040 (4,021 to 4,058) | 4,071 (4,054 to 4,088) |
 
 ### Change-recall
 
@@ -537,8 +537,8 @@ Estimated tokens of memory text placed in front of the model, bytes / 4. Mean ov
 
 | Arm | 100 | 1,000 | 10,000 | 50,000 |
 | --- | --- | --- | --- | --- |
-| mordant_prime | 1,250 (1,214 to 1,285) | 2,216 (2,197 to 2,235) | 2,356 (2,343 to 2,370) | 2,384 (2,371 to 2,398) |
-| mordant | 2,129 (2,079 to 2,180) | 3,855 (3,827 to 3,882) | 4,039 (4,021 to 4,057) | 4,070 (4,054 to 4,087) |
+| mordant_prime | 1,251 (1,214 to 1,285) | 2,216 (2,197 to 2,235) | 2,356 (2,343 to 2,370) | 2,384 (2,371 to 2,398) |
+| mordant | 2,131 (2,081 to 2,183) | 3,859 (3,831 to 3,886) | 4,043 (4,024 to 4,061) | 4,073 (4,057 to 4,091) |
 | single_uncapped | 1,474 (1,452 to 1,497) | 12,062 (11,977 to 12,155) | 117,982 (117,664 to 118,269) | 199,991 (199,989 to 199,993) |
 | single_fifo | 1,474 (1,452 to 1,497) | 2,953 (2,923 to 2,989) | 3,022 (2,996 to 3,048) | 2,922 (2,900 to 2,946) |
 | single_tidy | 1,421 (1,392 to 1,449) | 2,544 (2,483 to 2,601) | 2,592 (2,552 to 2,632) | 2,551 (2,497 to 2,604) |

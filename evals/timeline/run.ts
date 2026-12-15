@@ -115,7 +115,7 @@ export function partsOf(arms: Arm[]): Arm[][] {
 }
 
 const embeddingConfig = () =>
-  loadConfig({ MORDANT_EMBEDDER: process.env.MORDANT_EMBEDDER ?? "fake", ...(process.env.MORDANT_MODELS_DIR ? { MORDANT_MODELS_DIR: process.env.MORDANT_MODELS_DIR } : {}) }).embedding;
+  loadConfig({ MORDANT_EMBEDDER: process.env.MORDANT_EMBEDDER ?? "local", ...(process.env.MORDANT_MODELS_DIR ? { MORDANT_MODELS_DIR: process.env.MORDANT_MODELS_DIR } : {}) }).embedding;
 const innerEmbedder = (c: ReturnType<typeof embeddingConfig>) => (c.provider === "off" ? null : c.provider === "fake" ? fakeEmbedder() : localEmbedder(c));
 /** The model recall ranks by meaning with in this run, or "off". The results name it, so a fake run is never read as the real model's. */
 export const evalEmbedderName = () => innerEmbedder(embeddingConfig())?.model ?? "off";

@@ -51,6 +51,10 @@ export type RecalledMemory = {
   valid_to: string | null;
   confidence: number | null;
   payload: Record<string, unknown>;
+  /**
+   * How well the query's words match, above 0 for a word hit and 0 when the query had no words worth searching. A memory
+   * only meaning found scores minus its cosine distance from the query: at most 0, below every word hit, and nearer is higher.
+   */
   score: number;
   /** The forms this memory is kept in. Set by recall; empty when the memory is only its gist. */
   traces?: Trace[];

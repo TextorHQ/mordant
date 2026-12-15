@@ -2,8 +2,10 @@ import { execFile } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { tmpdir } from "node:os";
 import { loadConfig } from "../../src/config.js";
 import { createContext } from "../../src/context.js";
+import { cachedEmbedder, fakeEmbedder, localEmbedder, type Embedder } from "../../src/encode/embedder.js";
 import { AGENT_INSTRUCTION } from "../prime/arms.js";
 import { modelFor, type Model } from "../prime/model.js";
 import { ARMS, isLive, probesFor, type Arm, type ArmRun } from "./arms.js";
@@ -112,6 +114,25 @@ export function partsOf(arms: Arm[]): Arm[][] {
   return [arms.filter((a) => !apart.flat().includes(a)), ...apart].filter((p) => p.length);
 }
 
+const embeddingConfig = () =>
+  loadConfig({ MORDANT_EMBEDDER: process.env.MORDANT_EMBEDDER ?? "fake", ...(process.env.MORDANT_MODELS_DIR ? { MORDANT_MODELS_DIR: process.env.MORDANT_MODELS_DIR } : {}) }).embedding;
+const innerEmbedder = (c: ReturnType<typeof embeddingConfig>) => (c.provider === "off" ? null : c.provider === "fake" ? fakeEmbedder() : localEmbedder(c));
+/** The model recall ranks by meaning with in this run, or "off". The results name it, so a fake run is never read as the real model's. */
+export const evalEmbedderName = () => innerEmbedder(embeddingConfig())?.model ?? "off";
+
+let embedder: Promise<Embedder | null> | undefined;
+/**
+ * The embedder every Mordant variant of this process shares: the fake one, as CI's, unless MORDANT_EMBEDDER names
+ * `local` (the real model) or `off`. The committed results use the fake one, so the tests can make them again offline. It is loaded before the first probe, so recall ranks by meaning from the first probe on and a run re-derives,
+ * and its vectors are kept by content hash, so variants that write the same memories embed them once.
+ */
+export const evalEmbedder = () => (embedder ??= (async () => {
+  const inner = innerEmbedder(embeddingConfig());
+  if (!inner) return null;
+  await inner.embed(["load the model"]);
+  return cachedEmbedder(inner, process.env.MORDANT_EMBEDDING_CACHE_DIR ?? join(tmpdir(), "mordant-eval-vectors"));
+})());
+
 /** Plays one timeline in every arm and scores each. Mordant runs in its own fresh database. */
 export async function runCell(size: number, seed: number, o: CellOptions): Promise<Cell[]> {
   const tl = timeline(seed, size);
@@ -125,7 +146,7 @@ export async function runCell(size: number, seed: number, o: CellOptions): Promi
   };
   for (const [variant, prime, full] of SIMS) {
     if (!o.arms.includes(prime) && !o.arms.includes(full)) continue;
-    const ctx = await createContext({ config: loadConfig({}), inMemory: true });
+    const ctx = await createContext({ config: loadConfig({}), inMemory: true, embedder: await evalEmbedder() });
     try {
       const t0 = performance.now();
       const both = await runMordant(ctx, tl, { variant });
@@ -188,6 +209,8 @@ export async function runCells(plan: Plan, log: (line: string) => void, tamper?:
   const cells: Cell[] = [];
   const exits = new Map<string, CellExit & { left: number }>();
   const model = plan.model ? modelFor(plan.model) : undefined;
+  // The first load may download the model. It happens here once, not in every process at once into one folder.
+  await evalEmbedder();
   let next = 0;
   const worker = async () => {
     for (let t = todo[next++]; t; t = todo[next++]) {

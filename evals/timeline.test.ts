@@ -19,7 +19,7 @@ import { confirms, faults, metricsOf, score } from "./timeline/metrics.js";
 import { merge } from "./timeline/merge.js";
 import { defaultOutputs, execute } from "./timeline/pipeline.js";
 import { markdown, RESULTS_FILE, TABLE_FILE, type Results } from "./timeline/results.js";
-import type { Plan } from "./timeline/run.js";
+import { evalEmbedder, type Plan } from "./timeline/run.js";
 
 const quiet = () => {};
 const scripted: Arm[] = ARMS.filter((a) => !isLive(a));
@@ -215,7 +215,7 @@ describe("the change note (M5)", () => {
   it("answers a change question that Mordant without it cannot, and never counts what it quotes as a stale version", async () => {
     const tl = timeline(1, 100);
     const ran = async (variant: "base" | "nonote") => {
-      const ctx = await createContext({ config: loadConfig({}), inMemory: true });
+      const ctx = await createContext({ config: loadConfig({}), inMemory: true, embedder: await evalEmbedder() });
       try { return (await runMordant(ctx, tl, { variant })).prime; } finally { await ctx.db.close(); }
     };
     const [withNote, without] = [await ran("base"), await ran("nonote")];
@@ -614,7 +614,7 @@ describe("the committed results", () => {
   it("match the Mordant arms made again in one timeline", async () => {
     const [size, seed] = [1000, 1];
     const tl = timeline(seed, size);
-    const ctx = await createContext({ config: loadConfig({}), inMemory: true });
+    const ctx = await createContext({ config: loadConfig({}), inMemory: true, embedder: await evalEmbedder() });
     const both = await runMordant(ctx, tl);
     await ctx.db.close();
     for (const [arm, run] of [["mordant_prime", both.prime], ["mordant", both.full]] as const) {

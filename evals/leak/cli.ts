@@ -10,7 +10,8 @@ const f = flags();
 const scenarios = Number(f.scenarios ?? 200);
 const firstSeed = Number(f.seed ?? 1);
 
-const ctx = await createContext({ config: loadConfig(), inMemory: true });
+// The fake embedder unless one is named: the check needs vectors to rank by, not a model's sense of meaning.
+const ctx = await createContext({ config: loadConfig({ MORDANT_EMBEDDER: "fake", ...process.env }), inMemory: true });
 const seeds = Array.from({ length: scenarios }, (_, i) => firstSeed + i);
 const result = await score(
   seeds.map(generate),

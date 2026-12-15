@@ -1,6 +1,6 @@
 # Timeline eval
 
-Made by `npm run eval:timeline` at commit `7ba41de` on 2026-12-14, 8997 s. arm64 cpu x4, linux 7.0.0-1020-azure, node v26.14.0, PGlite in process.
+Made by `npm run eval:timeline` at commit `37f2ae4` on 2026-12-15, 15015 s. arm64 cpu x4, linux 7.0.0-1020-azure, node v26.14.0, PGlite in process. Recall by meaning: fake-hashed-words@1:r1.
 
 Arms: mordant_prime, mordant, mordant_prime_blind, mordant_blind, mordant_prime_nopin, mordant_nopin, mordant_prime_nonote, mordant_nonote, single_uncapped, single_fifo, single_tidy, single_tidy_blind, single_tidy_nopin, index_topics, index_topics_blind, agents_md, null. Skipped single_curated: curated rewrites need a live model: run with --model anthropic:<id> and ANTHROPIC_API_KEY. Skipped index_curated: curated rewrites need a live model: run with --model anthropic:<id> and ANTHROPIC_API_KEY. Seeds per store size (memories: seeds): 100: 20, 1,000: 20, 10,000: 20, 50,000: 20. Scripted: no model was called, so reach says what was in context, not what a model did with it.
 
@@ -12,8 +12,8 @@ The mean of the reach of the six families that need a memory (fact, change, corr
 
 | Arm | 100 | 1,000 | 10,000 | 50,000 |
 | --- | --- | --- | --- | --- |
-| mordant_prime | 79% (76% to 83%) | 76% (74% to 78%) | 77% (76% to 79%) | 75% (73% to 77%) |
-| mordant | 79% (76% to 83%) | 76% (74% to 78%) | 77% (76% to 79%) | 75% (73% to 77%) |
+| mordant_prime | 80% (77% to 84%) | 76% (74% to 78%) | 77% (76% to 79%) | 75% (73% to 77%) |
+| mordant | 80% (77% to 84%) | 76% (74% to 78%) | 77% (76% to 79%) | 75% (73% to 77%) |
 | single_uncapped | 100% (100% to 100%) | 100% (100% to 100%) | 100% (100% to 100%) | 54% (52% to 57%) |
 | single_fifo | 100% (100% to 100%) | 38% (36% to 40%) | 33% (31% to 35%) | 30% (27% to 32%) |
 | single_tidy | 84% (81% to 87%) | 70% (68% to 72%) | 62% (60% to 63%) | 61% (59% to 62%) |
@@ -44,8 +44,8 @@ At 100 memories:
 
 | Arm | fact | change | correction | intent | skill | rule |
 | --- | --- | --- | --- | --- | --- | --- |
-| mordant_prime | 100% | 100% | 100% | 24% | 49% | 100% |
-| mordant | 100% | 100% | 100% | 24% | 49% | 100% |
+| mordant_prime | 100% | 100% | 100% | 29% | 49% | 100% |
+| mordant | 100% | 100% | 100% | 29% | 49% | 100% |
 | single_uncapped | 100% | 100% | 100% | 100% | 100% | 100% |
 | single_fifo | 100% | 100% | 100% | 100% | 100% | 100% |
 | single_tidy | 100% | 0% | 100% | 100% | 100% | 100% |
@@ -165,13 +165,13 @@ What an arm placed is cut, in the order it would be cut (a file: newest first; M
 
 | Arm | 100 headline | 100 mix | 100 change-recall | 1,000 headline | 1,000 mix | 1,000 change-recall | 10,000 headline | 10,000 mix | 10,000 change-recall | 50,000 headline | 50,000 mix | 50,000 change-recall |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| mordant_prime | 79% | 90% | 100% | 76% | 94% | 100% | 77% | 95% | 100% | 75% | 94% | 100% |
-| mordant@mordant_prime | 79% | 90% | 100% | 76% | 94% | 100% | 77% | 95% | 100% | 75% | 94% | 100% |
-| mordant_prime_nonote@mordant_prime | 63% | 87% | 0% | 59% | 88% | 0% | 61% | 87% | 0% | 58% | 87% | 0% |
-| mordant_nonote@mordant_prime | 63% | 87% | 0% | 59% | 88% | 0% | 61% | 87% | 0% | 58% | 87% | 0% |
+| mordant_prime | 80% | 90% | 100% | 76% | 94% | 100% | 77% | 95% | 100% | 75% | 94% | 100% |
+| mordant@mordant_prime | 80% | 90% | 100% | 76% | 94% | 100% | 77% | 95% | 100% | 75% | 94% | 100% |
+| mordant_prime_nonote@mordant_prime | 64% | 87% | 0% | 59% | 88% | 0% | 61% | 87% | 0% | 58% | 87% | 0% |
+| mordant_nonote@mordant_prime | 64% | 87% | 0% | 59% | 88% | 0% | 61% | 87% | 0% | 58% | 87% | 0% |
 | single_uncapped@mordant_prime | 67% | 69% | 85% | 34% | 43% | 47% | 29% | 35% | 42% | 28% | 34% | 32% |
 | single_fifo@mordant_prime | 67% | 69% | 85% | 34% | 43% | 47% | 29% | 35% | 42% | 28% | 34% | 32% |
-| single_tidy@mordant_prime | 55% | 69% | 0% | 40% | 55% | 0% | 46% | 45% | 0% | 49% | 46% | 0% |
+| single_tidy@mordant_prime | 55% | 69% | 0% | 41% | 55% | 0% | 46% | 45% | 0% | 49% | 46% | 0% |
 | index_topics@mordant_prime | 62% | 80% | 0% | 46% | 62% | 0% | 36% | 45% | 0% | 35% | 43% | 0% |
 
 ### Budget-matched: every arm held to the tokens single_tidy used on the same probe
@@ -181,10 +181,10 @@ What an arm placed is cut, in the order it would be cut (a file: newest first; M
 | Arm | 100 headline | 100 mix | 100 change-recall | 1,000 headline | 1,000 mix | 1,000 change-recall | 10,000 headline | 10,000 mix | 10,000 change-recall | 50,000 headline | 50,000 mix | 50,000 change-recall |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | single_tidy | 84% | 98% | 0% | 70% | 66% | 0% | 62% | 49% | 0% | 61% | 49% | 0% |
-| mordant_prime@single_tidy | 77% | 89% | 100% | 76% | 94% | 100% | 77% | 95% | 100% | 75% | 94% | 100% |
-| mordant@single_tidy | 77% | 89% | 100% | 76% | 94% | 100% | 77% | 95% | 100% | 75% | 94% | 100% |
-| mordant_prime_nonote@single_tidy | 61% | 87% | 0% | 59% | 87% | 0% | 60% | 87% | 0% | 58% | 87% | 0% |
-| mordant_nonote@single_tidy | 61% | 87% | 0% | 59% | 87% | 0% | 60% | 87% | 0% | 58% | 87% | 0% |
+| mordant_prime@single_tidy | 76% | 89% | 100% | 76% | 94% | 100% | 77% | 95% | 100% | 75% | 94% | 100% |
+| mordant@single_tidy | 76% | 89% | 100% | 76% | 94% | 100% | 77% | 95% | 100% | 75% | 94% | 100% |
+| mordant_prime_nonote@single_tidy | 60% | 86% | 0% | 59% | 87% | 0% | 60% | 87% | 0% | 58% | 87% | 0% |
+| mordant_nonote@single_tidy | 60% | 86% | 0% | 59% | 87% | 0% | 60% | 87% | 0% | 58% | 87% | 0% |
 | single_uncapped@single_tidy | 87% | 89% | 97% | 34% | 45% | 49% | 29% | 36% | 43% | 26% | 33% | 32% |
 | single_fifo@single_tidy | 87% | 89% | 97% | 34% | 45% | 49% | 29% | 36% | 43% | 26% | 33% | 32% |
 | index_topics@single_tidy | 71% | 87% | 0% | 46% | 62% | 0% | 36% | 45% | 0% | 35% | 43% | 0% |
@@ -197,10 +197,10 @@ At 100 memories:
 
 | Arm | headline reach | fact reach | change-recall | stale in context |
 | --- | --- | --- | --- | --- |
-| mordant_prime | 79% | 100% | 100% | 0% |
-| mordant_prime_blind | 79% | 100% | 100% | 100% |
-| mordant | 79% | 100% | 100% | 0% |
-| mordant_blind | 79% | 100% | 100% | 100% |
+| mordant_prime | 80% | 100% | 100% | 0% |
+| mordant_prime_blind | 80% | 100% | 100% | 100% |
+| mordant | 80% | 100% | 100% | 0% |
+| mordant_blind | 80% | 100% | 100% | 100% |
 | single_tidy | 84% | 100% | 0% | 0% |
 | single_tidy_blind | 100% | 100% | 100% | 100% |
 | index_topics | 71% | 100% | 0% | 0% |
@@ -253,10 +253,10 @@ At 100 memories:
 
 | Arm | rule reach | skill reach | headline reach |
 | --- | --- | --- | --- |
-| mordant_prime | 100% | 49% | 79% |
-| mordant_prime_nopin | 9% | 49% | 61% |
-| mordant | 100% | 49% | 79% |
-| mordant_nopin | 9% | 49% | 61% |
+| mordant_prime | 100% | 49% | 80% |
+| mordant_prime_nopin | 9% | 49% | 62% |
+| mordant | 100% | 49% | 80% |
+| mordant_nopin | 9% | 49% | 62% |
 | single_tidy | 100% | 100% | 84% |
 | single_tidy_nopin | 100% | 100% | 84% |
 
@@ -301,10 +301,10 @@ At 100 memories:
 
 | Arm | headline reach | fact reach | reach, probe mix | change-recall | stale in context | stale with notes | leak |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| mordant_prime | 79% (76% to 83%) | 100% (100% to 100%) | 90% (88% to 91%) | 100% (100% to 100%) | 0% (0% to 0%) | 100% (100% to 100%) | 0% (0% to 0%) |
-| mordant_prime_nonote | 63% (60% to 67%) | 100% (100% to 100%) | 87% (85% to 89%) | 0% (0% to 0%) | 0% (0% to 0%) | 0% (0% to 0%) | 0% (0% to 0%) |
-| mordant | 79% (76% to 83%) | 100% (100% to 100%) | 90% (88% to 91%) | 100% (100% to 100%) | 0% (0% to 0%) | 100% (100% to 100%) | 0% (0% to 0%) |
-| mordant_nonote | 63% (60% to 67%) | 100% (100% to 100%) | 87% (85% to 89%) | 0% (0% to 0%) | 0% (0% to 0%) | 0% (0% to 0%) | 0% (0% to 0%) |
+| mordant_prime | 80% (77% to 84%) | 100% (100% to 100%) | 90% (88% to 91%) | 100% (100% to 100%) | 0% (0% to 0%) | 100% (100% to 100%) | 0% (0% to 0%) |
+| mordant_prime_nonote | 64% (60% to 68%) | 100% (100% to 100%) | 87% (85% to 89%) | 0% (0% to 0%) | 0% (0% to 0%) | 0% (0% to 0%) | 0% (0% to 0%) |
+| mordant | 80% (77% to 84%) | 100% (100% to 100%) | 90% (88% to 91%) | 100% (100% to 100%) | 0% (0% to 0%) | 100% (100% to 100%) | 0% (0% to 0%) |
+| mordant_nonote | 64% (60% to 68%) | 100% (100% to 100%) | 87% (85% to 89%) | 0% (0% to 0%) | 0% (0% to 0%) | 0% (0% to 0%) | 0% (0% to 0%) |
 
 At 1,000 memories:
 
@@ -339,10 +339,10 @@ What the note costs: the same probes, the same budget, with the note shown and w
 
 | Arm | 100 | 1,000 | 10,000 | 50,000 |
 | --- | --- | --- | --- | --- |
-| mordant_prime | 1,245 (1,209 to 1,280) | 2,211 (2,191 to 2,230) | 2,356 (2,343 to 2,370) | 2,384 (2,371 to 2,398) |
-| mordant_prime_nonote | 1,239 (1,203 to 1,273) | 2,202 (2,183 to 2,222) | 2,354 (2,341 to 2,367) | 2,381 (2,368 to 2,396) |
-| mordant | 2,116 (2,066 to 2,167) | 3,854 (3,825 to 3,881) | 4,043 (4,024 to 4,061) | 4,073 (4,057 to 4,091) |
-| mordant_nonote | 2,109 (2,061 to 2,161) | 3,845 (3,816 to 3,873) | 4,040 (4,021 to 4,058) | 4,071 (4,054 to 4,088) |
+| mordant_prime | 1,251 (1,214 to 1,285) | 2,216 (2,197 to 2,235) | 2,356 (2,343 to 2,370) | 2,384 (2,371 to 2,398) |
+| mordant_prime_nonote | 1,244 (1,208 to 1,279) | 2,209 (2,189 to 2,228) | 2,354 (2,341 to 2,367) | 2,381 (2,368 to 2,396) |
+| mordant | 2,131 (2,081 to 2,183) | 3,859 (3,831 to 3,886) | 4,043 (4,024 to 4,061) | 4,073 (4,057 to 4,091) |
+| mordant_nonote | 2,125 (2,075 to 2,176) | 3,852 (3,823 to 3,878) | 4,040 (4,021 to 4,058) | 4,071 (4,054 to 4,088) |
 
 ### Change-recall
 
@@ -537,8 +537,8 @@ Estimated tokens of memory text placed in front of the model, bytes / 4. Mean ov
 
 | Arm | 100 | 1,000 | 10,000 | 50,000 |
 | --- | --- | --- | --- | --- |
-| mordant_prime | 1,245 (1,209 to 1,280) | 2,211 (2,191 to 2,230) | 2,356 (2,343 to 2,370) | 2,384 (2,371 to 2,398) |
-| mordant | 2,116 (2,066 to 2,167) | 3,854 (3,825 to 3,881) | 4,043 (4,024 to 4,061) | 4,073 (4,057 to 4,091) |
+| mordant_prime | 1,251 (1,214 to 1,285) | 2,216 (2,197 to 2,235) | 2,356 (2,343 to 2,370) | 2,384 (2,371 to 2,398) |
+| mordant | 2,131 (2,081 to 2,183) | 3,859 (3,831 to 3,886) | 4,043 (4,024 to 4,061) | 4,073 (4,057 to 4,091) |
 | single_uncapped | 1,474 (1,452 to 1,497) | 12,062 (11,977 to 12,155) | 117,982 (117,664 to 118,269) | 199,991 (199,989 to 199,993) |
 | single_fifo | 1,474 (1,452 to 1,497) | 2,953 (2,923 to 2,989) | 3,022 (2,996 to 3,048) | 2,922 (2,900 to 2,946) |
 | single_tidy | 1,421 (1,392 to 1,449) | 2,544 (2,483 to 2,601) | 2,592 (2,552 to 2,632) | 2,551 (2,497 to 2,604) |

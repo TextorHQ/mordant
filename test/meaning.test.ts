@@ -3,6 +3,7 @@ import { loadConfig } from "../src/config.js";
 import { createContext, type Ctx } from "../src/context.js";
 import { DIMS, fakeEmbedder, type Embedder, type ModelId } from "../src/encode/embedder.js";
 import { remember } from "../src/encode/remember.js";
+import { prime } from "../src/prime/prime.js";
 import { recall } from "../src/recall/recall.js";
 import { world, type World } from "./helpers.js";
 
@@ -79,6 +80,54 @@ describe("recall by meaning", () => {
     const withHidden = (await ask("vehicle", here)).map((i) => [i.id, i.score]);
     expect(withHidden).toEqual(without);
     expect(withHidden.map(([id]) => id)).not.toContain(hidden.id);
+  });
+
+  it("never lets a hidden memory as near as a visible one take its place on a short page", async () => {
+    const top = async () => (await recall(ctx, w.caller, { channel_id: w.ch.bob, query: "vehicle", limit: 1 })).items.map((i) => i.id);
+    const mine = await say("Bob drives an old automobile to work.", w.ch.bob);
+    await ctx.embedding.drain();
+    const before = await top();
+    // Newer and exactly as near, so a meaning rank over more than the visible memories would put it first and push mine off.
+    await say("Alice keeps a private automobile secret.", w.ch.alice);
+    await ctx.embedding.drain();
+    expect(before).toEqual([mine.id]);
+    expect(await top()).toEqual(before);
+  });
+});
+
+describe("a priming by meaning", () => {
+  // A floor, so only a memory of the event's concept is near it.
+  beforeEach(() => open(conceptual({ floor: 0.5 })));
+  const big = { standing: 20_000, cued: 20_000, recent: 20_000 };
+  const cuedOf = async (cued: number) =>
+    (await prime(ctx, w.caller, { channel_id: w.ch.private, event: { text: "harvest vehicle", subject_ids: [w.people.bob] }, budget: { ...big, cued } })).cued;
+
+  it("fills a tight budget with the words' hits and the people before anything only meaning found", async () => {
+    const hits = [await say("The harvest festival is on Saturday."), await say("Harvest tools are kept in the shed.")];
+    const about: { id: string }[] = [];
+    for (let i = 0; i < 6; i++) about.push(await remember(ctx, w.caller, { channel_id: w.ch.private, kind: "fact", content: `Bob mends fence number ${i} each spring.`, subject_ids: [w.people.bob] }));
+    const tiedToNear = await say("The garage door sticks in winter.");
+    const near: { id: string }[] = [];
+    for (let i = 0; i < 4; i++) near.push(await remember(ctx, w.caller, { channel_id: w.ch.private, kind: "fact", content: `An old automobile sits in lot ${i}.`, associated_with: i ? [] : [tiedToNear.id] }));
+    const promise = await remember(ctx, w.caller, { channel_id: w.ch.private, kind: "intent", content: "Take the automobile in for service." });
+    await ctx.embedding.drain();
+
+    const full = await cuedOf(20_000);
+    const whys = full.items.map((i) => i.why);
+    expect(full.items.filter((i) => i.why === "similar_meaning").map((i) => i.id).sort()).toEqual(near.map((m) => m.id).sort());
+    expect(full.items.find((i) => i.id === promise.id)?.why).toBe("open_promise");
+    // Meaning alone ties in no associations.
+    expect(full.items.map((i) => i.id)).not.toContain(tiedToNear.id);
+    // Everything only meaning found, the promise too, comes after every hit and every memory about Bob.
+    const firstNear = Math.min(whys.indexOf("similar_meaning"), full.items.findIndex((i) => i.id === promise.id));
+    expect(firstNear).toBeGreaterThan(Math.max(whys.lastIndexOf("about_these_people"), whys.lastIndexOf("matches_event")));
+
+    // Room for the two hits and four of the six memories about Bob, and nothing more.
+    const room = full.items.filter((i) => i.why !== "similar_meaning" && i.id !== promise.id).slice(0, 6).reduce((n, i) => n + i.tokens, 0);
+    const tight = await cuedOf(room);
+    expect(tight.items.map((i) => i.why).sort()).toEqual([...Array(2).fill("matches_event"), ...Array(4).fill("about_these_people")].sort());
+    expect(tight.items.map((i) => i.id)).toEqual(expect.arrayContaining(hits.map((h) => h.id)));
+    expect(tight.items.filter((i) => about.some((m) => m.id === i.id))).toHaveLength(4);
   });
 });
 

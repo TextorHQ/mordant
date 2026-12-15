@@ -81,25 +81,35 @@ export async function prime(ctx: Pick<Ctx, "db" | "embedding">, caller: Caller, 
     const standingIds = new Set(standingItems.map((i) => i.id));
 
     // Cued: what the event brings to mind. The event's own words search; the people it is about, and the
-    // memories the best hits are tied to, come with them.
+    // memories the best hits are tied to, come with them. Meaning adds what the words did not find, after them.
     // Each comes with what it replaced (M5), so the change is read whenever the new memory is.
-    const hits = await read({ query: search, kinds: WORLD_KINDS, matchOnly: true, limit: 30, changes: true, meaning });
+    const hits = await read({ query: search, kinds: WORLD_KINDS, matchOnly: true, limit: 30, changes: true });
+    const hitIds = new Set(hits.map((h) => h.id));
+    // Only a word hit ties in its associations or hands over a skill's steps, so meaning alone never brings either.
+    const near = meaning && hits.length < 30
+      ? (await read({ query: search, kinds: WORLD_KINDS, matchOnly: true, limit: 30, changes: true, meaning })).filter((m) => !hitIds.has(m.id))
+      : [];
     const about = subjectIds.length ? await read({ query: "", kinds: WORLD_KINDS, subjectIds, limit: 30, changes: true }) : [];
     const pairs = await associationsOf(q, caller.tenant, hits.slice(0, 5).map((h) => h.id));
     const others = [...new Set(pairs.map((p) => p.other_id))];
     const tied = others.length ? await read({ query: "", kinds: WORLD_KINDS, ids: others, limit: others.length, changes: true }) : [];
-    const [best] = await read({ query: search, kinds: SKILL_KINDS, matchOnly: true, limit: 1, changes: true, meaning });
+    const [best] = await read({ query: search, kinds: SKILL_KINDS, matchOnly: true, limit: 1, changes: true });
     const [file] = best ? await skillsOf(q, caller.tenant, [best]) : [];
     const cued = new Map<string, Candidate>();
     const add = (c: Candidate) => { if (!cued.has(c.memory.id) && !standingIds.has(c.memory.id)) cued.set(c.memory.id, c); };
     for (const m of hits) add(cand(m, "matches_event"));
     for (const m of about) add(cand(m, m.kind === "intent" ? "open_promise" : "about_these_people"));
     for (const m of tied) add(cand(m, "associated"));
+    // What only meaning found, a promise included, comes after everything else, nearest first. A promise is an open promise however it was found.
+    const nearOnly = new Set(near.filter((m) => !cued.has(m.id)).map((m) => m.id));
+    for (const m of near) add(cand(m, m.kind === "intent" ? "open_promise" : "similar_meaning"));
     // The skill's instructions may stand beside its name in the standing layer.
     if (best && file) cued.set(best.id, cand(best, "skill_instructions", file.file));
     const ranked = [...cued.values()].sort((a, b) => b.memory.score - a.memory.score || byTime(b.memory, a.memory));
-    const byReason = CUED_ORDER.map((whys) => ranked.filter((c) => whys.includes(c.why)));
-    const cuedCandidates = [...byReason.flatMap((l) => l.slice(0, 1)), ...byReason.flatMap((l) => l.slice(1))];
+    const byReason = CUED_ORDER.map((whys) => ranked.filter((c) => whys.includes(c.why) && !nearOnly.has(c.memory.id)));
+    const cuedCandidates = [
+      ...byReason.flatMap((l) => l.slice(0, 1)), ...byReason.flatMap((l) => l.slice(1)), ...ranked.filter((c) => nearOnly.has(c.memory.id)),
+    ];
     name(cuedCandidates.map((c) => c.memory.id), standingCandidates.map((c) => c.memory.id));
     const cuedItems = fillBudget(await itemsOf(cuedCandidates), input.budget.cued, false);
     const cuedIds = new Set(cuedItems.map((i) => i.id));

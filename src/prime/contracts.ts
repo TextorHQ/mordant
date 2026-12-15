@@ -30,7 +30,7 @@ export type PrimeInput = z.input<typeof PrimeInput>;
 /** Why an item is in a priming. */
 export const PRIMING_WHYS = [
   "trait", "adaptation", "narrative", "skill", "pinned",
-  "matches_event", "about_these_people", "open_promise", "associated", "skill_instructions", "recent",
+  "matches_event", "about_these_people", "open_promise", "associated", "skill_instructions", "similar_meaning", "recent",
 ] as const;
 
 // The answer is a schema as well as a type, so the JSON Schema in docs/priming/ is made from the same source.

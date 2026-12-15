@@ -228,33 +228,31 @@ async function channelAdmitted(q: Queryable, reader: ChannelReader, opts: Select
      --     A memory less similar than the model's floor, the cosine unrelated text reaches, is not found by meaning.
      --     Ties break as the final order does, so a run gives the same order every time.
      --     Meaning only fills the slots the words leave, so when the words' hits fill the page the scan does not run.
+     --     Text with no words worth searching has no hits to fill after: every visible memory matches, ranked by nothing.
      meaning as (
        select v.id, cosine_distance(e.embedding, $24::vector) as d
        from visible v join memory_embedding e on e.memory_id = v.id and e.model = $25
        where cosine_distance(e.embedding, $24::vector) <= $26
-         and ((select q from tsq) is null or (select count(*) from (select 1 from found limit $8) page) < $8)
+         and (select q from tsq) is not null and (select count(*) from (select 1 from found limit $8) page) < $8
        order by d, v.recorded_at desc, v.id limit $8),
-     -- 2c. ordered: the words' hits first, in the words' own order, then what only meaning found, nearest first.
+     -- 2c. ordered: band 0, the words' hits in the words' own order, then band 1, what only meaning found, nearest first.
      --     Meaning never moves or displaces a word hit. Equal-weight rank fusion did: near-duplicates about other people
      --     outranked the memory a name asked for, and on bge-small at 50,000 memories correction reach fell from 95% to 46%.
-     --     The score says so: 2 + the words' rank for a hit, 1 to 1.5 by nearness for what only meaning found. Without words
-     --     worth searching there are no hits, and the unranked rest of found scores 0, so it comes last, newest first.
+     --     A hit scores the words' rank, as with no vector. What only meaning found scores minus its cosine distance, so at
+     --     most 0, below every hit, and nearer is higher.
      ordered as (
-       select f.*, case when f.hit then 2 + f.rel when mn.d is not null then 1 + (2 - mn.d) / 4 else f.rel end as score
-       from (select f.*, (select q from tsq) is not null as hit from found f
-             union all
-             select v.*, 0::float8, false from visible v join meaning mn on mn.id = v.id
-             where (not $16 or (select q from tsq) is not null) and not exists (select 1 from found f where f.id = v.id)) f
-       left join meaning mn on mn.id = f.id)` : ""}
+       select f.*, 0 as band from found f
+       union all
+       select v.*, -mn.d, 1 from visible v join meaning mn on mn.id = v.id where not exists (select 1 from found f where f.id = v.id))` : ""}
      -- 3. ranked: the order recall returns, best first.
      select f.id, f.kind, f.content_text as content, f.classification, f.source_type, f.source_trust,
             case when f.writer_id <> f.owner_id then f.writer_id end as author_id,
             case when sm.id is not null then jsonb_build_object('kind', sm.kind, 'id', sm.id, 'name', sm.name)
                  when f.agent_id is not null then jsonb_build_object('kind', 'agent', 'id', f.agent_id)
                  else '{"kind": "person"}'::jsonb end as mind,
-            f.recorded_at, f.valid_from, f.valid_to, f.confidence, f.payload, ${meaning ? "f.score" : "f.rel as score"}${opts.changes ? `, ${change("f")} as change` : ""}
+            f.recorded_at, f.valid_from, f.valid_to, f.confidence, f.payload, f.rel as score${opts.changes ? `, ${change("f")} as change` : ""}
      from ${meaning ? "ordered" : "found"} f left join shared_mind sm on sm.id = f.mind_id
-     order by score desc, f.recorded_at desc, f.id
+     order by ${meaning ? "f.band, " : ""}score desc, f.recorded_at desc, f.id
      limit $8`,
     [caller.tenant, kinds, channel.viewerIds, opts.query.trim(), maxRank, publicOnly, opts.ids ?? null, opts.limit, opts.agentId ?? null,
       opts.ownerId ?? null, opts.unconsolidated ?? false, opts.audienceId ?? null, opts.cue?.dimension ?? null, opts.cue?.value ?? null,

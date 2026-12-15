@@ -2,14 +2,14 @@ import { describe, expect, it } from "vitest";
 import { admitted, anyWord, type Select } from "../src/access/admitted.js";
 import { channelFor } from "../src/access/channel.js";
 import type { Db, Queryable } from "../src/db/index.js";
-import { NotFound, type Caller } from "../src/domain.js";
+import { NotFound, Scope, SELF_KINDS, WORLD_KINDS, type Caller } from "../src/domain.js";
 import { audienceCovers } from "../src/services/roles.js";
 import { score } from "../evals/leak/bench.js";
 import { generate } from "../evals/leak/generate.js";
 import { MordantSystem } from "../evals/leak/mordant.js";
 import { loadConfig } from "../src/config.js";
 import { createContext } from "../src/context.js";
-import { fakeEmbedder } from "../src/encode/embedder.js";
+import { DIMS, fakeEmbedder, type ModelId } from "../src/encode/embedder.js";
 import { Embedding } from "../src/encode/embedding.js";
 
 /**
@@ -194,4 +194,32 @@ describe("admitted() in three steps", () => {
     expect(t.fused).toBeGreaterThan(100);
     expect(t.fusedRows).toBeGreaterThan(100);
   }, 600_000);
+});
+
+describe("admitted() with no vector", () => {
+  /**
+   * The SQL and parameters of a channel read with no vector, as text. The snapshot was written by main's admitted.ts, from before
+   * recall by meaning, so with no vector the query is main's byte for byte. A meaning given with no search changes nothing either.
+   */
+  it("sends the database the same query as before recall by meaning", async () => {
+    const seen: string[] = [];
+    const q: Queryable = { query: async (sql: string, params: unknown[] = []) => (seen.push(`${sql}\n-- ${JSON.stringify(params)}`), []) } as Queryable;
+    const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+    const caller = (minds: Scope["minds"]): Caller =>
+      ({ tenant: id(1), person: id(2), agent: id(3), actor: id(3), grant: id(4), scope: Scope.parse({ minds }), defaultChannel: id(5) });
+    const shared = { via: "channel" as const, caller: caller("all"), channel: { id: id(5), kind: "group" as const, subjectIds: [], viewerIds: [id(2), id(6)] } };
+    const open = { via: "channel" as const, caller: caller([{ mind: "person" }, { mind: id(7), kinds: ["fact"] }]), channel: { id: id(8), kind: "public" as const, subjectIds: [], viewerIds: [] } };
+    const meaning = { model: "stub@1" as ModelId, vector: new Float32Array(DIMS), floor: 0.5 };
+    const selects: Select[] = [
+      { query: "", kinds: SELF_KINDS, limit: 100, agentId: id(3) },
+      { query: "Bob drives a vehicle", kinds: WORLD_KINDS, matchOnly: true, limit: 30, changes: true },
+      { query: "", kinds: WORLD_KINDS, subjectIds: [id(9)], limit: 30, changes: true, meaning },
+      { query: "the", cue: { dimension: "place", value: "Barn" }, limit: 10 },
+      { query: "x", kinds: ["skill"], skillName: "n", ids: [id(10)], ownerId: id(2), unconsolidated: true, audienceId: id(11),
+        recordedAfter: new Date("2026-01-01T00:00:00Z"), dueBefore: new Date("2026-02-01T00:00:00Z"), pinned: true, limit: 1 },
+    ];
+    for (const reader of [shared, open]) for (const s of selects) await admitted(q, reader, s);
+    expect(seen).toHaveLength(10);
+    await expect(seen.join("\n\n==========\n\n")).toMatchFileSnapshot("./__snapshots__/admitted-no-vector.sql");
+  });
 });

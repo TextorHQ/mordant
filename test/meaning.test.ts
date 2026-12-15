@@ -55,14 +55,15 @@ describe("recall by meaning", () => {
     expect(found).toContain(early.id);
   });
 
-  it("ranks a memory that both lists agree on above one only the words found and one only the meaning found", async () => {
-    await say("Tea at the hound show.");
-    await say("An infusion of leaves.");
-    const both = await say("Tea and a good brew.");
+  it("never lets a memory only the meaning found displace one the words found", async () => {
+    const named = await say("Olivia takes her coffee black.");
+    // Nearer the question than the named memory, and newer, so equal-weight fusion would rank them above it.
+    const near = [await say("An infusion of leaves."), await say("A hot infusion at noon.")];
     await ctx.embedding.drain();
-    const items = await ask("tea");
-    expect(items[0]!.id).toBe(both.id);
-    expect(items).toHaveLength(3);
+    const top = async (limit: number) => (await recall(ctx, w.caller, { channel_id: w.ch.private, query: "Olivia brew", limit })).items.map((i) => i.id);
+    expect(await top(1)).toEqual([named.id]);
+    // Meaning fills the slots after the words' hits, nearest first and then newest.
+    expect(await top(3)).toEqual([named.id, near[1]!.id, near[0]!.id]);
   });
 
   it("never reads or ranks a memory the reader may not see", async () => {

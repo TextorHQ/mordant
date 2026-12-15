@@ -49,7 +49,7 @@ export type Select = {
   pinned?: boolean;
   /** Each memory's `change`: null unless it replaced another. */
   changes?: boolean;
-  /** The query's vector. A search with one ranks by meaning as well as words. */
+  /** The query's vector. A search with one adds the memories nearest its meaning after the words' hits. */
   meaning?: Vector;
 };
 
@@ -227,21 +227,24 @@ async function channelAdmitted(q: Queryable, reader: ChannelReader, opts: Select
      --     returned 0.42 of the true nearest ten when 12% of 1,000 memories were visible. Do not write it as <=>.
      --     A memory less similar than the model's floor, the cosine unrelated text reaches, is not found by meaning.
      --     Ties break as the final order does, so a run gives the same order every time.
+     --     Meaning only fills the slots the words leave, so when the words' hits fill the page the scan does not run.
      meaning as (
-       select v.id, row_number() over (order by cosine_distance(e.embedding, $24::vector), v.recorded_at desc, v.id) as r
+       select v.id, cosine_distance(e.embedding, $24::vector) as d
        from visible v join memory_embedding e on e.memory_id = v.id and e.model = $25
        where cosine_distance(e.embedding, $24::vector) <= $26
-       order by r limit $8),
-     -- 2c. fused: reciprocal rank fusion, 1/(60 + rank) of the words plus 1/(60 + rank) of the meaning. A memory in one list scores its half.
-     --     The words' rank breaks ties as the final order does, so a result with no meaning keeps the order of words alone.
-     fused as (
-       select f.*, coalesce(1::float8 / (60 + w.r), 0) + coalesce(1::float8 / (60 + mn.r), 0) as score
-       from (select * from found
+         and ((select q from tsq) is null or (select count(*) from (select 1 from found limit $8) page) < $8)
+       order by d, v.recorded_at desc, v.id limit $8),
+     -- 2c. ordered: the words' hits first, in the words' own order, then what only meaning found, nearest first.
+     --     Meaning never moves or displaces a word hit. Equal-weight rank fusion did: near-duplicates about other people
+     --     outranked the memory a name asked for, and on bge-small at 50,000 memories correction reach fell from 95% to 46%.
+     --     The score says so: 2 + the words' rank for a hit, 1 to 1.5 by nearness for what only meaning found. Without words
+     --     worth searching there are no hits, and the unranked rest of found scores 0, so it comes last, newest first.
+     ordered as (
+       select f.*, case when f.hit then 2 + f.rel when mn.d is not null then 1 + (2 - mn.d) / 4 else f.rel end as score
+       from (select f.*, (select q from tsq) is not null as hit from found f
              union all
-             select v.*, 0::float8 from visible v join meaning mn on mn.id = v.id
+             select v.*, 0::float8, false from visible v join meaning mn on mn.id = v.id
              where (not $16 or (select q from tsq) is not null) and not exists (select 1 from found f where f.id = v.id)) f
-       left join (select id, row_number() over (order by rel desc, recorded_at desc, id) as r
-                  from found where (select q from tsq) is not null) w on w.id = f.id
        left join meaning mn on mn.id = f.id)` : ""}
      -- 3. ranked: the order recall returns, best first.
      select f.id, f.kind, f.content_text as content, f.classification, f.source_type, f.source_trust,
@@ -250,7 +253,7 @@ async function channelAdmitted(q: Queryable, reader: ChannelReader, opts: Select
                  when f.agent_id is not null then jsonb_build_object('kind', 'agent', 'id', f.agent_id)
                  else '{"kind": "person"}'::jsonb end as mind,
             f.recorded_at, f.valid_from, f.valid_to, f.confidence, f.payload, ${meaning ? "f.score" : "f.rel as score"}${opts.changes ? `, ${change("f")} as change` : ""}
-     from ${meaning ? "fused" : "found"} f left join shared_mind sm on sm.id = f.mind_id
+     from ${meaning ? "ordered" : "found"} f left join shared_mind sm on sm.id = f.mind_id
      order by score desc, f.recorded_at desc, f.id
      limit $8`,
     [caller.tenant, kinds, channel.viewerIds, opts.query.trim(), maxRank, publicOnly, opts.ids ?? null, opts.limit, opts.agentId ?? null,

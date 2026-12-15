@@ -4,11 +4,14 @@
  * exact, at each store size and visible fraction.
  *   npx tsx evals/embedding/meaning.ts [--sizes 1000,10000,50000] [--fractions 0.1,0.5] [--queries 20] [--reps 5]
  * Vectors come from the fake embedder, so nothing downloads. The visible set is admitted()'s own `visible` step.
+ * Then it prices the whole searched read with meaning, words first, with and without the skip of the meaning scan when
+ * the words' hits fill the page.
  */
 import { parseArgs } from "node:util";
 import { loadConfig } from "../../src/config.js";
 import { createContext } from "../../src/context.js";
 import { admitted } from "../../src/access/admitted.js";
+import type { Queryable } from "../../src/db/index.js";
 import { channelFor } from "../../src/access/channel.js";
 import { remember } from "../../src/encode/remember.js";
 import { fakeEmbedder } from "../../src/encode/embedder.js";
@@ -114,6 +117,43 @@ async function cell(size: number, fraction: number) {
       words.push(performance.now() - t0);
     }
     console.log(`size ${size}  visible ${visible}  admitted() by words alone, whole call  p50 ${median(words).toFixed(1)} ms  max ${Math.max(...words).toFixed(1)} ms`);
+    // The whole searched read with meaning. `skip` is admitted() as it ships; `always` strips the gate, so the meaning scan
+    // runs even when the words' hits fill the page. `fill` queries share words with most memories; `miss` queries share none.
+    const GATE = "and ((select q from tsq) is null or (select count(*) from (select 1 from found limit $8) page) < $8)";
+    const always = (q: Queryable): Queryable => ({
+      query: (sql, p) => {
+        if (!sql.includes(GATE)) throw new Error("admitted() no longer gates its meaning scan");
+        return q.query(sql.replace(GATE, ""), p);
+      },
+    });
+    const gated = await ctx.db.tx(async (q) => {
+      let sql = "", ps: unknown[] = [];
+      await admitted({ query: async <T>(s: string, p: unknown[] = []) => ((sql = s), (ps = p), q.query<T>(s, p)) }, reader, { query: "invoice", limit: N, meaning: (await ctx.embedding.forQuery("invoice"))! });
+      return (await q.query<Record<string, string>>(`explain ${sql}`, ps)).map((r) => Object.values(r)[0]).join("\n").includes("One-Time Filter");
+    });
+    for (const [kind, texts] of [["fill", queries.map((p) => p[3] as string)], ["miss", queries.map((_, i) => `zebra quokka ${i}`)]] as const) {
+      const ms2 = { skip: [] as number[], always: [] as number[] };
+      let filled = 0, differ = 0;
+      for (const text of texts) {
+        const meaning = (await ctx.embedding.forQuery(text))!;
+        const hits = (await ctx.db.tx((q) => admitted(q, reader, { query: text, limit: N }))).filter((r) => r.score > 0).length;
+        if (hits >= N) filled++;
+        const ids: Record<string, string> = {};
+        for (let r = 0; r < Number(values.reps); r++) {
+          for (const mode of r % 2 ? (["always", "skip"] as const) : (["skip", "always"] as const)) {
+            const t0 = performance.now();
+            const got = await ctx.db.tx((q) => admitted(mode === "skip" ? q : always(q), reader, { query: text, limit: N, meaning }));
+            ms2[mode].push(performance.now() - t0);
+            ids[mode] = got.map((g) => g.id).join(",");
+          }
+        }
+        if (ids.skip !== ids.always) differ++;
+      }
+      console.log([`size ${size}`, `visible ${visible} (${(visible / size * 100).toFixed(0)}%)`, `words then meaning, ${kind}`,
+        `words filled ${filled}/${texts.length}`, `skip p50 ${median(ms2.skip).toFixed(1)} ms (${Math.min(...ms2.skip).toFixed(1)} to ${Math.max(...ms2.skip).toFixed(1)})`,
+        `always p50 ${median(ms2.always).toFixed(1)} ms (${Math.min(...ms2.always).toFixed(1)} to ${Math.max(...ms2.always).toFixed(1)})`,
+        `results differ ${differ}`, `plan gates the scan ${gated}`].join("  "));
+    }
     for (const s of strategies) {
       console.log([`size ${size}`, `visible ${visible} (${(visible / size * 100).toFixed(0)}%)`, s.padEnd(11), `plan ${await plan(s)}`,
         `p50 ${median(ms[s]).toFixed(1)} ms`, `max ${Math.max(...ms[s]).toFixed(1)} ms`, `recall@${N} ${(hit[s] / truth).toFixed(3)}`,

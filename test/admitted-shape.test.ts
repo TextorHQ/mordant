@@ -79,7 +79,7 @@ const before = (search: boolean) =>
    order by score desc, m.recorded_at desc, m.id
    limit $8`;
 
-type Tally = { compared: number; rows: number; searched: number; differ: string[]; fused: number; fusedRows: number; foreign: string[] };
+type Tally = { compared: number; rows: number; searched: number; differ: string[]; fused: number; fusedRows: number; foreign: string[]; displaced: string[] };
 
 /** A database that runs the old query beside every channel admitted() query, in the same transaction, and tallies any difference. */
 function comparing(db: Db, t: Tally): Db {
@@ -113,7 +113,7 @@ function comparing(db: Db, t: Tally): Db {
 describe("admitted() in three steps", () => {
   it("returns the same rows in the same order as the query before it, for every reader and select", async () => {
     const ctx = await createContext({ config: loadConfig({}), inMemory: true, embedder: fakeEmbedder() });
-    const t: Tally = { compared: 0, rows: 0, searched: 0, differ: [], fused: 0, fusedRows: 0, foreign: [] };
+    const t: Tally = { compared: 0, rows: 0, searched: 0, differ: [], fused: 0, fusedRows: 0, foreign: [], displaced: [] };
     // With embeddings off the query is main's, score included. The second pass below reads with meaning through the same database.
     const c = { ...ctx, db: comparing(ctx.db, t), embedding: new Embedding(ctx.db, null) };
     try {
@@ -172,7 +172,12 @@ describe("admitted() in three steps", () => {
             if (!drained) await ctx.embedding.drain(), (drained = true);
             for (const s of selects.filter((s) => s.query.trim() !== "")) {
               const meaning = (await ctx.embedding.forQuery(s.query)) ?? undefined;
-              await c.db.tx((q) => admitted(q, { via: "channel", caller, channel }, { ...s, meaning }));
+              const reader = { via: "channel" as const, caller, channel };
+              const [words, both] = await c.db.tx(async (q) => [await admitted(q, reader, s), await admitted(q, reader, { ...s, meaning })]);
+              // Words lead: every word hit keeps its place, and meaning only adds after them. A hit is a match the words ranked:
+              // text with no words worth searching matches everything at 0, and those rows are no hits.
+              const hits = words.filter((r) => r.score > 0);
+              if (both.slice(0, hits.length).some((r, i) => r.id !== hits[i]!.id)) t.displaced.push(s.query);
             }
           }
         }
@@ -185,6 +190,7 @@ describe("admitted() in three steps", () => {
     expect(t.compared - t.searched).toBeGreaterThan(100);
     expect(t.rows).toBeGreaterThan(1000);
     expect(t.foreign).toEqual([]);
+    expect(t.displaced).toEqual([]);
     expect(t.fused).toBeGreaterThan(100);
     expect(t.fusedRows).toBeGreaterThan(100);
   }, 600_000);

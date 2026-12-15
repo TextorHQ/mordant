@@ -1,8 +1,8 @@
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_EMBEDDING_REVISION, loadConfig } from "../src/config.js";
+import { DEFAULT_EMBEDDING_MODEL, DEFAULT_EMBEDDING_REVISION, loadConfig } from "../src/config.js";
 import { createContext, type Ctx } from "../src/context.js";
 import {
   DIMS, EmbeddingRuntimeUnavailable, cachedEmbedder, contentHash, embedderFor, embeddingText, fakeEmbedder, localEmbedder, type Embedder, type ModelId,
@@ -277,6 +277,54 @@ describe("backfill", () => {
     expect(await rows()).toEqual([]);
     // The rest of Mordant works: a write still succeeds.
     await expect(say("Still writes.")).resolves.toBeTruthy();
+  });
+});
+
+describe("a query that fails", () => {
+  it("says recall ranks by words for a minute, not that a pass stopped", async () => {
+    const report = vi.fn();
+    const e = new Embedding(ctx.db, { model: fake.model, embed: () => Promise.reject(new Error("offline")) }, report);
+    await e.drain();
+    expect(await e.forQuery("vehicle")).toBeNull();
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(report.mock.calls[0]![0]).toMatch(/did not answer a query, so recall ranks by words alone/);
+    expect(report.mock.calls[0]![0]).not.toMatch(/done/);
+  });
+});
+
+describe("a start with the model on disk", () => {
+  /** The local model over a stub runtime that records each load and never downloads. */
+  const stubbed = (modelsDir: string) => {
+    const loads: { local_files_only?: boolean }[] = [];
+    const runtime = async () => ({
+      env: {},
+      pipeline: async (_task: string, _model: string, o: { local_files_only?: boolean }) => (
+        loads.push(o), async (texts: string[]) => ({ dims: [texts.length, DIMS], data: new Float32Array(texts.length * DIMS).fill(1 / Math.sqrt(DIMS)) })),
+    }) as unknown as typeof import("@huggingface/transformers");
+    const local = localEmbedder(loadConfig({ MORDANT_EMBEDDER: "local", MORDANT_MODELS_DIR: modelsDir }).embedding, () => {}, runtime);
+    return { local, loads };
+  };
+
+  it("loads it in the background from disk, so the first recall after a start ranks by meaning", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "mordant-models-"));
+    dirs.push(dir);
+    const onnx = join(dir, DEFAULT_EMBEDDING_MODEL, DEFAULT_EMBEDDING_REVISION, "onnx");
+    mkdirSync(onnx, { recursive: true });
+    writeFileSync(join(onnx, "model_quantized.onnx"), "weights");
+    const { local, loads } = stubbed(dir);
+    new Embedding(ctx.db, local).start();
+    await vi.waitFor(() => expect(local.loaded).toBe(true));
+    expect(loads).toEqual([expect.objectContaining({ local_files_only: true })]);
+  });
+
+  it("does not start a download when the weights are not on disk", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "mordant-models-"));
+    dirs.push(dir);
+    const { local, loads } = stubbed(dir);
+    new Embedding(ctx.db, local).start();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(loads).toEqual([]);
+    expect(local.loaded).toBe(false);
   });
 });
 

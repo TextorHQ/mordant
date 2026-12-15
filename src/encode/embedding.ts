@@ -10,6 +10,8 @@ const BATCH = 32;
 /** After a failed pass, the next one waits this long, so no network does not mean a retry on every commit. */
 export const RETRY_AFTER_MS = 60_000;
 
+const QUERY_FAILED = "the embedding model did not answer a query, so recall ranks by words alone for a minute.";
+
 /**
  * Keeps `memory_embedding` current: every memory that is not erased has a vector of the embedder's model.
  * A memory with no row, or with a row of another model, is stale, and the stale ones are the queue. So a memory made
@@ -65,6 +67,8 @@ export class Embedding {
       },
     });
     void this.drain();
+    // With the weights on disk, the model loads now, so the first recall after a start ranks by meaning too.
+    this.embedder.warm?.();
   }
 
   /**
@@ -96,7 +100,7 @@ export class Embedding {
         this.failing = false;
         this.retryAt = 0;
       } catch (err) {
-        this.fail(err, done);
+        this.fail(err, `embedding stopped, ${done} done. It tries again at a write after a minute.`);
       }
       return done;
     };
@@ -105,7 +109,7 @@ export class Embedding {
   }
 
   /** A failed pass or a failed query embedding: a missing runtime turns embeddings off, any other failure waits out the retry minute. */
-  private fail(err: unknown, done: number) {
+  private fail(err: unknown, what: string) {
     if (this.abandoned) return;
     if (err instanceof EmbeddingRuntimeUnavailable) {
       this.unavailable = true;
@@ -115,7 +119,7 @@ export class Embedding {
     this.retryAt = Date.now() + RETRY_AFTER_MS;
     if (!this.failing) {
       this.failing = true;
-      this.report(`Mordant: embedding stopped, ${done} done. It tries again at a write after a minute. ${err instanceof Error ? err.message : err}`);
+      this.report(`Mordant: ${what} ${err instanceof Error ? err.message : err}`);
     }
   }
 
@@ -128,14 +132,14 @@ export class Embedding {
     const embedder = this.embedder;
     if (!embedder || !this.keeping || this.closed || this.unavailable || Date.now() < this.retryAt || !text.trim()) return null;
     if (embedder.loaded === false) {
-      if (!embedder.loading) embedder.embed([text]).catch((err) => this.fail(err, 0));
+      if (!embedder.loading) embedder.embed([text]).catch((err) => this.fail(err, QUERY_FAILED));
       return null;
     }
     try {
       const [vector] = await embedder.embed([text]);
       return { model: embedder.model, vector: vector!, floor: embedder.floor };
     } catch (err) {
-      this.fail(err, 0);
+      this.fail(err, QUERY_FAILED);
       return null;
     }
   }

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_EMBEDDING_MODEL, DEFAULT_EMBEDDING_REVISION, type Config } from "../config.js";
 
@@ -36,6 +36,8 @@ export interface Embedder {
    * nothing the store holds brings back nothing by meaning. Left out for a model nobody measured, which passes all.
    */
   readonly floor?: number;
+  /** Starts loading the model in the background when that needs no download. An embedder with nothing to load leaves it out. */
+  warm?(): void;
   embed(texts: string[]): Promise<Float32Array[]>;
 }
 
@@ -104,7 +106,9 @@ export function localEmbedder(
   let ready: Promise<(texts: string[]) => Promise<Float32Array[]>> | undefined;
   let loading = false;
   let loaded = false;
-  const load = async () => {
+  // Where transformers.js keeps the weights: a revision other than main has a folder of its own.
+  const weights = join(c.modelsDir, c.model, ...(c.revision === "main" ? [] : [c.revision]), "onnx", "model_quantized.onnx");
+  const load = async (localOnly: boolean) => {
     const { pipeline, env } = await importRuntime().catch((err) => Promise.reject(new EmbeddingRuntimeUnavailable(err)));
     env.cacheDir = c.modelsDir;
     env.allowLocalModels = false;
@@ -113,6 +117,7 @@ export function localEmbedder(
     const extractor = await pipeline("feature-extraction", c.model, {
       revision: c.revision,
       dtype: "q8",
+      local_files_only: localOnly,
       progress_callback: (p: { status: string; file?: string; loaded?: number; total?: number }) => {
         if (p.status !== "progress" || !p.file || !p.total) return;
         files.set(p.file, p.total);
@@ -131,6 +136,14 @@ export function localEmbedder(
       return Array.from({ length: n }, (_, i) => Float32Array.from((out.data as Float32Array).subarray(i * width, (i + 1) * width)));
     };
   };
+  /** Loads once. `localOnly` never downloads. A failed load is not kept, so a later call tries the download again. */
+  const start = (localOnly: boolean) => {
+    loading = true;
+    ready = load(localOnly)
+      .catch((err) => ((ready = undefined), Promise.reject(err)))
+      .finally(() => (loading = false));
+    return ready;
+  };
   return {
     model,
     // Measured for the pinned default only: p99 0.662 over 4,000 pairs. Any other model passes every memory.
@@ -141,16 +154,10 @@ export function localEmbedder(
     get loaded() {
       return loaded;
     },
-    embed: async (texts) => {
-      if (!ready) {
-        loading = true;
-        // A failed load is not kept, so a later call tries the download again.
-        ready = load()
-          .catch((err) => ((ready = undefined), Promise.reject(err)))
-          .finally(() => (loading = false));
-      }
-      return (await ready)(texts);
+    warm: () => {
+      if (!ready && existsSync(weights)) start(true).catch(() => {});
     },
+    embed: async (texts) => (await (ready ?? start(false)))(texts),
   };
 }
 
@@ -166,10 +173,10 @@ export function cachedEmbedder(inner: Embedder, dir: string): Embedder {
     get loading() {
       return inner.loading;
     },
-    get loaded() {
-      return inner.loaded;
-    },
+    // The cache answers what it holds at once, and it is for evals, which load the model first. So it counts as loaded, and a recall
+    // that misses it waits for the model. Were it to pass on the model's state, a query it held would never load the model.
     floor: inner.floor,
+    warm: () => inner.warm?.(),
     async embed(texts) {
       const out = new Array<Float32Array | undefined>(texts.length);
       const missing: number[] = [];

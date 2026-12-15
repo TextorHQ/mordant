@@ -60,6 +60,21 @@ jobs:
           path: ${{ runner.temp }}/partial/timeline.json
           if-no-files-found: error
 
+  # Throwaway: prices a searched read at 50,000 memories with and without the meaning-scan skip.
+  bench:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npx tsx evals/embedding/meaning.ts --sizes 10000,50000 --fractions 0.1,0.5 --queries 20 --reps 5
+
   # `npm run eval:memory-file`, its parts side by side: the tasks, the growth (one store, grown in order), and the leak seeds in runs.
   memory-file:
     if: inputs.suites != 'timeline'

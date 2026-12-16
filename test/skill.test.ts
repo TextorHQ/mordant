@@ -180,7 +180,7 @@ describe("skills over HTTP and MCP", () => {
 
   it("declares the Skills extension and serves each skill as a resource", async () => {
     const init = await rpc("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "test", version: "1" } });
-    expect(init.result.capabilities.extensions).toEqual({ "io.modelcontextprotocol/skills": {} });
+    expect(init.result.capabilities.extensions).toMatchObject({ "io.modelcontextprotocol/skills": {} });
     expect(init.result.capabilities.resources).toBeDefined();
 
     const resources = await rpc("resources/list");

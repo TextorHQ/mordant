@@ -6,7 +6,7 @@ import type { Ctx } from "../context.js";
 import { NotFound, type Caller } from "../domain.js";
 import { ForgetInput } from "../revise/contracts.js";
 import { RememberInput } from "../encode/contracts.js";
-import { PrimeInput } from "../prime/contracts.js";
+import { PRIMING_EXTENSION, PRIMING_VERSION, PrimeInput } from "../prime/contracts.js";
 import { ReadSkillInput, RecallInput, SelfInput, SkillsInput } from "../recall/contracts.js";
 import { skillNameOf, type Skill } from "../services/skill.js";
 import { VERSION } from "../version.js";
@@ -36,7 +36,7 @@ export function mcpServerFor(ctx: Ctx, caller: Caller) {
   const server = new McpServer(
     { name: "mordant", version: VERSION },
     {
-      capabilities: { extensions: { [SKILLS_EXTENSION]: {} } },
+      capabilities: { extensions: { [SKILLS_EXTENSION]: {}, [PRIMING_EXTENSION]: { revision: PRIMING_VERSION } } },
       instructions:
         "Mordant is your long-term memory. At the start of a session call `self` to read who you are here, " +
         "and `skills` to see what you have learned to do here. Before a task a skill covers, read it with `skill` and follow it. " +

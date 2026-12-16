@@ -1,6 +1,6 @@
 # Priming
 
-**Draft 0.4. Proposed by Textor. Not yet submitted anywhere.**
+**Draft 0.6. Published by Textor as the MCP extension `com.textorhq/priming`. Not yet submitted to any standards body.**
 
 Priming is a proposed open standard for the memory an agent reads before it thinks. Before every model turn, the harness the agent runs in asks a memory server one question: what should the model know, here, for these people? The server answers with memory in three layers, as text ready for the prompt, and it promises that every memory in the answer is one that every person who will read the reply may already see.
 
@@ -268,6 +268,7 @@ Each promise names the tests in Mordant that hold it. The tests are in [`test/le
 | M7 | The memory server MUST log each priming under its `decision_id`, with the ids of every item it holds (standing items too, when their text is left out) and its `context_hash`. It MUST NOT keep the event's words. | prime.test.ts, "is written down once, with every item and a hash of the three texts, and not the event's words". The Priming check sees the ids and hashes, not the log. |
 | M8 | The memory server MUST give a priming only to an agent, never to a person's own sign-in. | prime.test.ts, "is for an agent, and for a grant that may recall" and "serves a priming over REST, and refuses a person's session". Priming check. |
 | M9 | The memory server MUST answer a channel that does not exist and one the agent may not use in the same way, so the answer does not show which is which. The same holds for unknown people in `subject_ids`. | prime.test.ts, "answers not found for a channel that is missing and for one the caller is not in" and "answers not found for a subject…". The Priming check sees only the missing channel. |
+| M10 | A memory server that offers Priming over MCP MUST declare the extension `com.textorhq/priming`, with `revision` set to the version of this page it follows, as [Declaring it](#declaring-it) says. | prime.test.ts, "declares the Priming extension with the version of the page it follows". |
 | | The memory server SHOULD choose what each layer is for, as [the table above](#what-each-layer-holds) says. | prime.test.ts, "the standing layer", "the cued layer" and "the recent layer". |
 
 ### The harness
@@ -306,6 +307,16 @@ A server MAY take `associated_with`, a list of ids of memories this one brings t
 
 Sign-in is whatever MCP uses. Mordant takes a bearer token from its settings, or signs an agent in through the MCP authorization flow.
 
+### Declaring it
+
+Over MCP, Priming is an extension in the sense of MCP's [extensions](https://modelcontextprotocol.io/extensions/overview), named `com.textorhq/priming`. A memory server that offers it MUST list it under `extensions` in the capabilities it sends when a session starts, with a settings object whose `revision` names the version of this page it follows:
+
+```json
+{ "capabilities": { "extensions": { "com.textorhq/priming": { "revision": "0.6-draft" } } } }
+```
+
+A harness that sees the extension MUST ask for a priming itself before every model turn (H1), and MUST NOT leave the call to the model. A harness that does not know the extension sees two ordinary tools. A harness that meets a server without the extension MAY call `prime` anyway, and SHOULD fall back to what it did before when the call fails.
+
 ### Over HTTP
 
 The request is the JSON body of a `POST`, and the answer is the JSON response. Mordant serves it at `POST /v1/prime`:
@@ -321,7 +332,7 @@ Mordant answers `200` with a priming, `400` for a request that breaks the schema
 
 Two versions, for two things:
 
-- **The standard's version** names this page: `0.5-draft`. It is in the titles of the two schemas. It changes when the request, the answer, the memory block or a promise changes. Until 1.0, any change may break a harness or a server.
+- **The standard's version** names this page: `0.6-draft`. It is in the titles of the two schemas and in the extension's `revision`. It changes when the request, the answer, the memory block or a promise changes. Until 1.0, any change may break a harness or a server.
 - **`policy_version`** is the server's own. It names the version of the rule that decided what the readers may see, and changes whenever that rule does. It goes in the server's log with each priming, so an old decision can be read against the rule that made it. Mordant's today is `2026-12-14.shared-minds-audience-roles-sources-grant-change.v6`.
 
 An answer does not yet say which version of the standard it follows. A later draft may add a field for it.
@@ -333,6 +344,8 @@ An answer does not yet say which version of the standard it follows. A later dra
 0.4 changes only: the `why` of a fact a person pinned is `pinned`, not `kept_in_mind`. A harness that switches on `why` must accept the new value. An answer with any other `why` is valid under 0.3 and 0.4.
 
 0.5 adds only: the optional `change` on an item, and the `<change>` line it renders as. An answer that is valid under 0.4 is valid under 0.5, and an item with no change renders to the same bytes.
+
+0.6 adds only: the extension name `com.textorhq/priming` and its `revision` setting, which a server declares over MCP (M10). The request, the answer and the memory block are as in 0.5.
 
 ## Checking a server
 
@@ -367,12 +380,12 @@ What it needs is in [`evals/prime-check/README.md`](../evals/prime-check/README.
 
 ## Status
 
-Draft 0.4, proposed by Textor, and not yet submitted to any standards body or project. Mordant implements it, and its tests hold every memory promise above. It may change in any way before 1.0.
+Draft 0.6, published by Textor as the MCP extension `com.textorhq/priming`, and not yet submitted to any standards body or project. Mordant implements it, and its tests hold every memory promise above. It may change in any way before 1.0.
 
 This page, its diagrams and the two JSON Schemas in `docs/priming/` are under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), so anyone may copy, adapt and implement the standard with credit to Textor. Mordant's code stays under its own licences.
 
 Still to settle:
 
-- **Where to offer it.** For example, to the Model Context Protocol project as an extension.
+- **Where to offer it next.** It is Textor's own MCP extension today. It may go to the Model Context Protocol project as an official extension once a server or harness outside Textor supports it.
 - **How much of `remember` belongs here.** This draft names only the fields a turn record needs.
 - **A field that says which version of the standard an answer follows.**

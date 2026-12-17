@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BadRequest, Forbidden, NotFound } from "../src/domain.js";
 import { createApp } from "../src/http/app.js";
 import { canonicalJson, sha256 } from "../src/services/crypto.js";
-import type { Priming, PrimingItem } from "../src/prime/contracts.js";
+import { PRIMING_EXTENSION, PRIMING_VERSION, type Priming, type PrimingItem } from "../src/prime/contracts.js";
 import { primingRefs, renderPrimingItem, renderPrimingLayer } from "../src/prime/render.js";
 import { primingKit, type PrimingKit } from "./helpers.js";
 import { exportAll } from "../src/review/audit.js";
@@ -697,5 +697,18 @@ describe("ways in", () => {
     const called = await rpc({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "prime", arguments: { event: { text: "orchard gate" } } } });
     const priming = JSON.parse(called.result.content[0].text) as Priming;
     expect(priming.cued.items.map((i) => i.content)).toEqual(["The orchard gate sticks"]);
+  }));
+
+  it("declares the Priming extension with the version of the page it follows (M10)", using(async (b) => {
+    const a = createApp(b.ctx);
+    const g = await b.ctx.accounts.issueGrant(b.w.olivia, { agentId: b.w.agent, defaultChannelId: b.w.ch.private, details: { actions: ["recall", "remember"] } });
+    const res = await a.request("/mcp", {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${g.token}` },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "test", version: "1" } } }),
+    });
+    const init = await res.json();
+    expect(PRIMING_EXTENSION).toBe("com.textorhq/priming");
+    expect(init.result.capabilities.extensions[PRIMING_EXTENSION]).toEqual({ revision: PRIMING_VERSION });
   }));
 });

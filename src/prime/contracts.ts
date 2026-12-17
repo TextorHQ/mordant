@@ -2,6 +2,10 @@ import { z } from "zod";
 import { ChannelId } from "../encode/contracts.js";
 import { MindLabel } from "../recall/contracts.js";
 
+/** The MCP extension a server lists to say it offers Priming, and the version of docs/priming.md it follows. */
+export const PRIMING_EXTENSION = "com.textorhq/priming";
+export const PRIMING_VERSION = "0.6-draft";
+
 export const PRIMING_LAYERS = ["standing", "cued", "recent"] as const;
 export type PrimingLayerName = (typeof PRIMING_LAYERS)[number];
 

@@ -80,6 +80,6 @@
   "required": [
     "event"
   ],
-  "title": "Priming request, 0.5-draft",
+  "title": "Priming request, 0.6-draft",
   "description": "What a harness sends before a model turn. Defaults are filled in by the server."
 }

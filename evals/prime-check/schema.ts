@@ -5,10 +5,10 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { Priming, PrimeInput, PrimingItem } from "../../src/prime/contracts.js";
+import { PRIMING_VERSION, Priming, PrimeInput, PrimingItem } from "../../src/prime/contracts.js";
 
 /** The version of docs/priming.md. Not the server's `policy_version`: see the page's "Versions". */
-export const SPEC_VERSION = "0.5-draft";
+export const SPEC_VERSION = PRIMING_VERSION;
 
 export const SCHEMA_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../../docs/priming");
 

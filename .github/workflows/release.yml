@@ -1,4 +1,10 @@
-# Creates a GitHub release from the changelog when a version tag (v*) is pushed.
+# Publishes to npm, then creates a GitHub release from the changelog, when a
+# version tag (v*) is pushed.
+#
+# npm sign-in: trusted publishing (OIDC) once npmjs.com lists this repo and
+# release.yml as the package's trusted publisher. The package doesn't exist
+# yet, so the first publish uses an npm token in the NPM_TOKEN secret instead.
+# After that publish, add the trusted publisher and delete the secret.
 name: release
 on:
   push:
@@ -6,7 +12,34 @@ on:
 permissions:
   contents: read
 jobs:
+  npm-publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Lets npm sign in by OIDC and attach provenance.
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.14.0
+          cache: npm
+          registry-url: https://registry.npmjs.org
+      - name: Check the tag matches package.json
+        run: |
+          version="v$(node -p 'require("./package.json").version')"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match package.json $version"
+            exit 1
+          fi
+      - run: npm ci
+      - run: npm run build
+      - run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
   github-release:
+    needs: npm-publish
     runs-on: ubuntu-latest
     permissions:
       contents: write

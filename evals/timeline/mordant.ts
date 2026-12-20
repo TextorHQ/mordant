@@ -93,6 +93,8 @@ export async function runMordant(ctx: Ctx, tl: Timeline, o: { variant?: Variant 
     const here = probesAt.get(it.index + 1);
     if (!here) continue;
     await setClock(it.index + 1, here[0]!.cal);
+    // Every memory written so far gets its vector before the probes, as a server's pass gives it one soon after the write.
+    await ctx.embedding.drain();
     for (const p of here) {
       const channel_id = w.channels[p.event.where];
       const caller: Caller = { ...w.agent, defaultChannel: channel_id };

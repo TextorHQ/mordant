@@ -35,12 +35,16 @@ function takeTurns<T>(lists: T[][]): T[] {
  * and recent (its latest episodes and what falls due soon). Every selection is a filter inside admitted(),
  * so a priming holds only what every reader of the channel may already see. Cutting to a budget comes after.
  */
-export async function prime(ctx: Pick<Ctx, "db">, caller: Caller, raw: PrimeInput): Promise<Priming> {
+export async function prime(ctx: Pick<Ctx, "db" | "embedding">, caller: Caller, raw: PrimeInput): Promise<Priming> {
   requireAction(caller, "recall");
   if (!caller.agent) throw new BadRequest("only an agent has a priming to read");
   const agentId = caller.agent;
   const input = PrimeInput.parse(raw);
   const now = Date.now();
+  // Recall caps a query at 1,000 characters. A longer any-word search matches most of the store and flattens the ranking.
+  const search = input.event.text.slice(0, PRIMING_SEARCH);
+  // The model runs before the transaction opens, so a transaction never waits for it.
+  const meaning = (await ctx.embedding.forQuery(search)) ?? undefined;
   return ctx.db.tx(async (q) => {
     const channel = await channelFor(q, caller, input.channel_id);
     const reader: ChannelReader = { via: "channel", caller, channel };
@@ -77,11 +81,14 @@ export async function prime(ctx: Pick<Ctx, "db">, caller: Caller, raw: PrimeInpu
     const standingIds = new Set(standingItems.map((i) => i.id));
 
     // Cued: what the event brings to mind. The event's own words search; the people it is about, and the
-    // memories the best hits are tied to, come with them.
-    // Recall caps a query at 1,000 characters. A longer any-word search matches most of the store and flattens the ranking.
-    const search = input.event.text.slice(0, PRIMING_SEARCH);
+    // memories the best hits are tied to, come with them. Meaning adds what the words did not find, after them.
     // Each comes with what it replaced (M5), so the change is read whenever the new memory is.
     const hits = await read({ query: search, kinds: WORLD_KINDS, matchOnly: true, limit: 30, changes: true });
+    const hitIds = new Set(hits.map((h) => h.id));
+    // Only a word hit ties in its associations or hands over a skill's steps, so meaning alone never brings either.
+    const near = meaning && hits.length < 30
+      ? (await read({ query: search, kinds: WORLD_KINDS, matchOnly: true, limit: 30, changes: true, meaning })).filter((m) => !hitIds.has(m.id))
+      : [];
     const about = subjectIds.length ? await read({ query: "", kinds: WORLD_KINDS, subjectIds, limit: 30, changes: true }) : [];
     const pairs = await associationsOf(q, caller.tenant, hits.slice(0, 5).map((h) => h.id));
     const others = [...new Set(pairs.map((p) => p.other_id))];
@@ -93,11 +100,16 @@ export async function prime(ctx: Pick<Ctx, "db">, caller: Caller, raw: PrimeInpu
     for (const m of hits) add(cand(m, "matches_event"));
     for (const m of about) add(cand(m, m.kind === "intent" ? "open_promise" : "about_these_people"));
     for (const m of tied) add(cand(m, "associated"));
+    // What only meaning found, a promise included, comes after everything else, nearest first. A promise is an open promise however it was found.
+    const nearOnly = new Set(near.filter((m) => !cued.has(m.id)).map((m) => m.id));
+    for (const m of near) add(cand(m, m.kind === "intent" ? "open_promise" : "similar_meaning"));
     // The skill's instructions may stand beside its name in the standing layer.
     if (best && file) cued.set(best.id, cand(best, "skill_instructions", file.file));
     const ranked = [...cued.values()].sort((a, b) => b.memory.score - a.memory.score || byTime(b.memory, a.memory));
-    const byReason = CUED_ORDER.map((whys) => ranked.filter((c) => whys.includes(c.why)));
-    const cuedCandidates = [...byReason.flatMap((l) => l.slice(0, 1)), ...byReason.flatMap((l) => l.slice(1))];
+    const byReason = CUED_ORDER.map((whys) => ranked.filter((c) => whys.includes(c.why) && !nearOnly.has(c.memory.id)));
+    const cuedCandidates = [
+      ...byReason.flatMap((l) => l.slice(0, 1)), ...byReason.flatMap((l) => l.slice(1)), ...ranked.filter((c) => nearOnly.has(c.memory.id)),
+    ];
     name(cuedCandidates.map((c) => c.memory.id), standingCandidates.map((c) => c.memory.id));
     const cuedItems = fillBudget(await itemsOf(cuedCandidates), input.budget.cued, false);
     const cuedIds = new Set(cuedItems.map((i) => i.id));

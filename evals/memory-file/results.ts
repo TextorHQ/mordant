@@ -78,7 +78,8 @@ export type PartResult = Partial<Pick<Results, "tasks" | "growth" | "leak">>;
 
 /** Makes one part, in its own fresh database, so no part sees another's memories. */
 export async function makePart(part: Part, o: Options, progress: (msg: string) => void = () => {}): Promise<PartResult> {
-  const ctx = await createContext({ config: loadConfig(), inMemory: true });
+  // The leak replay ranks by meaning with the fake embedder unless one is named, as `npm run eval:leak` does.
+  const ctx = await createContext({ config: loadConfig({ MORDANT_EMBEDDER: "fake", ...process.env }), inMemory: true });
   try {
     if (part.section === "tasks") return { tasks: await taskSection(ctx) };
     if (part.section === "growth") return { growth: await measureGrowth(ctx, { sizes: o.sizes, repeats: o.repeats, progress }) };

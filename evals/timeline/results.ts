@@ -9,7 +9,7 @@ import { NEEDING, FAMILIES, PROBE_KINDS, TIMELINE } from "./gen.js";
 import { interval, METRICS, metricsOf, type Group, type Interval, type Metric } from "./metrics.js";
 import { READ } from "./files.js";
 import type { Check, Step } from "./gate.js";
-import type { Cell, CellExit, Plan } from "./run.js";
+import { evalEmbedderName, type Cell, type CellExit, type Plan } from "./run.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const RESULTS_FILE = join(here, "..", "results", "timeline.json");
@@ -20,7 +20,7 @@ type Summary = Record<string, Record<string, Record<string, Partial<Record<Metri
 
 export type Results = {
   suite: "timeline";
-  made: { command: string; commit: string; date: string; machine: string; seconds: number };
+  made: { command: string; commit: string; date: string; machine: string; seconds: number; embedder?: string };
   /** What the run was bound to. */
   bound: { arms: Arm[]; skipped: Partial<Record<Arm, string>>; sizes: { size: number; seeds: number[] }[]; model: string | null; live_probes: number; curated_max: number };
   /** What the timelines and files assume. Change one and run it again. */
@@ -108,7 +108,7 @@ export function makeResults(plan: Plan, skipped: Results["bound"]["skipped"], ar
   const cells = [...unsorted].sort((a, b) => a.size - b.size || a.seed - b.seed || order(a.arm) - order(b.arm));
   return {
     suite: "timeline",
-    made: { command: COMMAND, commit: commit(), date: new Date().toISOString(), machine: machine(), seconds },
+    made: { command: COMMAND, commit: commit(), date: new Date().toISOString(), machine: machine(), seconds, embedder: evalEmbedderName() },
     bound: { arms, skipped, sizes: plan.sizes, model: plan.model ?? null, live_probes: plan.liveProbes, curated_max: plan.curatedMax },
     assumptions: { timeline: TIMELINE, cap: CAP, window: WINDOW, floor: FLOOR, read: READ, priming_budget: PRIMING_BUDGET, recall: RECALL, baseline: BASELINE },
     hard: hardOf(cells),
@@ -171,7 +171,7 @@ export function markdown(r: Results): string {
   const FAMS: [string, Group][] = NEEDING.map((f) => [f, f]);
   const out = [
     "# Timeline eval", "",
-    `Made by \`${r.made.command}\` at commit \`${r.made.commit}\` on ${r.made.date.slice(0, 10)}, ${Math.round(r.made.seconds)} s. ${r.made.machine}.`, "",
+    `Made by \`${r.made.command}\` at commit \`${r.made.commit}\` on ${r.made.date.slice(0, 10)}, ${Math.round(r.made.seconds)} s. ${r.made.machine}.${r.made.embedder ? ` Recall by meaning: ${r.made.embedder}.` : ""}`, "",
     `Arms: ${armsOf(r).join(", ")}.${Object.entries(r.bound.skipped).map(([a, why]) => ` Skipped ${a}: ${why}.`).join("")} Seeds per store size (memories: seeds): ${seeds}. ${live ? `Live model: ${r.bound.model}, ${r.bound.live_probes} probes per arm and timeline.` : "Scripted: no model was called, so reach says what was in context, not what a model did with it."}`, "",
     "Each cell is the mean over seeds, with a 95% bootstrap interval over seeds where one is shown. A probe is one event with the memories it needs. Reach is every needed memory in context. `mordant_prime` is the primary Mordant arm.", "",
     table(r, "Headline: reach with every family weighing the same", "The mean of the reach of the six families that need a memory (fact, change, correction, intent, skill, rule), so the large lookup families do not decide it. `agents_md` is asked two families and `null` is a control, so neither has one.", (a, s) => rate(get(r, a, s, "macro", "reach")), main),

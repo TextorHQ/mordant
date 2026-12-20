@@ -7,13 +7,15 @@ import { opened } from "../store/fade.js";
 import { MediaInput, ReadSkillInput, RecallInput, SelfInput, SkillsInput, type Associated, type Media } from "./contracts.js";
 import { associationsOf, cuesOf, fileOf, skillsOf, tracesOf } from "./expand.js";
 
-export async function recall(ctx: Pick<Ctx, "db">, caller: Caller, raw: RecallInput) {
+export async function recall(ctx: Pick<Ctx, "db" | "embedding">, caller: Caller, raw: RecallInput) {
   requireAction(caller, "recall");
   const input = RecallInput.parse(raw);
+  // The model runs before the transaction opens, so a transaction never waits for it.
+  const meaning = await ctx.embedding.forQuery(input.query);
   return ctx.db.tx(async (q) => {
     const channel = await channelFor(q, caller, input.channel_id);
     const reader: ChannelReader = { via: "channel", caller, channel };
-    const items = await admitted(q, reader, { query: input.query, kinds: input.kinds ?? WORLD_KINDS, limit: input.limit, cue: input.cue });
+    const items = await admitted(q, reader, { query: input.query, kinds: input.kinds ?? WORLD_KINDS, limit: input.limit, cue: input.cue, meaning: meaning ?? undefined });
     const ids = items.map((i) => i.id);
     const traces = await tracesOf(q, caller.tenant, ids, input.verbatim);
     for (const i of items) i.traces = traces.filter((t) => t.memory_id === i.id);

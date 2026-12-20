@@ -86,12 +86,12 @@ Text the content supplies never feeds σ. Owen's research found dramatic phrasin
 
 **Human finding, meaning.** Words processed for meaning are remembered and found better than words processed for sound or spelling ([Craik & Lockhart 1972](https://doi.org/10.1016/S0022-5371(72)80001-X); [Craik & Tulving 1975](https://doi.org/10.1037/0096-3445.104.3.268)). This is the textbook's elaborative encoding. A cue that means the same thing in other words still brings a memory back. Today Mordant matches only shared words, which explains three of its measured losses: the file wins `paraphrase` 4 of 4 to 0, skills reach 33–43%, and due promises 5–35% (`evals/results/timeline.md`).
 
-**Rule.** This is the relevance term. It is not a weight on the memory. It has a word half and a meaning half, fused by rank.
+**Rule.** This is the relevance term. It is not a weight on the memory. It has a word half and a meaning half. The words lead and meaning adds.
 
 ```
 word_i    = ts_rank_i + Σ_{cues j matched} W · (S_max − ln fan_j)  S_max = 2, W = 1 / (number of cues in the event)
 meaning_i = cos(embed(event), embed(gist_i))                        only for i the viewers may see, inside admitted()
-rel_i     = 1/(k + rank_word_i) + 1/(k + rank_meaning_i)            reciprocal rank fusion, k = 60
+order     = the word hits by word_i, then the rest by meaning_i      meaning only fills the slots the words leave
 fan_j = number of memories the viewers may see that carry cue j      (counted inside admitted(), or it leaks)
 abstain when word_i < τ_word and meaning_i < τ_meaning              (set so nothing_needed returns nothing and paraphrase returns its memory)
 ```
@@ -100,7 +100,11 @@ abstain when word_i < τ_word and meaning_i < τ_meaning              (set so no
 
 **Embeddings.** A small open model runs locally by default (for example a bge or MiniLM model through transformers.js), so nothing leaves the machine. A hosted model can be named, as the consolidator can. Each memory is embedded once, at encode, from its gist and cues. A store made before this change gets a backfill. The model id, commit and precision are stored with each vector. A memory with no vector of the current model is the work queue, so a store made before this change, a failed pass and a model change all fill in the same way. A query takes its model from its own embedding and reads only vectors of that model, so two models never mix in one query. Vectors are made after the write commits and never inside its transaction, and forgetting a memory deletes its vector. Scripted evals pin the model and cache vectors by content hash, so their results re-derive exactly.
 
-**Not built.** No separate vector database, no graph database and no GraphRAG. Associations stay in their table and are walked with recursive SQL. A reranker over the top 20 is added only if E3 shows the fused rank falls short.
+**As built (M3b).** The meaning rank is an exact cosine over the visible memories, inside `admitted()`. The HNSW index filters after it searches, so on a filtered set it misses the true nearest: with 12% of 50,000 memories visible it returned 0.48 of the true ten, and 0.76 with `hnsw.iterative_scan = strict_order` (`evals/embedding/meaning.ts`). A memory less similar than the model's floor is not found by meaning. The floor is the cosine unrelated text reaches, the 99th percentile of sentence pairs from different files of `docs/` (`evals/embedding/floor.ts`). Recall embeds its query before its transaction and never waits for a model that is loading: it answers by words, and so does a context that keeps no vectors. A local server whose model weights are on disk loads the model when it starts, without a download, so its first recall ranks by meaning too. In a priming, what only meaning found has its own reason, `similar_meaning`, and comes after every word hit, memory about the people and association, so it never crowds them out of the budget. With embeddings off, recall is the word half alone, unchanged.
+
+**Why the words lead.** The first build fused the two halves by rank, 1/(60 + word rank) + 1/(60 + meaning rank). On bge-small it found paraphrases (0% to 4–7%), but it cost reach, worst at 50,000 memories: correction reach fell from 95% to 46% and the headline from 75% to 67% (eval-results run 49404251712). Corrections are templated, so the same correction about other people sits as near the question as the one it names, and equal weight let those near-duplicates outrank the memory the name's words found. So a word hit keeps its place, and what only meaning found comes after the word hits, nearest first. Meaning can then add a memory but never push out one the words found. When the word hits fill the page, the meaning scan is skipped.
+
+**Not built.** No separate vector database, no graph database and no GraphRAG. Associations stay in their table and are walked with recursive SQL. A reranker over the top 20 is added only if E3 shows the words-then-meaning order falls short.
 
 **Events.** Cues are written at encode, from the authenticated session and extraction. Adding a cue later is a logged event. Fan is computed when the query runs.
 

@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@textorhq/loom": "github:TextorHQ/loom#b7cc27867f2bdf90b3956125ae9f4dcdb73de4e3",
-    "blume": "2.3.0"
+    "blume": "2.3.1"
   },
   "engines": {
     "node": ">=22.19"
